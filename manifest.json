@@ -1,15 +1,15 @@
 {
-  "name": "일당백 — 수업모아, 일당백하자!",
-  "short_name": "일당백",
-  "description": "일당백 · 수업모아, 일당백하자! 초·중·고 방과후 외부강사 모집 공고를 한눈에 보고, 내 시간표와 겹치는지 확인한 뒤 캘린더(.ics)로 내보내 홈화면 캘린더 위젯에 연동하는 앱",
+  "name": "수업모아 — 방과후 강사 보드",
+  "short_name": "수업모아",
+  "description": "수업모아 · 매일 일당백하자! 초·중·고 방과후 외부강사 모집 공고를 한눈에 보고, 스크랩하고, 내 시간표와 겹치는지 확인한 뒤 캘린더(.ics)로 내보내 홈화면 캘린더 위젯에 연동하는 앱",
   "lang": "ko",
   "dir": "ltr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "theme_color": "#3182F6",
-  "background_color": "#F4F5F7",
+  "theme_color": "#287FF9",
+  "background_color": "#F4F7FB",
   "categories": ["education", "productivity"],
   "icons": [
     {

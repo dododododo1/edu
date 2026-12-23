@@ -1,11 +1,12 @@
 /* ==========================================================================
-   방과후 강사 보드 — app.js
-   초·중·고 외부강사 공고(맞춤 추천 · 전체 공고 · 내 캘린더 · 설정) PWA
+   수업모아 — 방과후 강사 보드 · app.js (v3)
+   초·중·고 외부강사 공고(스크랩 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
    - 저장: localStorage
        · afterschool.settings.v1 : 첫 화면·추천 조건·기준 위치·이동 버퍼 등
        · afterschool.events.v1   : 내 캘린더 수업 일정
+       · afterschool.scraps.v1   : 스크랩한 공고 · 지원 완료 체크
    - 보안: 데이터의 모든 문자열은 esc()로 이스케이프해서만 innerHTML에 넣는다.
            docs의 <br>만 줄바꿈으로 안전 변환하고 나머지 태그는 전부 텍스트로 표시.
    ========================================================================== */
@@ -24,21 +25,72 @@
 
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
+  var LS_SCRAPS = 'afterschool.scraps.v1';
+  var LS_DOCS = 'afterschool.docs.v1';
+
+  /* 내 보유 서류 체크리스트 (민감 서류 원본은 저장하지 않음 — 체크 상태만 기기 보관) */
+  var DOC_ITEMS = [
+    { id: 'resume', label: '이력서', keys: ['이력서'] },
+    { id: 'cover', label: '자기소개서', keys: ['자기소개서', '자소서'] },
+    { id: 'plan', label: '프로그램(수업) 운영계획서', keys: ['운영계획서', '운영 계획서', '수업계획서', '수업 계획서', '프로그램 계획서', '프로그램(수업)', '지도안', '제안서'] },
+    { id: 'career', label: '경력증명서', keys: ['경력증명서', '경력 증명서', '재직증명서'] },
+    { id: 'cert', label: '관련 자격증/면허증', keys: ['자격증', '면허증', '면허'] },
+    { id: 'sexoffense', label: '성범죄·아동학대 전력조회 동의서', keys: ['성범죄', '아동학대', '전력조회', '아동 학대'] },
+    { id: 'health', label: '채용신체검사서/건강진단서', keys: ['신체검사', '건강진단서', '건강검진', '채용신체검사서'] },
+    { id: 'tb', label: '잠복결핵확인서', keys: ['결핵', '잠복결핵'] },
+    { id: 'resident', label: '주민등록등본/초본', keys: ['주민등록', '등본', '초본'] },
+    { id: 'bank', label: '통장사본', keys: ['통장', '계좌'] },
+    { id: 'idcard', label: '신분증 사본', keys: ['신분증'] }
+  ];
 
   var DAY_NAMES = ['', '월', '화', '수', '목', '금', '토', '일'];
   var DAY_FULL = ['', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일', '일요일'];
   var BYDAY = ['', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
+  var BYDAY_TO_DAY = { MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6, SU: 7 };
   var REGIONS = ['서울', '경기', '인천'];
   var LEVELS = ['유치원', '초등학교', '중학교', '고등학교', '특수학교'];
   var DEFAULT_TYPES = ['방과후', '늘봄·맞춤형', '기간제교원', '유치원특성화', '시간강사', '디지털튜터', '협력강사', '돌봄', '동아리·자유학기', '기타'];
   var CONF_LABEL = { high: '높음', medium: '보통', low: '낮음', none: '없음' };
   var KST_MS = 9 * 60 * 60 * 1000;
 
+  /* 서울 25개 구 (표준 목록) — 데이터에 누락이 있어도 전 지역 선택 가능 */
+  var SEOUL_GU = ['강남구', '강동구', '강북구', '강서구', '관악구', '광진구', '구로구', '금천구', '노원구', '도봉구', '동대문구', '동작구', '마포구', '서대문구', '서초구', '성동구', '성북구', '송파구', '양천구', '영등포구', '용산구', '은평구', '종로구', '중구', '중랑구'];
+
+  /* 방과후 과목 칩 (실데이터 매칭 빈도 기반 20개) */
+  var SUBJECT_OPTIONS = ['영어', '수학', '과학', '코딩', '로봇', '미술', '공예', '음악', '체육', '방송댄스', '바둑', '주산', '한자', '요리', '독서논술', '드론', 'AI', '국악', '우쿨렐레', '바이올린'];
+  var SUBJECT_ALIASES = {
+    '코딩': ['코딩', '프로그래밍', '소프트웨어'],
+    '로봇': ['로봇'],
+    'AI': ['ai', '인공지능'],
+    '독서논술': ['독서논술', '독서', '논술'],
+    '우쿨렐레': ['우쿨렐레', '우크렐레'],
+    '음악': ['음악', '피아노', '합창', '오케스트라', '가야금', '해금', '첼로', '플루트', '사물놀이', '난타', '드럼'],
+    '미술': ['미술', '만화', '애니메이션', '웹툰', '캘리그라피'],
+    '체육': ['체육', '축구', '농구', '배드민턴', '줄넘기', '태권도', '무용', '발레', '요가'],
+    '과학': ['과학', '생태', '천문'],
+    '공예': ['공예', '도예', '목공'],
+    '방송댄스': ['방송댄스', '방송 댄스'],
+    '국악': ['국악', '판소리', '가야금', '해금', '사물놀이', '난타'],
+    '바이올린': ['바이올린'],
+    '드론': ['드론'],
+    '바둑': ['바둑'],
+    '주산': ['주산'],
+    '한자': ['한자'],
+    '요리': ['요리', '제과', '제빵', '쿠킹'],
+    '영어': ['영어'],
+    '수학': ['수학']
+  };
+
+  var START_SCREEN_LABEL = { scraps: '스크랩', calendar: '내 캘린더', recommend: '맞춤 추천' };
+
   var DEFAULT_SETTINGS = {
-    startScreen: 'calendar',
+    startScreen: 'scraps',
     regions: [],
+    subRegions: [],
     levels: [],
     types: [],
+    subjects: [],
+    days: [],
     keywords: [],
     baseLocation: null,
     travelBuffer: 15,
@@ -74,10 +126,13 @@
     refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.1"/><path d="M20 4v7h-7"/></svg>',
     shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>',
     save: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4"/><path d="M8 20v-6h8v6"/></svg>',
-    chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'
+    chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
+    bookmark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 4h11a1 1 0 0 1 1 1v15l-6.5-4-6.5 4V5a1 1 0 0 1 1-1z"/></svg>',
+    bookmarkFill: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 4h11a1 1 0 0 1 1 1v15l-6.5-4-6.5 4V5a1 1 0 0 1 1-1z"/></svg>'
   };
 
   var TABS = [
+    { id: 'scraps', label: '스크랩', icon: ICON.bookmark },
     { id: 'recommend', label: '맞춤 추천', icon: ICON.star },
     { id: 'postings', label: '전체 공고', icon: ICON.list },
     { id: 'calendar', label: '내 캘린더', icon: ICON.calendar },
@@ -116,6 +171,26 @@
 
   function isFiniteNum(v) { return typeof v === 'number' && isFinite(v); }
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function minToHHMM(m) {
+    m = ((Math.round(m) % 1440) + 1440) % 1440;
+    return pad2(Math.floor(m / 60)) + ':' + pad2(m % 60);
+  }
+  function uniqueSortedNums(arr) {
+    var set = {};
+    (arr || []).forEach(function (v) { var n = Number(v); if (Number.isInteger(n) && n >= 1 && n <= 7) set[n] = true; });
+    return Object.keys(set).map(Number).sort(function (a, b) { return a - b; });
+  }
+  function uniqueStrings(arr, max) {
+    var seen = {}, out = [];
+    (arr || []).forEach(function (v) {
+      var s = String(v === null || v === undefined ? '' : v).trim();
+      if (!s) return;
+      var k = s.toLowerCase();
+      if (seen[k]) return;
+      seen[k] = true; out.push(s);
+    });
+    return max ? out.slice(0, max) : out;
+  }
 
   function parseTimeToMin(hhmm) {
     if (typeof hhmm !== 'string') return null;
@@ -211,27 +286,46 @@
   /* 저장소 (localStorage)                                               */
   /* ------------------------------------------------------------------ */
 
+  function normalizeBaseLocation(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    if (!isFiniteNum(raw.lat) || !isFiniteNum(raw.lng) ||
+        Math.abs(raw.lat) > 90 || Math.abs(raw.lng) > 180) return null;
+    var mode = (raw.mode === 'sgg' || raw.mode === 'dong' || raw.mode === 'school' || raw.mode === 'address') ? raw.mode : 'school';
+    var label = String(raw.label || '기준 위치');
+    var out = {
+      mode: mode,
+      label: label,
+      lat: Number(raw.lat),
+      lng: Number(raw.lng),
+      address: String(raw.address || ''),
+      ref: String(raw.ref || (label + ' 기준'))
+    };
+    if (raw.sido) out.sido = String(raw.sido);
+    if (raw.sgg) out.sgg = String(raw.sgg);
+    if (raw.dong) out.dong = String(raw.dong);
+    if (raw.query) out.query = String(raw.query);
+    return out;
+  }
+
   function normalizeSettings(raw) {
     var out = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
     if (!raw || typeof raw !== 'object') return out;
 
-    if (raw.startScreen === 'calendar' || raw.startScreen === 'recommend') out.startScreen = raw.startScreen;
+    if (raw.startScreen === 'calendar' || raw.startScreen === 'recommend' || raw.startScreen === 'scraps') out.startScreen = raw.startScreen;
     if (Array.isArray(raw.regions)) out.regions = raw.regions.filter(function (x) { return REGIONS.indexOf(x) !== -1; });
+    if (Array.isArray(raw.subRegions)) {
+      out.subRegions = raw.subRegions.filter(function (x) {
+        if (typeof x !== 'string') return false;
+        var ps = parseSubKey(x);
+        return !!(ps && REGIONS.indexOf(ps.sido) !== -1 && ps.sub);
+      });
+    }
     if (Array.isArray(raw.levels)) out.levels = raw.levels.filter(function (x) { return typeof x === 'string' && x; });
     if (Array.isArray(raw.types)) out.types = raw.types.filter(function (x) { return typeof x === 'string' && x; });
-    if (Array.isArray(raw.keywords)) {
-      out.keywords = raw.keywords.map(function (x) { return String(x).trim(); }).filter(Boolean).slice(0, 30);
-    }
-    if (raw.baseLocation && typeof raw.baseLocation === 'object' &&
-        isFiniteNum(raw.baseLocation.lat) && isFiniteNum(raw.baseLocation.lng) &&
-        Math.abs(raw.baseLocation.lat) <= 90 && Math.abs(raw.baseLocation.lng) <= 180) {
-      out.baseLocation = {
-        label: String(raw.baseLocation.label || '기준 위치'),
-        lat: Number(raw.baseLocation.lat),
-        lng: Number(raw.baseLocation.lng),
-        address: String(raw.baseLocation.address || '')
-      };
-    }
+    if (Array.isArray(raw.subjects)) out.subjects = uniqueStrings(raw.subjects, 30);
+    if (Array.isArray(raw.days)) out.days = uniqueSortedNums(raw.days);
+    if (Array.isArray(raw.keywords)) out.keywords = uniqueStrings(raw.keywords, 30);
+    out.baseLocation = normalizeBaseLocation(raw.baseLocation);
     if (isFiniteNum(raw.travelBuffer)) {
       out.travelBuffer = Math.max(0, Math.min(180, Math.round(raw.travelBuffer)));
     }
@@ -282,6 +376,7 @@
         school: String(raw.school || '').trim(),
         subject: String(raw.subject || '').trim(),
         note: String(raw.note || '').trim(),
+        term: (raw.term === 'vacation') ? 'vacation' : 'semester',
         postingId: (typeof raw.postingId === 'string' && raw.postingId) ? raw.postingId : null,
         lat: isFiniteNum(raw.lat) ? raw.lat : null,
         lng: isFiniteNum(raw.lng) ? raw.lng : null,
@@ -310,11 +405,91 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* 스크랩 (afterschool.scraps.v1)                                       */
+  /* ------------------------------------------------------------------ */
+
+  function normalizeScraps(raw) {
+    if (!Array.isArray(raw)) return [];
+    var out = [], seen = {};
+    raw.forEach(function (r) {
+      if (!r) return;
+      var id = (typeof r === 'string') ? r : (typeof r.id === 'string' ? r.id : '');
+      if (!id || seen[id]) return;
+      seen[id] = true;
+      out.push({
+        id: id,
+        applied: !!(r && typeof r === 'object' && r.applied),
+        savedAt: (r && typeof r === 'object' && typeof r.savedAt === 'string') ? r.savedAt : new Date().toISOString()
+      });
+    });
+    return out;
+  }
+
+  function loadScraps() {
+    try {
+      var raw = localStorage.getItem(LS_SCRAPS);
+      if (raw) return normalizeScraps(JSON.parse(raw));
+    } catch (e) {}
+    return [];
+  }
+
+  function saveScraps() {
+    try {
+      localStorage.setItem(LS_SCRAPS, JSON.stringify(state.scraps));
+      return true;
+    } catch (e) {
+      toast('스크랩을 저장하지 못했어요 (저장 공간 확인)', 'error');
+      return false;
+    }
+  }
+
+  function getScrap(id) {
+    for (var i = 0; i < state.scraps.length; i++) {
+      if (state.scraps[i].id === id) return state.scraps[i];
+    }
+    return null;
+  }
+  function isScrapped(id) { return !!getScrap(id); }
+
+  /* ------------------------------------------------------------------ */
+  /* 보유 서류 체크 (afterschool.docs.v1)                                  */
+  /* ------------------------------------------------------------------ */
+
+  function normalizeDocs(raw) {
+    if (!Array.isArray(raw)) return [];
+    var valid = {};
+    DOC_ITEMS.forEach(function (it) { valid[it.id] = true; });
+    var out = [];
+    raw.forEach(function (x) {
+      if (typeof x === 'string' && valid[x] && out.indexOf(x) === -1) out.push(x);
+    });
+    return out;
+  }
+
+  function loadDocs() {
+    try {
+      var raw = localStorage.getItem(LS_DOCS);
+      if (raw) return normalizeDocs(JSON.parse(raw));
+    } catch (e) {}
+    return [];
+  }
+
+  function saveDocs() {
+    try {
+      localStorage.setItem(LS_DOCS, JSON.stringify(state.docs));
+      return true;
+    } catch (e) {
+      toast('보유 서류 체크를 저장하지 못했어요 (저장 공간 확인)', 'error');
+      return false;
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
   /* 상태                                                                */
   /* ------------------------------------------------------------------ */
 
   var state = {
-    tab: 'recommend',
+    tab: 'scraps',
     loading: false,
     loaded: false,
     postings: [],
@@ -325,18 +500,31 @@
     schoolsError: null,
     settings: loadSettings(),
     events: loadEvents(),
+    scraps: loadScraps(),
+    docs: loadDocs(),
     ui: {
-      filters: { q: '', region: '', level: '', type: '', day: '', sort: 'deadline', includeHidden: false },
+      filters: { q: '', regions: [], sggs: [], level: '', type: '', subjects: [], days: [], sort: 'deadline', includeHidden: false },
+      scrapFilter: 'all',
       calView: 'grid',
       detailId: null,
       detailAdd: false,
       detailDraft: null,
       eventForm: null,
       confirm: null,
-      schoolQuery: ''
+      schoolQuery: '',
+      baseMode: 'sgg',
+      baseSido: '서울',
+      baseSgg: '',
+      dongQuery: '',
+      addressQuery: ''
     }
   };
-  state.tab = state.settings.startScreen === 'calendar' ? 'calendar' : 'recommend';
+  state.tab = state.settings.startScreen;
+  if (state.settings.baseLocation && state.settings.baseLocation.mode) state.ui.baseMode = state.settings.baseLocation.mode;
+  if (state.settings.baseLocation && state.settings.baseLocation.mode === 'sgg') {
+    state.ui.baseSido = state.settings.baseLocation.sido || '서울';
+    state.ui.baseSgg = state.settings.baseLocation.sgg || '';
+  }
 
   /* ------------------------------------------------------------------ */
   /* 토스트                                                              */
@@ -373,6 +561,8 @@
     state.postingsError = null;
     state.metaError = null;
     state.schoolsError = null;
+    subRegionCache = {};
+    dongIndexCache = null;
     render();
 
     var pPromise = fetchJson(DATA_URLS.postings).then(function (data) {
@@ -627,12 +817,12 @@
     return { state: 'free', conflicts: [] };
   }
 
-  /* 직선거리: 기준 위치(집·학교) → 없으면 같은 요일 내 수업 중 가장 가까운 곳 */
+  /* 직선거리: 기준 위치(구·시·군 / 동 / 특정 주소지·학교) → 없으면 같은 요일 내 수업 중 가장 가까운 곳 */
   function distanceInfo(p) {
     if (!p || !isFiniteNum(p.lat) || !isFiniteNum(p.lng)) return null;
     var base = state.settings.baseLocation;
     if (base && isFiniteNum(base.lat) && isFiniteNum(base.lng)) {
-      return { km: haversineKm(base.lat, base.lng, p.lat, p.lng), ref: base.label || '기준 위치' };
+      return { km: haversineKm(base.lat, base.lng, p.lat, p.lng), ref: base.ref || ((base.label || '기준 위치') + ' 기준') };
     }
     var pDays = effectiveDays(p);
     var candidates = state.events.filter(function (ev) {
@@ -644,7 +834,7 @@
     candidates.forEach(function (ev) {
       var km = haversineKm(ev.lat, ev.lng, p.lat, p.lng);
       if (!best || km < best.km) {
-        best = { km: km, ref: DAY_NAMES[ev.day] + '요일 수업(' + (ev.school || '내 수업') + ')' };
+        best = { km: km, ref: DAY_NAMES[ev.day] + ' ' + (ev.start || '') + ' ' + shortSchoolName(ev.school) + ' 기준' };
       }
     });
     return best;
@@ -652,7 +842,8 @@
 
   function hasPreferences() {
     var s = state.settings;
-    return !!(s.regions.length || s.levels.length || s.types.length || s.keywords.length ||
+    return !!(s.regions.length || s.subRegions.length || s.levels.length || s.types.length ||
+      s.subjects.length || s.days.length || s.keywords.length ||
       s.baseLocation || (s.maxDistanceKm !== null && s.maxDistanceKm !== undefined));
   }
 
@@ -661,9 +852,15 @@
     var score = 0;
     var reasons = [];
 
-    if (s.regions.length) {
-      if (s.regions.indexOf(p.sido) !== -1) { score += 30; reasons.push('선호 지역(' + p.sido + ')'); }
-      else score -= 40;
+    if (s.regions.length || s.subRegions.length) {
+      if (matchesArea(p, s.regions, s.subRegions)) {
+        var pSub = baseSggName(p);
+        var matchedSub = !!(pSub && s.subRegions.indexOf(subKey(p.sido, pSub)) !== -1);
+        if (matchedSub) { score += 35; reasons.push('선호 지역(' + pSub + ')'); }
+        else { score += 30; reasons.push('선호 지역(' + p.sido + ')'); }
+      } else {
+        score -= 40;
+      }
     }
     if (s.levels.length) {
       if (p.level && s.levels.indexOf(p.level) !== -1) { score += 20; reasons.push('선호 학교급(' + p.level + ')'); }
@@ -673,8 +870,27 @@
       if (p.type && s.types.indexOf(p.type) !== -1) { score += 25; reasons.push('선호 유형(' + p.type + ')'); }
       else score -= 10;
     }
+    if (s.days.length) {
+      var pDays = effectiveDays(p);
+      var hitDays = pDays.filter(function (d) { return s.days.indexOf(d) !== -1; });
+      if (hitDays.length) {
+        score += 18;
+        reasons.push('선호 요일(' + hitDays.map(function (d) { return DAY_NAMES[d]; }).join(', ') + ')');
+      } else {
+        score -= 8;
+      }
+    }
+    if (s.subjects.length) {
+      var subHits = s.subjects.filter(function (sub) { return postingMatchesSubject(p, sub); });
+      if (subHits.length) {
+        score += Math.min(30, subHits.length * 15);
+        reasons.push('관심 과목(' + subHits.slice(0, 2).join(', ') + ')');
+      } else {
+        score -= 10;
+      }
+    }
     if (s.keywords.length) {
-      var hay = [p.subject, p.subjectGroupName, p.title, p.jobField, p.type].filter(Boolean).join(' ').toLowerCase();
+      var hay = postingHaystack(p);
       var hits = s.keywords.filter(function (k) { return hay.indexOf(String(k).toLowerCase()) !== -1; });
       if (hits.length) {
         score += Math.min(30, hits.length * 15);
@@ -696,8 +912,8 @@
 
     var dist = distanceInfo(p);
     if (dist) {
-      if (dist.km <= 3) { score += 15; reasons.push('가까움(' + fmtKm(dist.km) + ')'); }
-      else if (dist.km <= 6) { score += 10; reasons.push('가까움(' + fmtKm(dist.km) + ')'); }
+      if (dist.km <= 3) { score += 15; reasons.push('가까움'); }
+      else if (dist.km <= 6) { score += 10; reasons.push('가까움'); }
       else if (dist.km <= 10) { score += 5; }
     }
 
@@ -717,10 +933,10 @@
       if (p.hiddenByDefault && !(p.type && s.types.indexOf(p.type) !== -1)) return;
       var dl = deadlineInfo(p, now);
       if (dl.status === 'closed') return; // 진행 중인 공고만
-      if (s.regions.length && s.regions.indexOf(p.sido) === -1) return;
+      if ((s.regions.length || s.subRegions.length) && !matchesArea(p, s.regions, s.subRegions)) return;
       var r = scorePosting(p, now);
       if (s.maxDistanceKm && r.dist && r.dist.km > s.maxDistanceKm) return;
-      if ((s.levels.length || s.types.length || s.keywords.length) && r.score < 0) return;
+      if ((s.levels.length || s.types.length || s.keywords.length || s.subjects.length || s.days.length) && r.score < 0) return;
       list.push({ p: p, score: r.score, reasons: r.reasons, dist: r.dist, conflict: r.conflict, deadline: r.deadline });
     });
     list.sort(function (a, b) {
@@ -765,6 +981,167 @@
     return Object.keys(set).map(Number).sort(function (a, b) { return a - b; });
   }
 
+  /* ---- 지역(구·시·군) · 과목 · 기준 위치 헬퍼 ---- */
+  var subRegionCache = {};
+  var dongIndexCache = null;
+
+  function parseSubKey(key) {
+    var s = String(key || '');
+    var i = s.indexOf('|');
+    if (i < 0) return null;
+    return { sido: s.slice(0, i), sub: s.slice(i + 1) };
+  }
+  function subKey(sido, sub) { return String(sido || '') + '|' + String(sub || ''); }
+
+  function baseSggName(p) {
+    if (!p) return '';
+    var raw = (p.sgg === null || p.sgg === undefined) ? '' : String(p.sgg).trim();
+    if (!raw) return '';
+    if (p.sido === '경기') return raw.split(/\s+/)[0];
+    return raw;
+  }
+
+  function getAllSubRegions(sido) {
+    if (subRegionCache[sido]) return subRegionCache[sido];
+    var set = {};
+    if (sido === '서울') SEOUL_GU.forEach(function (g) { set[g] = true; });
+    state.postings.forEach(function (p) {
+      if (p && p.sido === sido) { var s = baseSggName(p); if (s) set[s] = true; }
+    });
+    state.schools.forEach(function (sc) {
+      if (sc && sc.sido === sido) { var s = baseSggName(sc); if (s) set[s] = true; }
+    });
+    var list = Object.keys(set).sort(function (a, b) { return a.localeCompare(b, 'ko'); });
+    subRegionCache[sido] = list;
+    return list;
+  }
+
+  function selectedSubsForSido(subRegions, sido) {
+    var out = [];
+    (subRegions || []).forEach(function (k) {
+      var ps = parseSubKey(k);
+      if (ps && ps.sido === sido && ps.sub) out.push(ps.sub);
+    });
+    return out;
+  }
+
+  function matchesArea(p, regions, subRegions) {
+    var hasRegion = !!(regions && regions.length);
+    var hasSub = !!(subRegions && subRegions.length);
+    if (!hasRegion && !hasSub) return true;
+    var sido = p ? p.sido : '';
+    var sub = baseSggName(p);
+    var subsForSido = selectedSubsForSido(subRegions, sido);
+    if (subsForSido.length) return !!sub && subsForSido.indexOf(sub) !== -1;
+    if (hasRegion && regions.indexOf(sido) !== -1) return true;
+    return false;
+  }
+
+  function postingHaystack(p) {
+    return [p.title, p.school, p.schoolRaw, p.subject, p.subjectGroupName, p.jobField, p.descExcerpt, p.sgg, p.type, p.address]
+      .filter(Boolean).join(' ').toLowerCase();
+  }
+
+  function postingMatchesSubject(p, subject) {
+    var subj = String(subject || '').trim();
+    if (!subj) return false;
+    var hay = postingHaystack(p);
+    var list = SUBJECT_ALIASES[subj] || [subj];
+    for (var i = 0; i < list.length; i++) {
+      var kw = String(list[i]).toLowerCase();
+      if (kw && hay.indexOf(kw) !== -1) return true;
+    }
+    return false;
+  }
+
+  function centroidOf(points) {
+    var sumLat = 0, sumLng = 0, n = 0;
+    (points || []).forEach(function (pt) {
+      if (pt && isFiniteNum(pt.lat) && isFiniteNum(pt.lng)) { sumLat += pt.lat; sumLng += pt.lng; n++; }
+    });
+    if (!n) return null;
+    return { lat: sumLat / n, lng: sumLng / n, count: n };
+  }
+
+  function shortSchoolName(name) {
+    var s = String(name || '').trim();
+    if (!s) return '학교';
+    s = s.replace(/^(서울특별시|서울|인천광역시|인천|경기도|경기)\s*/, '');
+    s = s.replace(/초등학교$/, '초').replace(/중학교$/, '중').replace(/고등학교$/, '고').replace(/유치원$/, '유').replace(/학교$/, '교');
+    return s || '학교';
+  }
+
+  function normDongBase(s) {
+    return String(s || '').trim().replace(/\s+/g, '').replace(/동$/, '');
+  }
+
+  function roadBase(tok) {
+    var s = String(tok || '').replace(/[0-9\-]/g, '');
+    for (var i = 0; i < 3; i++) {
+      var next = s.replace(/(번길|길|로|대로)$/g, '');
+      if (next === s) break;
+      s = next;
+    }
+    if (/[로길]/.test(s)) return '';
+    return s;
+  }
+
+  function getDongIndex() {
+    if (dongIndexCache) return dongIndexCache;
+    var map = {};
+    function add(sido, sgg, base) {
+      base = String(base || '').trim();
+      if (base.length < 2 || base.length > 4) return;
+      if (/[0-9]/.test(base)) return;
+      if (/(초등학교|중학교|고등학교|유치원|학교|시|군|구)$/.test(base)) return;
+      var dong = base + '동';
+      var k = sido + '|' + sgg + '|' + dong;
+      if (!map[k]) map[k] = { dong: dong, sido: sido || '', sgg: sgg || '', base: base, count: 0 };
+      map[k].count++;
+    }
+    var prefixes = ['서울특별시', '서울', '인천광역시', '인천', '경기도', '경기', '부산광역시', '부산', '대구광역시', '대구', '광주광역시', '광주', '대전광역시', '대전', '울산광역시', '울산', '세종특별자치시', '세종', '강원특별자치도', '강원도', '강원', '충청북도', '충북', '충청남도', '충남', '전북특별자치도', '전북', '전라남도', '전남', '경상북도', '경북', '경상남도', '경남', '제주특별자치도', '제주'];
+    state.schools.forEach(function (sc) {
+      if (!sc) return;
+      var sido = sc.sido || '', sgg = sc.sgg || '';
+      var nm = String(sc.name || '').replace(/(초등학교|중학교|고등학교|유치원)$/, '');
+      for (var i = 0; i < prefixes.length; i++) {
+        if (nm.indexOf(prefixes[i]) === 0 && nm.length > prefixes[i].length) { nm = nm.slice(prefixes[i].length); break; }
+      }
+      var cityBase = String(sgg).split(/\s+/)[0].replace(/(시|군|구)$/, '');
+      if (cityBase && nm.indexOf(cityBase) === 0 && nm.length > cityBase.length) nm = nm.slice(cityBase.length);
+      if (nm.length >= 2 && nm.length <= 4) add(sido, sgg, nm);
+      String(sc.address || '').split(/\s+/).forEach(function (tk, idx) {
+        if (idx < 2) return;
+        var b = roadBase(tk);
+        if (b.length >= 2 && b.length <= 4) add(sido, sgg, b);
+      });
+    });
+    dongIndexCache = Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) {
+      if (b.count !== a.count) return b.count - a.count;
+      return a.dong.localeCompare(b.dong, 'ko');
+    });
+    return dongIndexCache;
+  }
+
+  function filterDongSchools(entry) {
+    var base = normDongBase(entry.dong || entry.base || '');
+    if (!base) return [];
+    var list = state.schools.filter(function (sc) {
+      if (!sc) return false;
+      if (entry.sido && sc.sido !== entry.sido) return false;
+      if (entry.sgg && sc.sgg !== entry.sgg) return false;
+      var addr = String(sc.address || '').replace(/\s+/g, '');
+      return addr.indexOf(base) !== -1 || String(sc.name || '').indexOf(base) !== -1;
+    });
+    if (!list.length && entry.sido) {
+      list = state.schools.filter(function (sc) {
+        if (!sc || sc.sido !== entry.sido) return false;
+        return String(sc.address || '').indexOf(base) !== -1 || String(sc.name || '').indexOf(base) !== -1;
+      });
+    }
+    return list;
+  }
+
   function dlRank(p) {
     var st = deadlineInfo(p).status;
     if (st === 'closed') return 2;
@@ -806,16 +1183,20 @@
     var q = f.q.trim().toLowerCase();
     var list = state.postings.filter(function (p) {
       if (p.hiddenByDefault && !f.includeHidden) return false;
-      if (f.region && p.sido !== f.region) return false;
+      if (!matchesArea(p, f.regions, f.sggs)) return false;
       if (f.level && p.level !== f.level) return false;
       if (f.type && p.type !== f.type) return false;
-      if (f.day) {
+      if (f.days && f.days.length) {
         var days = effectiveDays(p);
-        if (days.indexOf(Number(f.day)) === -1) return false;
+        var dayHit = f.days.some(function (d) { return days.indexOf(Number(d)) !== -1; });
+        if (!dayHit) return false;
+      }
+      if (f.subjects && f.subjects.length) {
+        var subHit = f.subjects.some(function (sub) { return postingMatchesSubject(p, sub); });
+        if (!subHit) return false;
       }
       if (q) {
-        var hay = [p.title, p.school, p.schoolRaw, p.subject, p.subjectGroupName, p.jobField, p.sgg, p.type]
-          .filter(Boolean).join(' ').toLowerCase();
+        var hay = postingHaystack(p);
         if (hay.indexOf(q) === -1) return false;
       }
       return true;
@@ -901,8 +1282,24 @@
     } else {
       parts.push(deadlineFootText(p));
     }
-    if (dist) parts.push('직선 ' + fmtKm(dist.km));
+    if (dist) parts.push((dist.ref ? dist.ref + ' ' : '') + fmtKm(dist.km));
     return '<div class="card-caption">' + esc(parts.join(' · ')) + '</div>';
+  }
+
+  function bookmarkBtnHTML(p, extraClass) {
+    var on = isScrapped(p.id);
+    return '<button type="button" class="bookmark-btn' + (on ? ' is-on' : '') + (extraClass ? ' ' + extraClass : '') + '" data-action="toggle-scrap" data-id="' + esc(p.id) + '" aria-label="' + (on ? '스크랩 해제' : '스크랩 저장') + '" aria-pressed="' + (on ? 'true' : 'false') + '" title="' + (on ? '스크랩 해제' : '스크랩 저장') + '">' + (on ? ICON.bookmarkFill : ICON.bookmark) + '</button>';
+  }
+
+  function scrapAppliedHTML(p) {
+    var sc = getScrap(p.id);
+    var applied = !!(sc && sc.applied);
+    return '<div class="scrap-ui scrap-applied-row">'
+      + '<label class="applied-check' + (applied ? ' is-on' : '') + '">'
+      + '<input type="checkbox" data-scrap-applied="' + esc(p.id) + '"' + (applied ? ' checked' : '') + '>'
+      + '<span class="applied-box" aria-hidden="true">' + ICON.check + '</span>'
+      + '<span class="applied-label">지원 완료</span></label>'
+      + '</div>';
   }
 
   function renderPostingCard(p, opts) {
@@ -913,15 +1310,25 @@
     var dist = opts.dist !== undefined ? opts.dist : distanceInfo(p);
     var reasons = opts.reasons || [];
     var pay = payText(p);
+    var sc = getScrap(p.id);
+    var applied = !!(sc && sc.applied);
+    var cls = 'card posting-card'
+      + ((opts.scrapView && applied) ? ' is-applied' : '')
+      + ((opts.scrapView && dl.status === 'closed') ? ' is-closed' : '');
 
-    return '<article class="card posting-card" role="button" tabindex="0" data-action="open-detail" data-id="' + esc(p.id) + '" aria-label="' + esc(String(p.title || '')) + ' 상세 보기">'
+    return '<article class="' + cls + '" role="button" tabindex="0" data-action="open-detail" data-id="' + esc(p.id) + '" aria-label="' + esc(String(p.title || '')) + ' 상세 보기">'
       + '<div class="card-top"><div class="card-meta">' + esc(cardMetaText(p)) + '</div>'
-      + '<span class="ddl ddl-' + dl.status + '">' + esc(dl.short) + '</span></div>'
+      + '<div class="card-top-right">'
+      + (applied && opts.scrapView ? '<span class="applied-badge">지원 완료</span>' : '')
+      + '<span class="ddl ddl-' + dl.status + '">' + esc(dl.short) + '</span>'
+      + bookmarkBtnHTML(p)
+      + '</div></div>'
       + '<h3 class="card-title">' + esc(p.title || '(제목 없음)') + '</h3>'
       + cardSchoolLineHTML(p)
       + '<div class="card-pay" title="' + esc(pay) + '">' + esc(pay) + '</div>'
       + '<div class="card-sched"><span class="card-sched-text">' + esc(cardSchedText(p)) + '</span>' + statusBadgeHTML(cs) + '</div>'
       + cardCaptionHTML(p, dl, reasons, dist)
+      + (opts.scrapView ? scrapAppliedHTML(p) : '')
       + '</article>';
   }
 
@@ -943,6 +1350,76 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* 공통 요약 카드 (탭별 상단)                                            */
+  /* ------------------------------------------------------------------ */
+
+  function summaryCardHTML(kicker, lineHTML) {
+    return '<div class="summary-card" id="tabSummary">'
+      + '<div class="summary-kicker">' + esc(kicker) + '</div>'
+      + '<div class="summary-line">' + lineHTML + '</div>'
+      + '</div>';
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 탭 0: 스크랩 (첫 화면 기본값)                                         */
+  /* ------------------------------------------------------------------ */
+
+  function renderScrapsTab() {
+    if (state.postingsError) {
+      return '<section class="section-head"><h1 class="page-title">스크랩</h1></section>'
+        + emptyStateHTML(ICON.alert, '공고 데이터를 불러오지 못했어요',
+          '인터넷 연결을 확인한 뒤 다시 시도해 주세요.<br>' + (state.postingsError ? '오류: ' + esc(state.postingsError) : ''),
+          '<button type="button" class="btn btn-primary" data-action="reload-data">' + ICON.refresh + '다시 불러오기</button>');
+    }
+
+    var resolved = state.scraps.map(function (s) { return { scrap: s, p: getPosting(s.id) }; })
+      .filter(function (x) { return !!x.p; });
+    var total = resolved.length;
+    var done = resolved.filter(function (x) { return !!x.scrap.applied; }).length;
+    var open = total - done;
+
+    var html = '<section class="section-head"><h1 class="page-title">스크랩</h1><p class="page-sub">저장한 공고를 마감 빠른 순으로</p></section>'
+      + summaryCardHTML('스크랩', '전체 <b class="snum">' + total + '</b>건 · 미지원 <b class="snum">' + open + '</b>건 · 지원완료 <b class="snum mint">' + done + '</b>건');
+
+    if (!total) {
+      html += emptyStateHTML(ICON.bookmark, '아직 스크랩한 공고가 없어요',
+        '공고 카드 우측 상단의 북마크를 누르면<br>여기에 모아서 마감 빠른 순으로 볼 수 있어요.',
+        '<button type="button" class="btn btn-primary" data-action="nav-tab" data-tab="postings">전체 공고 보기</button>'
+        + '<button type="button" class="btn btn-ghost" data-action="nav-tab" data-tab="recommend">맞춤 추천 보기</button>');
+      return html;
+    }
+
+    var filt = state.ui.scrapFilter;
+    var items = resolved.filter(function (x) {
+      if (filt === 'open') return !x.scrap.applied;
+      if (filt === 'done') return !!x.scrap.applied;
+      return true;
+    });
+    items.sort(function (a, b) { return SORTERS.deadline(a.p, b.p); });
+
+    html += '<div class="scrap-toolbar">'
+      + '<div class="seg scrap-seg" role="tablist" aria-label="지원 완료 필터">'
+      + '<button type="button" class="seg-btn' + (filt === 'all' ? ' is-active' : '') + '" data-action="scrap-filter" data-filter="all" role="tab" aria-selected="' + (filt === 'all') + '">전체 ' + total + '</button>'
+      + '<button type="button" class="seg-btn' + (filt === 'open' ? ' is-active' : '') + '" data-action="scrap-filter" data-filter="open" role="tab" aria-selected="' + (filt === 'open') + '">미지원 ' + open + '</button>'
+      + '<button type="button" class="seg-btn' + (filt === 'done' ? ' is-active' : '') + '" data-action="scrap-filter" data-filter="done" role="tab" aria-selected="' + (filt === 'done') + '">지원 완료 ' + done + '</button>'
+      + '</div>'
+      + '<span class="scrap-summary">' + done + '/' + total + ' 지원 완료</span>'
+      + '</div>';
+
+    if (!items.length) {
+      html += emptyStateHTML(ICON.checkCircle, '해당하는 스크랩 공고가 없어요', '다른 필터를 눌러 전체 스크랩을 확인해 보세요.',
+        '<button type="button" class="btn btn-ghost" data-action="scrap-filter" data-filter="all">전체 스크랩 보기</button>');
+      return html;
+    }
+
+    html += '<div class="result-bar"><span class="result-count">스크랩 <b>' + items.length + '</b>건</span><span class="result-hint">마감 빠른 순 · 지난 공고는 아래로</span></div>'
+      + '<div class="card-list" id="scrapList">' + items.map(function (x) {
+        return renderPostingCard(x.p, { now: new Date(), scrapView: true });
+      }).join('') + '</div>';
+    return html;
+  }
+
+  /* ------------------------------------------------------------------ */
   /* 탭 1: 맞춤 추천                                                      */
   /* ------------------------------------------------------------------ */
 
@@ -956,9 +1433,23 @@
 
     var now = new Date();
     var recs = buildRecommendations(now);
+    var d3 = recs.filter(function (r) { return r.deadline && (r.deadline.status === 'today' || r.deadline.status === 'soon'); }).length;
     var s = state.settings;
     var prefParts = [];
-    if (s.regions.length) prefParts.push(s.regions.join('·'));
+    if (s.regions.length || s.subRegions.length) {
+      var areaParts = [];
+      s.regions.forEach(function (sd) {
+        var subs = selectedSubsForSido(s.subRegions, sd);
+        areaParts.push(subs.length ? (sd + ' ' + subs.join(', ')) : sd);
+      });
+      s.subRegions.forEach(function (k) {
+        var ps = parseSubKey(k);
+        if (ps && s.regions.indexOf(ps.sido) === -1) areaParts.push(ps.sido + ' ' + ps.sub);
+      });
+      if (areaParts.length) prefParts.push(areaParts.join(' / '));
+    }
+    if (s.days.length) prefParts.push('요일 ' + s.days.map(function (d) { return DAY_NAMES[d]; }).join('·'));
+    if (s.subjects.length) prefParts.push(s.subjects.join('·'));
     if (s.levels.length) prefParts.push(s.levels.map(shortLevelLabel).join('·'));
     if (s.types.length) prefParts.push(s.types.join('·'));
     if (s.keywords.length) prefParts.push(s.keywords.join(', '));
@@ -971,7 +1462,8 @@
       + '<p class="page-sub">' + (hasPreferences() ? '내 조건에 맞는 공고' : '시간 겹침과 마감 순 추천') + '</p>'
       + '<div class="pref-summary"><span class="pref-text">' + esc(prefParts.join(' · ')) + '</span>'
       + '<button type="button" class="link-inline" data-action="nav-tab" data-tab="settings">조건 바꾸기</button></div>'
-      + '</section>';
+      + '</section>'
+      + summaryCardHTML('맞춤 추천', '추천 <b class="snum">' + recs.length + '</b>건 · D-3 이내 <b class="snum mint">' + d3 + '</b>건');
 
     if (!state.postings.length) {
       html += emptyStateHTML(ICON.list, '아직 공고가 없어요', '데이터 파이프라인이 공고를 수집하면 여기에 맞춤 추천이 표시돼요.',
@@ -1000,6 +1492,23 @@
   /* 탭 2: 전체 공고                                                      */
   /* ------------------------------------------------------------------ */
 
+  function subChipsHTML(sido, selectedSubs) {
+    var subs = getAllSubRegions(sido);
+    var selCount = selectedSubs.length;
+    var allOn = selCount === 0;
+    var html = '<div class="sub-region-panel" data-sido="' + esc(sido) + '">'
+      + '<div class="sub-head"><span class="sub-title">' + esc(sido) + ' 구·시·군</span><span class="sub-count">' + (selCount ? selCount + '개 선택' : '전체') + '</span></div>'
+      + '<div class="chip-row sub-chips">'
+      + '<button type="button" class="chip small sub-all' + (allOn ? ' on' : '') + '" data-action="filter-sub-all" data-sido="' + esc(sido) + '" aria-pressed="' + allOn + '">전체</button>';
+    subs.forEach(function (sub) {
+      var key = subKey(sido, sub);
+      var on = selectedSubs.indexOf(sub) !== -1;
+      html += '<button type="button" class="chip small sub-chip' + (on ? ' on' : '') + '" data-action="filter-sub" data-value="' + esc(key) + '" aria-pressed="' + on + '">' + esc(sub) + '</button>';
+    });
+    html += '</div></div>';
+    return html;
+  }
+
   function renderPostingsTab() {
     if (state.postingsError) {
       return '<section class="section-head"><h1 class="page-title">전체 공고</h1></section>'
@@ -1010,12 +1519,16 @@
 
     var f = state.ui.filters;
     var types = getTypeOptions();
-    var dayOpts = getDayOptions();
     var levelOptions = getLevelOptions();
 
-    var regionOpts = ['<option value="">전체</option>'].concat(REGIONS.map(function (r) {
-      return '<option value="' + esc(r) + '"' + (f.region === r ? ' selected' : '') + '>' + esc(r) + '</option>';
-    })).join('');
+    var regionChips = REGIONS.map(function (r) {
+      var on = f.regions.indexOf(r) !== -1;
+      return '<button type="button" class="chip small region-chip' + (on ? ' on' : '') + '" data-action="filter-region" data-value="' + esc(r) + '" aria-pressed="' + on + '">' + esc(r) + '</button>';
+    }).join('');
+
+    var subPanels = f.regions.map(function (sido) {
+      return subChipsHTML(sido, selectedSubsForSido(f.sggs, sido));
+    }).join('');
 
     var levelOpts = ['<option value="">전체</option>'].concat(levelOptions.map(function (l) {
       return '<option value="' + esc(l) + '"' + (f.level === l ? ' selected' : '') + '>' + esc(l) + '</option>';
@@ -1023,10 +1536,6 @@
 
     var typeOpts = ['<option value="">전체</option>'].concat(types.map(function (t) {
       return '<option value="' + esc(t) + '"' + (f.type === t ? ' selected' : '') + '>' + esc(t) + '</option>';
-    })).join('');
-
-    var dayOptsHtml = ['<option value="">요일 전체</option>'].concat(dayOpts.map(function (d) {
-      return '<option value="' + d + '"' + (String(f.day) === String(d) ? ' selected' : '') + '>' + esc(DAY_NAMES[d]) + '요일</option>';
     })).join('');
 
     var sortOpts = [
@@ -1038,26 +1547,54 @@
       return '<option value="' + o[0] + '"' + (f.sort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
     }).join('');
 
+    var dayChips = [1, 2, 3, 4, 5, 6, 7].map(function (d) {
+      var on = f.days.indexOf(d) !== -1;
+      return '<button type="button" class="chip small day-chip' + (on ? ' on' : '') + '" data-action="filter-day" data-day="' + d + '" aria-pressed="' + on + '">' + DAY_NAMES[d] + '</button>';
+    }).join('');
+
+    var subjList = SUBJECT_OPTIONS.slice();
+    f.subjects.forEach(function (sub) { if (subjList.indexOf(sub) === -1) subjList.push(sub); });
+    var subjectChips = subjList.map(function (sub) {
+      var on = f.subjects.indexOf(sub) !== -1;
+      return '<button type="button" class="chip small subject-chip' + (on ? ' on' : '') + '" data-action="filter-subject" data-value="' + esc(sub) + '" aria-pressed="' + on + '">' + esc(sub) + '</button>';
+    }).join('');
+
     return '<section class="section-head"><h1 class="page-title">전체 공고</h1>'
-      + '<p class="page-sub">공고 검색과 필터</p></section>'
+      + '<p class="page-sub">공고 검색과 필터로 원하는 수업을 찾아보세요</p></section>'
       + '<section class="filter-card" aria-label="공고 검색·필터">'
-      +   '<div class="search-box">' + ICON.search
-      +     '<input type="search" id="qInput" value="' + esc(f.q) + '" placeholder="공고명·학교·과목·지역 검색" aria-label="공고 검색" autocomplete="off" enterkeyhint="search">'
-      +     '<button type="button" class="search-clear' + (f.q ? ' show' : '') + '" id="searchClear" data-action="clear-search" aria-label="검색어 지우기">' + ICON.x + '</button>'
+      +   '<div class="search-row">'
+      +     '<div class="search-box">' + ICON.search
+      +       '<input type="search" id="qInput" value="' + esc(f.q) + '" placeholder="공고명·학교·과목·지역 검색" aria-label="공고 검색" autocomplete="off" enterkeyhint="search">'
+      +       '<button type="button" class="search-clear' + (f.q ? ' show' : '') + '" id="searchClear" data-action="clear-search" aria-label="검색어 지우기">' + ICON.x + '</button>'
+      +     '</div>'
+      +     '<button type="button" class="btn btn-primary search-go" data-action="run-search">검색</button>'
+      +   '</div>'
+      +   '<div class="filter-section">'
+      +     '<div class="filter-label-row"><span class="field-label">지역 (시·도 → 구·시·군 다중 선택)</span>'
+      +       ((f.regions.length || f.sggs.length) ? '<button type="button" class="link-inline" data-action="clear-regions">지역 초기화</button>' : '')
+      +     '</div>'
+      +     '<div class="chip-row">' + regionChips + '</div>'
+      +     (subPanels ? '<div class="sub-panels">' + subPanels + '</div>' : '<p class="filter-hint">시·도를 고르면 구·시·군을 세부 선택할 수 있어요.</p>')
       +   '</div>'
       +   '<div class="filter-grid">'
-      +     '<label class="field"><span class="field-label">지역</span><select class="input" data-filter="region" aria-label="지역 필터">' + regionOpts + '</select></label>'
       +     '<label class="field"><span class="field-label">학교급</span><select class="input" data-filter="level" aria-label="학교급 필터">' + levelOpts + '</select></label>'
       +     '<label class="field"><span class="field-label">모집 유형</span><select class="input" data-filter="type" aria-label="모집 유형 필터">' + typeOpts + '</select></label>'
-      +   '</div>'
-      +   '<div class="filter-grid two">'
-      +     '<label class="field"><span class="field-label">요일</span><select class="input" data-filter="day" aria-label="요일 필터">' + dayOptsHtml + '</select></label>'
       +     '<label class="field"><span class="field-label">정렬</span><select class="input" data-filter="sort" aria-label="정렬">' + sortOpts + '</select></label>'
+      +   '</div>'
+      +   '<div class="filter-section">'
+      +     '<span class="field-label">요일 (다중 선택)</span>'
+      +     '<div class="chip-row">' + dayChips + '</div>'
+      +   '</div>'
+      +   '<div class="filter-section">'
+      +     '<span class="field-label">방과후 과목 (다중 선택)</span>'
+      +     '<div class="chip-row subject-chips">' + subjectChips + '</div>'
+      +     '<div class="kw-add-row"><input type="text" class="input" id="filterKwInput" placeholder="과목·키워드 직접 입력 후 Enter" autocomplete="off"><button type="button" class="btn btn-ghost btn-sm" data-action="filter-kw-add">추가</button></div>'
       +   '</div>'
       +   '<label class="switch-row"><input type="checkbox" class="switch-input" data-filter="includeHidden"' + (f.includeHidden ? ' checked' : '') + '>'
       +     '<span class="switch-ui" aria-hidden="true"></span><span>기간제교원 등 기본 숨김 포함</span></label>'
+      +   '<div class="filter-apply-row"><button type="button" class="btn btn-primary btn-block apply-btn" data-action="apply-filters">적용</button></div>'
       + '</section>'
-      + '<div class="result-bar"><span class="result-count" id="postingsCount"></span><span class="result-hint" id="postingsHint"></span></div>'
+      + '<div class="result-bar" id="postingsResults"><span class="result-count" id="postingsCount"></span><span class="result-hint" id="postingsHint"></span></div>'
       + '<div id="postingsList" class="card-list"></div>';
   }
 
@@ -1069,7 +1606,7 @@
 
   function updatePostingsResults() {
     var list = $('#postingsList');
-    if (!list) return;
+    if (!list) return 0;
     var f = state.ui.filters;
     var items = filteredPostings();
     list.innerHTML = items.length
@@ -1087,6 +1624,7 @@
     }
     var clearBtn = $('#searchClear');
     if (clearBtn) clearBtn.classList.toggle('show', !!f.q);
+    return items.length;
   }
 
   var searchTimer = null;
@@ -1098,6 +1636,92 @@
     if (clearBtn) clearBtn.classList.toggle('show', !!value);
   }
 
+  function refreshPostingsView() {
+    if (state.tab !== 'postings') return;
+    var y = (window.scrollY || window.pageYOffset || 0);
+    renderView();
+    try { window.scrollTo(0, y); } catch (e) {}
+  }
+
+  function toggleFilterRegion(sido) {
+    var f = state.ui.filters;
+    var i = f.regions.indexOf(sido);
+    if (i === -1) f.regions.push(sido);
+    else {
+      f.regions.splice(i, 1);
+      f.sggs = f.sggs.filter(function (k) { var ps = parseSubKey(k); return !ps || ps.sido !== sido; });
+    }
+    refreshPostingsView();
+  }
+  function toggleFilterSubAll(sido) {
+    var f = state.ui.filters;
+    if (f.regions.indexOf(sido) === -1) f.regions.push(sido);
+    f.sggs = f.sggs.filter(function (k) { var ps = parseSubKey(k); return !ps || ps.sido !== sido; });
+    refreshPostingsView();
+  }
+  function toggleFilterSub(key) {
+    var f = state.ui.filters;
+    var ps = parseSubKey(key);
+    if (!ps) return;
+    var i = f.sggs.indexOf(key);
+    if (i === -1) {
+      f.sggs.push(key);
+      if (f.regions.indexOf(ps.sido) === -1) f.regions.push(ps.sido);
+    } else {
+      f.sggs.splice(i, 1);
+    }
+    refreshPostingsView();
+  }
+  function toggleFilterDay(d) {
+    var f = state.ui.filters;
+    d = Number(d);
+    var i = f.days.indexOf(d);
+    if (i === -1) f.days.push(d); else f.days.splice(i, 1);
+    f.days.sort();
+    refreshPostingsView();
+  }
+  function toggleFilterSubject(sub) {
+    var f = state.ui.filters;
+    sub = String(sub || '').trim();
+    if (!sub) return;
+    var i = f.subjects.indexOf(sub);
+    if (i === -1) f.subjects.push(sub); else f.subjects.splice(i, 1);
+    refreshPostingsView();
+  }
+  function addFilterKeywordFromInput() {
+    var input = $('#filterKwInput');
+    if (!input) return;
+    var parts = input.value.split(/[,\n]/).map(function (s) { return s.trim(); }).filter(Boolean);
+    if (!parts.length) { input.focus(); return; }
+    parts.forEach(function (p) {
+      if (state.ui.filters.subjects.indexOf(p) === -1) state.ui.filters.subjects.push(p);
+    });
+    input.value = '';
+    refreshPostingsView();
+    toast('과목 필터를 추가했어요');
+  }
+
+  function scrollToPostingsResults() {
+    var bar = $('#postingsResults');
+    if (!bar) return;
+    try { bar.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    catch (e) { try { bar.scrollIntoView(); } catch (e2) {} }
+  }
+  function runPostingsSearch() {
+    var input = $('#qInput');
+    if (input) state.ui.filters.q = input.value;
+    if (searchTimer) { clearTimeout(searchTimer); searchTimer = null; }
+    var n = updatePostingsResults();
+    scrollToPostingsResults();
+    toast('공고 ' + n + '건을 찾았어요', n ? 'ok' : 'warn');
+  }
+  function applyPostingsFilters() {
+    if (searchTimer) { clearTimeout(searchTimer); searchTimer = null; }
+    var n = updatePostingsResults();
+    scrollToPostingsResults();
+    toast('필터를 적용했어요 · 공고 ' + n + '건', 'ok');
+  }
+
   /* ------------------------------------------------------------------ */
   /* 탭 3: 내 캘린더                                                      */
   /* ------------------------------------------------------------------ */
@@ -1106,10 +1730,13 @@
     var evs = sortedEvents();
     var view = state.ui.calView;
     var showWeekend = state.settings.showWeekend || evs.some(function (e) { return e.day >= 6; });
+    var amCount = evs.filter(function (e) { var s = parseTimeToMin(e.start); return s !== null && s < 720; }).length;
+    var pmCount = evs.length - amCount;
 
     var html = '<section class="section-head"><h1 class="page-title">내 캘린더</h1>'
       + '<p class="page-sub">이번 주 수업 시간표</p></section>'
       + (state.postingsError ? errorBannerHTML('공고 데이터를 불러오지 못했어요.', state.postingsError) : '')
+      + summaryCardHTML('내 캘린더', '이번 주 수업 <b class="snum">' + evs.length + '</b>개 · 오전 <b class="snum">' + amCount + '</b> · 오후 <b class="snum">' + pmCount + '</b>')
       + '<div class="cal-toolbar">'
       +   '<div class="seg" role="tablist" aria-label="보기 방식">'
       +     '<button type="button" class="seg-btn' + (view === 'grid' ? ' is-active' : '') + '" data-action="cal-view" data-view="grid" role="tab" aria-selected="' + (view === 'grid') + '">' + ICON.calendar + '시간표</button>'
@@ -1119,14 +1746,17 @@
       + '</div>'
       + '<div class="cal-actions">'
       +   '<button type="button" class="btn btn-primary" data-action="add-event-open">' + ICON.plus + '일정 추가</button>'
-      +   '<button type="button" class="btn btn-ghost" data-action="export-ics" title="캘린더 앱에 넣으면 홈화면 캘린더 위젯으로 바로 보여요">' + ICON.download + '캘린더·위젯 연동(.ics)</button>'
+      +   '<button type="button" class="btn btn-ghost" data-action="import-ics" title="구글·삼성·아이폰 캘린더의 .ics 파일을 불러와요">' + ICON.upload + '캘린더 불러오기(.ics)</button>'
+      +   '<button type="button" class="btn btn-ghost export-ics-btn" data-action="export-ics" title="캘린더 앱에 넣으면 홈화면 캘린더 위젯으로 바로 보여요">' + ICON.download + '캘린더·위젯 연동(.ics)</button>'
+      +   '<input type="file" id="icsFile" class="file-input-hidden" accept=".ics,text/calendar" aria-label="캘린더 파일(.ics) 선택">'
       + '</div>';
 
     if (!evs.length) {
       html += emptyStateHTML(ICON.calendar, '아직 등록한 수업이 없어요',
-        '공고 상세에서 <b>+ 내 캘린더에 추가</b>로 바로 담거나,<br>아래 버튼으로 직접 추가해 보세요.',
+        '공고 상세에서 <b>+ 내 캘린더에 추가</b>로 바로 담거나,<br>다른 캘린더의 .ics 파일을 불러와 시작해 보세요.',
         '<button type="button" class="btn btn-primary" data-action="nav-tab" data-tab="postings">전체 공고 보기</button>'
-        + '<button type="button" class="btn btn-ghost" data-action="add-event-open">' + ICON.plus + '직접 추가</button>');
+        + '<button type="button" class="btn btn-ghost" data-action="add-event-open">' + ICON.plus + '직접 추가</button>'
+        + '<button type="button" class="btn btn-ghost" data-action="import-ics">' + ICON.upload + '캘린더 불러오기(.ics)</button>');
       return html;
     }
 
@@ -1205,10 +1835,10 @@
         var am = s < 720;
         var ampm = am ? '오전' : '오후';
         var cls = 'tt-ev ' + (am ? 'am' : 'pm') + (height < 44 ? ' tiny' : '');
-        var aria = DAY_FULL[d] + ' ' + ampm + ' ' + e.start + '부터 ' + e.end + '까지, ' + (e.school || '수업') + (e.subject ? ', ' + e.subject : '');
+        var aria = DAY_FULL[d] + ' ' + ampm + ' ' + e.start + '부터 ' + e.end + '까지, ' + (e.term === 'vacation' ? '방학 ' : '') + (e.school || '수업') + (e.subject ? ', ' + e.subject : '');
         return '<button type="button" class="' + cls + '" style="top:' + top.toFixed(1) + 'px;height:' + height.toFixed(1) + 'px" data-action="edit-event" data-id="' + esc(e.id) + '" aria-label="' + esc(aria) + '" title="' + esc(aria) + '">'
           + '<span class="tt-ev-time">' + esc(e.start) + '~' + esc(e.end) + '</span>'
-          + '<span class="tt-ev-school">' + esc(shortSchool(e.school)) + '</span>'
+          + '<span class="tt-ev-school">' + (e.term === 'vacation' ? '<span class="tt-ev-term">[방학]</span>' : '') + esc(shortSchool(e.school)) + '</span>'
           + (e.subject ? '<span class="tt-ev-subject">' + esc(e.subject) + '</span>' : '')
           + '</button>';
       }).join('');
@@ -1236,7 +1866,7 @@
           var sub = [e.subject, e.note].filter(Boolean).join(' · ');
           return '<button type="button" class="ev-row ' + kind + '" data-action="edit-event" data-id="' + esc(e.id) + '">'
             + '<span class="day-pill">' + esc(DAY_NAMES[e.day] || '?') + '</span>'
-            + '<span class="ev-main"><span class="ev-school">' + esc(e.school || '학교 미입력') + '</span><span class="ev-sub">' + esc(sub || '과목 미입력') + '</span></span>'
+            + '<span class="ev-main"><span class="ev-school">' + (e.term === 'vacation' ? '<span class="vac-badge">[방학]</span>' : '') + esc(e.school || '학교 미입력') + '</span><span class="ev-sub">' + esc(sub || '과목 미입력') + '</span></span>'
             + '<span class="ev-time">' + esc(e.start) + ' ~ ' + esc(e.end) + '<small>' + ampm + '</small></span>'
             + '</button>';
         }).join('') + '</div>'
@@ -1254,24 +1884,83 @@
     return '<button type="button" class="chip' + (active ? ' on' : '') + '" data-action="toggle-pref" data-kind="' + kind + '" data-value="' + esc(value) + '" aria-pressed="' + (active ? 'true' : 'false') + '">' + esc(value) + '</button>';
   }
 
+  function startScreenCard(value, title, desc) {
+    var on = state.settings.startScreen === value;
+    return '<label class="radio-card' + (on ? ' is-on' : '') + '"><input type="radio" name="startScreen" value="' + value + '"' + (on ? ' checked' : '') + ' data-start-screen><span class="radio-title">' + esc(title) + '</span><span class="radio-desc">' + esc(desc) + '</span></label>';
+  }
+
+  function settingsSubPanelHTML(sido) {
+    var subs = getAllSubRegions(sido);
+    var sel = selectedSubsForSido(state.settings.subRegions, sido);
+    var allOn = sel.length === 0;
+    return '<div class="sub-region-panel settings-sub-panel" data-sido="' + esc(sido) + '">'
+      + '<div class="sub-head"><span class="sub-title">' + esc(sido) + ' 구·시·군</span><span class="sub-count">' + (sel.length ? sel.length + '개 선택' : '전체') + '</span></div>'
+      + '<div class="chip-row compact sub-chips">'
+      + '<button type="button" class="chip small sub-all' + (allOn ? ' on' : '') + '" data-action="toggle-pref-all" data-kind="subRegions" data-sido="' + esc(sido) + '" aria-pressed="' + allOn + '">전체</button>'
+      + subs.map(function (sub) {
+        var key = subKey(sido, sub);
+        var on = sel.indexOf(sub) !== -1;
+        return '<button type="button" class="chip small sub-chip' + (on ? ' on' : '') + '" data-action="toggle-pref" data-kind="subRegions" data-value="' + esc(key) + '" aria-pressed="' + on + '">' + esc(sub) + '</button>';
+      }).join('')
+      + '</div></div>';
+  }
+
+  function baseModeBtn(mode, label) {
+    var on = (state.ui.baseMode === mode) || (mode === 'school' && state.ui.baseMode === 'address');
+    return '<button type="button" class="seg-btn' + (on ? ' is-active' : '') + '" data-action="base-mode" data-mode="' + mode + '" role="tab" aria-selected="' + on + '">' + esc(label) + '</button>';
+  }
+
+  function sggOptionsHTML(sido, selected) {
+    var subs = getAllSubRegions(sido);
+    return '<option value="">구·시·군 선택</option>' + subs.map(function (sub) {
+      return '<option value="' + esc(sub) + '"' + (selected === sub ? ' selected' : '') + '>' + esc(sub) + '</option>';
+    }).join('');
+  }
+
+  function renderBaseModePanelHTML(mode) {
+    if (mode === 'sgg') {
+      var sido = state.ui.baseSido || '서울';
+      var selSgg = state.ui.baseSido === sido ? (state.ui.baseSgg || '') : '';
+      return '<div class="base-panel-hint">구·시·군에 속한 학교들의 중심 좌표로 거리와 매칭을 계산해요.</div>'
+        + '<div class="base-select-row">'
+        + '<label class="field"><span class="field-label">시·도</span><select class="input" id="baseSido">' + REGIONS.map(function (r) { return '<option value="' + esc(r) + '"' + (r === sido ? ' selected' : '') + '>' + esc(r) + '</option>'; }).join('') + '</select></label>'
+        + '<label class="field"><span class="field-label">구·시·군</span><select class="input" id="baseSgg">' + sggOptionsHTML(sido, selSgg) + '</select></label>'
+        + '</div>'
+        + '<button type="button" class="btn btn-ghost btn-sm btn-block" data-action="apply-base-sgg">이 구·시·군을 기준으로</button>';
+    }
+    if (mode === 'dong') {
+      return '<div class="base-panel-hint">동 이름을 입력하거나 후보에서 고르면, 주소·학교명에서 찾은 해당 동 학교들의 중심 좌표를 기준으로 써요.</div>'
+        + '<div class="search-box">' + ICON.search
+        + '<input type="text" id="dongSearch" value="' + esc(state.ui.dongQuery || '') + '" placeholder="동 이름 검색 (예: 연희동)" autocomplete="off"></div>'
+        + '<div class="school-results" id="dongResults"></div>'
+        + '<button type="button" class="btn btn-ghost btn-sm btn-block" style="margin-top:6px" data-action="apply-dong-query">동 이름으로 기준 정하기</button>';
+    }
+    return '<div class="base-panel-hint">schools.json에서 학교를 검색하거나 주소를 입력하세요. 주소가 정확히 일치하지 않으면 같은 주소·동의 학교 좌표로 근사해요.</div>'
+      + '<div class="search-box">' + ICON.search
+      + '<input type="text" id="schoolSearch" value="' + esc(state.ui.schoolQuery) + '" placeholder="학교 이름·지역 검색 (예: 연희초, 마포구)" autocomplete="off"></div>'
+      + '<div class="school-results" id="schoolResults"></div>'
+      + '<div class="kw-add-row"><input type="text" class="input" id="addressSearch" value="' + esc(state.ui.addressQuery) + '" placeholder="주소로 찾기 (예: 서대문구 연희로 136)" autocomplete="off"><button type="button" class="btn btn-ghost btn-sm" data-action="apply-address">주소로 찾기</button></div>';
+  }
+
   function renderSettingsTab() {
     var s = state.settings;
     var types = getTypeOptions();
     var levelOptions = getLevelOptions();
 
     var html = '<section class="section-head"><h1 class="page-title">설정</h1>'
-      + '<p class="page-sub">앱 설정과 데이터</p></section>'
+      + '<p class="page-sub">맞춤 추천 조건과 기준 위치</p></section>'
       + (state.postingsError ? errorBannerHTML('공고 데이터를 불러오지 못했어요.', state.postingsError) : '');
 
-    /* 첫 화면 선택 */
+    /* 첫 화면 선택 (스크랩 / 내 캘린더 / 맞춤 추천) */
     html += '<section class="settings-card" aria-labelledby="setStart">'
       + '<h2 class="set-title" id="setStart">' + ICON.home + '첫 화면 선택<span class="set-tag">다음 실행부터 적용</span></h2>'
       + '<p class="set-desc">앱을 열었을 때 가장 먼저 보여줄 화면이에요.</p>'
-      + '<div class="radio-group" role="radiogroup" aria-label="첫 화면 선택">'
-      +   '<label class="radio-card' + (s.startScreen === 'recommend' ? ' is-on' : '') + '"><input type="radio" name="startScreen" value="recommend"' + (s.startScreen === 'recommend' ? ' checked' : '') + ' data-start-screen><span class="radio-title">맞춤 공고</span><span class="radio-desc">조건에 맞는 추천 공고부터</span></label>'
-      +   '<label class="radio-card' + (s.startScreen === 'calendar' ? ' is-on' : '') + '"><input type="radio" name="startScreen" value="calendar"' + (s.startScreen === 'calendar' ? ' checked' : '') + ' data-start-screen><span class="radio-title">내 캘린더</span><span class="radio-desc">주간 시간표부터 바로</span></label>'
+      + '<div class="radio-group three" role="radiogroup" aria-label="첫 화면 선택">'
+      +   startScreenCard('scraps', '스크랩', '저장한 공고부터')
+      +   startScreenCard('calendar', '내 캘린더', '주간 시간표부터')
+      +   startScreenCard('recommend', '맞춤 추천', '조건 맞춤 공고부터')
       + '</div>'
-      + '<p class="hint" id="startHint">현재: 다음 실행 시 ‘' + (s.startScreen === 'calendar' ? '내 캘린더' : '맞춤 공고') + '’ 화면으로 열립니다.</p>'
+      + '<p class="hint" id="startHint">현재: 다음 실행 시 ‘' + esc(START_SCREEN_LABEL[s.startScreen] || '스크랩') + '’ 화면으로 열립니다.</p>'
       + '</section>';
 
     /* 맞춤 추천 설정 */
@@ -1279,9 +1968,19 @@
       + '<h2 class="set-title" id="setPrefs">' + ICON.sliders + '맞춤 추천 설정</h2>'
       + '<p class="set-desc">선택한 조건은 ‘맞춤 추천’ 점수와 정렬에 바로 반영돼요. 바꾸면 자동 저장됩니다.</p>'
 
-      + '<div class="set-block"><span class="field-label">선호 지역</span><div class="chip-row">'
-      + REGIONS.map(function (r) { return chipBtn('regions', r, s.regions.indexOf(r) !== -1); }).join('')
-      + '</div></div>'
+      + '<div class="set-block"><span class="field-label">선호 지역 <small class="label-sub">시·도 → 구·시·군 다중 선택</small></span>'
+      +   '<div class="chip-row">' + REGIONS.map(function (r) { return chipBtn('regions', r, s.regions.indexOf(r) !== -1); }).join('') + '</div>'
+      +   (s.regions.length
+            ? s.regions.map(function (sido) { return settingsSubPanelHTML(sido); }).join('')
+            : '<p class="hint" style="margin-top:8px">서울·경기·인천을 고르면 구·시·군을 세부 선택할 수 있어요.</p>')
+      + '</div>'
+
+      + '<div class="set-block"><span class="field-label">선호 요일 <small class="label-sub">다중 선택</small></span>'
+      +   '<div class="chip-row compact">' + [1, 2, 3, 4, 5, 6, 7].map(function (d) {
+            var on = s.days.indexOf(d) !== -1;
+            return '<button type="button" class="chip small' + (on ? ' on' : '') + '" data-action="toggle-pref" data-kind="days" data-value="' + d + '" aria-pressed="' + on + '">' + DAY_NAMES[d] + '</button>';
+          }).join('') + '</div>'
+      + '</div>'
 
       + '<div class="set-block"><span class="field-label">선호 학교급</span><div class="chip-row">'
       + levelOptions.map(function (l) { return chipBtn('levels', l, s.levels.indexOf(l) !== -1); }).join('')
@@ -1291,19 +1990,24 @@
       + types.map(function (t) { return chipBtn('types', t, s.types.indexOf(t) !== -1); }).join('')
       + '</div></div>'
 
-      + '<div class="set-block"><label class="field-label" for="kwInput">관심 과목·키워드</label>'
-      +   '<div class="kw-add-row"><input type="text" class="input" id="kwInput" placeholder="예: 수학, 영어, 돌봄, 피아노 (쉼표로 구분)" autocomplete="off">'
-      +   '<button type="button" class="btn btn-ghost" data-action="kw-add">추가</button></div>'
+      + '<div class="set-block"><span class="field-label">관심 방과후 과목 <small class="label-sub">다중 선택</small></span>'
+      +   '<div class="chip-row compact">'
+      +   SUBJECT_OPTIONS.map(function (sub) { return chipBtn('subjects', sub, s.subjects.indexOf(sub) !== -1); }).join('')
+      +   '</div></div>'
+
+      + '<div class="set-block"><label class="field-label" for="kwInput">관심 과목·키워드 직접 추가</label>'
+      +   '<div class="kw-add-row"><input type="text" class="input" id="kwInput" placeholder="예: 수학, 영어, 돌봄, 피아노 (Enter 또는 추가)" autocomplete="off">'
+      +   '<button type="button" class="btn btn-ghost btn-sm" data-action="kw-add">추가</button></div>'
       +   '<div class="kw-chips" id="kwChips">' + kwChipsHTML() + '</div>'
       + '</div>'
 
-      + '<div class="set-block"><label class="field-label" for="schoolSearch">기준 위치 (집 또는 기준 학교)</label>'
-      +   '<div class="search-box">' + ICON.search
-      +     '<input type="text" id="schoolSearch" value="' + esc(state.ui.schoolQuery) + '" placeholder="학교 이름·지역으로 검색 (예: 연희초, 마포구)" autocomplete="off">'
+      + '<div class="set-block"><span class="field-label">기준 위치 <small class="label-sub">3단계 중 선택</small></span>'
+      +   '<div class="seg seg-full base-mode-seg" role="tablist" aria-label="기준 위치 방식">'
+      +     baseModeBtn('sgg', '구·시·군') + baseModeBtn('dong', '동') + baseModeBtn('school', '특정 주소지·학교')
       +   '</div>'
-      +   '<div class="school-results" id="schoolResults"></div>'
+      +   '<div id="baseModePanel" class="base-mode-panel">' + renderBaseModePanelHTML(state.ui.baseMode) + '</div>'
       +   '<div id="baseLocBox" class="base-box" style="margin-top:8px">' + baseLocBoxHTML() + '</div>'
-      +   '<details class="manual-details"><summary>좌표 직접 입력 (위도·경도)</summary>'
+      +   '<details class="manual-details"><summary>고급 · 위도·경도 직접 입력</summary>'
       +     '<div class="manual-grid">'
       +       '<label class="field"><span class="field-label">이름</span><input type="text" class="input" id="baseManName" placeholder="예: 우리 집" value="' + esc(s.baseLocation ? s.baseLocation.label : '') + '"></label>'
       +       '<label class="field"><span class="field-label">위도 (lat)</span><input type="text" class="input" id="baseManLat" inputmode="decimal" placeholder="37.5665" value="' + esc(s.baseLocation ? s.baseLocation.lat : '') + '"></label>'
@@ -1320,19 +2024,26 @@
       + '<p class="hint">이동 시간 버퍼는 수업 사이 이동 시간을 고려해 ‘시간 겹침’을 판정하는 기준이에요. (기본 15분)</p>'
       + '</section>';
 
-    /* 데이터 상태 */
+    /* 데이터 현황 — 단 2줄 */
     html += '<section class="settings-card" aria-labelledby="setData">'
-      + '<h2 class="set-title" id="setData">' + ICON.database + '데이터 상태 요약'
-      + (state.meta && state.meta.sample ? '<span class="set-tag">샘플 데이터</span>' : '')
-      + '</h2>'
-      + '<p class="set-desc">공고 데이터 파이프라인이 마지막으로 갱신한 현황이에요.</p>'
+      + '<h2 class="set-title" id="setData">' + ICON.database + '데이터 현황</h2>'
       + renderDataStatusHTML()
+      + '</section>';
+
+    /* 내 보유 서류 체크리스트 (체크 상태만 기기 보관) */
+    html += '<section class="settings-card" aria-labelledby="setDocs">'
+      + '<h2 class="set-title" id="setDocs">' + ICON.shield + '내 보유 서류 체크리스트<span class="set-tag" id="docsCount">' + state.docs.length + '/' + DOC_ITEMS.length + ' 보유</span></h2>'
+      + '<p class="set-desc">서류 원본은 업로드·저장하지 않고, 보유 여부 체크 상태만 이 기기에 보관해요. 공고 상세의 ‘지원서류 적합성’ 비교에 쓰여요.</p>'
+      + '<div class="doc-list">' + DOC_ITEMS.map(function (it) {
+          var on = state.docs.indexOf(it.id) !== -1;
+          return '<label class="doc-check' + (on ? ' is-on' : '') + '"><input type="checkbox" data-doc-check="' + esc(it.id) + '"' + (on ? ' checked' : '') + '><span class="applied-box" aria-hidden="true">' + ICON.check + '</span><span class="doc-name">' + esc(it.label) + '</span></label>';
+        }).join('') + '</div>'
       + '</section>';
 
     /* 백업 / 초기화 */
     html += '<section class="settings-card" aria-labelledby="setBackup">'
-      + '<h2 class="set-title" id="setBackup">' + ICON.save + '일정 백업 · 초기화</h2>'
-      + '<p class="set-desc">내 캘린더 일정(' + state.events.length + '개)과 설정을 JSON 파일로 백업하거나 복원할 수 있어요.</p>'
+      + '<h2 class="set-title" id="setBackup">' + ICON.save + '일정·스크랩 백업 · 초기화</h2>'
+      + '<p class="set-desc">내 캘린더 일정(' + state.events.length + '개)과 스크랩(' + state.scraps.length + '개), 설정을 JSON 파일로 백업하거나 복원할 수 있어요.</p>'
       + '<div class="backup-row">'
       +   '<button type="button" class="btn btn-ghost" data-action="export-json">' + ICON.download + 'JSON 내보내기</button>'
       +   '<button type="button" class="btn btn-ghost" data-action="import-json">' + ICON.upload + 'JSON 가져오기</button>'
@@ -1344,7 +2055,8 @@
       + '</div>'
       + '</section>';
 
-    html += '<p class="settings-foot"><b>일당백</b> · 수업모아, 일당백하자! — 방과후 강사 보드 v1.1.0 · 오프라인 지원 PWA<br>데이터: ./data/postings.json · schools.json · meta.json</p>';
+    html += '<p class="settings-foot"><b>수업모아</b> · 매일 일당백하자! — 방과후 강사 보드 v3.0.0 · 오프라인 지원 PWA<br>데이터: ./data/postings.json · schools.json · meta.json</p>';
+    html += '<div class="settings-apply-bar"><button type="button" class="btn btn-primary btn-block apply-settings-btn" data-action="apply-settings-go">조건 적용 · 맞춤 공고 보기</button></div>';
     return html;
   }
 
@@ -1359,13 +2071,16 @@
   function baseLocBoxHTML() {
     var b = state.settings.baseLocation;
     if (!b) {
-      return '<div class="base-empty">기준 위치를 정하면 공고마다 직선거리(km)를 계산하고 ‘가까운순’ 정렬에 써요. 정하지 않으면 같은 요일 내 수업 중 가장 가까운 곳을 기준으로 계산해요.</div>';
+      return '<div class="base-empty">기준 위치를 정하면 공고마다 기준 출처와 직선거리(km)를 표시해요. 정하지 않으면 같은 요일 내 수업 중 가장 가까운 곳을 기준으로 계산해요.</div>';
     }
+    var modeLabel = { sgg: '구·시·군', dong: '동', school: '특정 주소지·학교', address: '특정 주소지·학교' }[b.mode] || '기준 위치';
     return '<div class="base-current">'
       + ICON.pin
+      + '<span class="base-mode-badge">' + esc(modeLabel) + '</span>'
       + '<span class="base-name">' + esc(b.label) + '</span>'
       + '<button type="button" class="btn btn-ghost btn-sm" data-action="clear-base">해제</button>'
-      + '<span class="base-addr">' + esc(b.address || '') + ' · <span class="base-coords">' + Number(b.lat).toFixed(4) + ', ' + Number(b.lng).toFixed(4) + '</span></span>'
+      + '<span class="base-addr">' + esc(b.address || '') + '</span>'
+      + '<span class="base-ref">표시: ' + esc(b.ref || (b.label + ' 기준')) + '</span>'
       + '</div>';
   }
 
@@ -1375,7 +2090,7 @@
     var q = (state.ui.schoolQuery || '').trim().toLowerCase();
     if (!q) { box.innerHTML = ''; return; }
     if (!state.schools.length) {
-      box.innerHTML = '<div class="fallback-box">학교 목록(schools.json)을 불러오지 못해 검색할 수 없어요. 아래 ‘좌표 직접 입력’을 이용해 주세요.</div>';
+      box.innerHTML = '<div class="fallback-box">학교 목록(schools.json)을 불러오지 못해 검색할 수 없어요. 아래 고급의 ‘위도·경도 직접 입력’을 이용해 주세요.</div>';
       return;
     }
     var tokens = q.split(/\s+/);
@@ -1395,98 +2110,65 @@
     }).join('');
   }
 
+  function renderDongResults() {
+    var box = $('#dongResults');
+    if (!box) return;
+    var q = (state.ui.dongQuery || '').trim();
+    if (!q) {
+      box.innerHTML = '<div class="hint" style="margin:4px 0 0">동 이름을 입력하면 주소·학교명에서 찾은 동 후보를 보여줘요. (예: 연희동)</div>';
+      return;
+    }
+    var key = normDongBase(q);
+    if (!key) { box.innerHTML = ''; return; }
+    var idx = getDongIndex();
+    var hits = idx.filter(function (e) { return e.dong.indexOf(key) !== -1; });
+    hits.sort(function (a, b) {
+      var ap = a.dong.indexOf(key) === 0 ? 0 : 1, bp = b.dong.indexOf(key) === 0 ? 0 : 1;
+      if (ap !== bp) return ap - bp;
+      if (b.count !== a.count) return b.count - a.count;
+      return a.dong.localeCompare(b.dong, 'ko');
+    });
+    hits = hits.slice(0, 20);
+    if (!hits.length) {
+      box.innerHTML = '<div class="school-hit"><span class="no-hit">후보가 없어요. Enter를 누르면 학교 주소·이름에서 직접 검색해요.</span></div>';
+      return;
+    }
+    box.innerHTML = hits.map(function (e) {
+      return '<button type="button" class="school-hit" data-action="pick-dong" data-sido="' + esc(e.sido) + '" data-sgg="' + esc(e.sgg) + '" data-dong="' + esc(e.dong) + '">'
+        + '<b>' + esc(e.dong) + '</b>'
+        + '<span>' + esc([e.sido, e.sgg].filter(Boolean).join(' · ')) + ' · 학교 ' + e.count + '곳</span>'
+        + '</button>';
+    }).join('');
+  }
+
   function renderDataStatusHTML() {
     var m = state.meta;
     if (!m) {
-      return '<div class="fallback-box">데이터 상태 정보(meta.json)를 불러오지 못했어요.<br>공고·캘린더 기능은 그대로 사용할 수 있습니다.'
-        + (state.metaError ? '<br><span style="color:#b91c1c">(' + esc(state.metaError) + ')</span>' : '') + '</div>';
+      return '<div class="fallback-box">데이터 현황 정보를 불러오지 못했어요.<br>공고·캘린더 기능은 그대로 사용할 수 있습니다.</div>';
     }
-    var total = isFiniteNum(m.totalPostings) ? m.totalPostings : state.postings.length;
-    var parsed = isFiniteNum(m.detailParsed) ? m.detailParsed : 0;
-    var pct = total > 0 ? Math.round((parsed / total) * 100) : 0;
-
-    var html = '<div class="stat-grid">'
-      + '<div class="stat-tile accent"><div class="num">' + esc(fmtNum(total)) + '건</div><div class="lbl">전체 공고</div></div>'
-      + '<div class="stat-tile accent"><div class="num">' + esc(fmtNum(parsed)) + '건 <span style="font-size:12px;color:var(--muted)">(' + pct + '%)</span></div><div class="lbl">상세 파싱 완료</div></div>'
-      + '<div class="stat-tile"><div class="num">' + esc(fmtNum(state.postings.length)) + '건</div><div class="lbl">이 화면에 불러온 공고</div></div>'
-      + '<div class="stat-tile"><div class="num" style="font-size:14px;line-height:1.4">' + esc(fmtDateTime(m.generatedAt) || '—') + '</div><div class="lbl">데이터 생성 시각 (KST)</div></div>'
-      + '</div>';
-
-    /* 지역별 */
     var byRegion = (m.byRegion && typeof m.byRegion === 'object') ? m.byRegion : null;
-    if (byRegion && Object.keys(byRegion).length) {
-      var regionKeys = REGIONS.filter(function (r) { return Object.prototype.hasOwnProperty.call(byRegion, r); })
-        .concat(Object.keys(byRegion).filter(function (r) { return REGIONS.indexOf(r) === -1; }));
-      var maxV = 1;
-      regionKeys.forEach(function (k) { maxV = Math.max(maxV, Number(byRegion[k]) || 0); });
-      html += '<div class="set-block"><span class="field-label">지역별 공고</span>'
-        + regionKeys.map(function (k) {
-          var v = Number(byRegion[k]) || 0;
-          return '<div class="bar-row"><span class="bar-label">' + esc(k) + '</span>'
-            + '<span class="bar-track"><span class="bar-fill' + (v === 0 ? ' zero' : '') + '" style="width:' + Math.round((v / maxV) * 100) + '%"></span></span>'
-            + '<span class="bar-val">' + esc(fmtNum(v)) + '</span></div>';
-        }).join('') + '</div>';
+    var regionParts = [];
+    if (byRegion) {
+      var keys = REGIONS.filter(function (r) { return Object.prototype.hasOwnProperty.call(byRegion, r); });
+      Object.keys(byRegion).forEach(function (k) { if (keys.indexOf(k) === -1) keys.push(k); });
+      keys.forEach(function (k) { regionParts.push(esc(k) + ' ' + esc(fmtNum(Number(byRegion[k]) || 0))); });
     }
-
-    /* 유형별 */
-    var byType = (m.byType && typeof m.byType === 'object') ? m.byType : null;
-    if (byType && Object.keys(byType).length) {
-      html += '<div class="set-block"><span class="field-label">모집 유형별 공고</span><div class="type-grid">'
-        + Object.keys(byType).map(function (k) {
-          var v = Number(byType[k]) || 0;
-          return '<span class="type-item' + (v === 0 ? ' zero' : '') + '">' + esc(k) + ' <b>' + esc(fmtNum(v)) + '</b></span>';
-        }).join('') + '</div></div>';
+    if (!regionParts.length) {
+      var cnt = {};
+      state.postings.forEach(function (p) { if (p && p.sido) cnt[p.sido] = (cnt[p.sido] || 0) + 1; });
+      regionParts = REGIONS.filter(function (r) { return cnt[r]; }).map(function (r) { return esc(r) + ' ' + esc(fmtNum(cnt[r])); });
     }
-
-    /* 시간표 신뢰도 */
-    var byConf = (m.byScheduleConfidence && typeof m.byScheduleConfidence === 'object') ? m.byScheduleConfidence : null;
-    if (byConf) {
-      html += '<div class="set-block"><span class="field-label">시간표 파싱 신뢰도</span><div class="conf-row">'
-        + ['high', 'medium', 'low', 'none'].map(function (k) {
-          return '<span class="conf-badge conf-' + k + '">' + esc(CONF_LABEL[k]) + ' ' + esc(fmtNum(Number(byConf[k]) || 0)) + '</span>';
-        }).join('') + '</div></div>';
+    var upd = '—';
+    var d = toDate(m.generatedAt);
+    if (d) {
+      var k = kstInfo(d);
+      upd = k.y + '-' + pad2(k.m) + '-' + pad2(k.d) + ' ' + pad2(k.hh) + ':' + pad2(k.mm);
     }
-
-    /* 소스 상태 */
-    var sources = Array.isArray(m.sources) ? m.sources : [];
-    if (sources.length) {
-      html += '<div class="set-block"><span class="field-label">수집 소스 상태</span><div class="source-list">'
-        + sources.map(function (src) {
-          if (!src) return '';
-          var enabled = Number(src.enabled) === 1;
-          return '<div class="source-item">'
-            + '<div class="item-top"><span class="item-name">' + esc(src.name || src.code || '소스') + '</span>'
-            + '<span class="pill ' + (enabled ? 'pill-ok' : 'pill-off') + '">' + (enabled ? '활성' : '비활성') + '</span></div>'
-            + '<div class="item-meta">' + esc(src.code || '') + (src.kind ? ' · ' + esc(src.kind) : '') + ' · 마지막 성공: ' + esc(fmtDateTime(src.last_ok_at) || '없음') + '</div>'
-            + (src.disabled_reason ? '<div class="item-err">비활성 사유: ' + esc(src.disabled_reason) + '</div>' : '')
-            + '</div>';
-        }).join('') + '</div></div>';
-    }
-
-    /* 최근 실행 */
-    var runs = Array.isArray(m.recentRuns) ? m.recentRuns : [];
-    html += '<div class="set-block"><span class="field-label">최근 수집 실행</span>';
-    if (!runs.length) {
-      html += '<div class="fallback-box">최근 실행 기록이 없습니다.</div>';
-    } else {
-      html += '<div class="run-list">' + runs.slice(0, 8).map(function (r) {
-        if (!r) return '';
-        var ok = String(r.status || '').toLowerCase() === 'ok' || String(r.status || '').toLowerCase() === 'success';
-        return '<div class="run-item">'
-          + '<div class="item-top"><span class="item-name">' + esc(r.source_code || '—') + '</span>'
-          + '<span class="pill ' + (ok ? 'pill-ok' : 'pill-err') + '">' + esc(r.status || '—') + '</span></div>'
-          + '<div class="item-meta">수집 ' + esc(fmtNum(Number(r.items_seen) || 0)) + ' · 신규 ' + esc(fmtNum(Number(r.items_new) || 0))
-          + ' · 갱신 ' + esc(fmtNum(Number(r.items_updated) || 0)) + ' · 실패 ' + esc(fmtNum(Number(r.items_failed) || 0))
-          + ' · ' + esc(fmtDateTime(r.finished_at) || '—') + '</div>'
-          + (r.error_message ? '<div class="item-err">' + esc(r.error_message) + '</div>' : '')
-          + '</div>';
-      }).join('') + '</div>';
-    }
-    html += '</div>';
-
-    return html;
+    return '<div class="data-summary">'
+      + '<div class="data-line"><span class="data-key">수집 지역:</span> <span class="data-val">' + (regionParts.join(' · ') || '—') + '</span></div>'
+      + '<div class="data-line"><span class="data-key">최종 업데이트:</span> <span class="data-val">' + esc(upd) + '</span></div>'
+      + '</div>';
   }
-
   /* ------------------------------------------------------------------ */
   /* 상세 시트 (포스팅 상세 + 내 캘린더에 추가)                            */
   /* ------------------------------------------------------------------ */
@@ -1510,6 +2192,76 @@
       + '<span class="b-sub">공고에 요일 정보가 없어 겹침을 확인하지 못했어요. 원문에서 시간표를 확인해 주세요.</span></div></div>';
   }
 
+  function detailAppliedRowHTML(p) {
+    var sc = getScrap(p.id);
+    var applied = !!(sc && sc.applied);
+    return '<div class="detail-applied-row scrap-ui">'
+      + '<label class="applied-check' + (applied ? ' is-on' : '') + '"><input type="checkbox" data-scrap-applied="' + esc(p.id) + '"' + (applied ? ' checked' : '') + '><span class="applied-box" aria-hidden="true">' + ICON.check + '</span><span class="applied-label">지원 완료</span></label>'
+      + '<span class="detail-scrap-hint">' + (sc ? '스크랩에 저장됨' : '스크랩 저장 전') + '</span>'
+      + '</div>';
+  }
+
+  function extractPostingEmail(p) {
+    if (!p) return '';
+    if (typeof p.email === 'string' && /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(p.email.trim())) return p.email.trim();
+    var hay = [p.docs, p.descExcerpt, p.title, p.address].filter(Boolean).join(' ');
+    var m = /([A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/.exec(hay);
+    return m ? m[1] : '';
+  }
+
+  function docFitItems(docsText) {
+    var text = String(docsText || '').toLowerCase();
+    var out = [];
+    if (!text.trim()) return out;
+    DOC_ITEMS.forEach(function (item) {
+      var matched = item.keys.some(function (k) { return text.indexOf(String(k).toLowerCase()) !== -1; });
+      if (matched) out.push(item);
+    });
+    return out;
+  }
+
+  function postingDocFitHTML(p) {
+    var docsText = p && p.docs ? String(p.docs) : '';
+    var items = docFitItems(docsText);
+    var ownedCount = items.filter(function (it) { return state.docs.indexOf(it.id) !== -1; }).length;
+    var head = '<div class="block" id="docFitBlock"><h3 class="block-title"><span class="grow">지원서류 적합성</span>'
+      + (items.length ? '<span class="doc-fit-count">' + ownedCount + '/' + items.length + ' 준비</span>' : '')
+      + '</h3>';
+    if (!docsText.trim()) {
+      return head + '<div class="fallback-box">공고에 제출서류 정보가 없어요. 원문 공고에서 확인해 주세요.</div></div>';
+    }
+    if (!items.length) {
+      return head + '<div class="fallback-box">공고 제출서류에서 자동으로 맞춰지는 항목이 없어요. 아래 제출서류 원문을 확인해 주세요.</div></div>';
+    }
+    var rows = items.map(function (it) {
+      var owned = state.docs.indexOf(it.id) !== -1;
+      return '<div class="doc-fit-item ' + (owned ? 'ok' : 'need') + '">'
+        + '<span class="doc-fit-badge">' + (owned ? '✓ 준비 완료' : '! 추가 필요') + '</span>'
+        + '<span class="doc-fit-name">' + esc(it.label) + '</span>'
+        + (owned ? '' : '<span class="doc-fit-hint">설정에서 보유 체크</span>')
+        + '</div>';
+    }).join('');
+    return head + '<div class="doc-fit-list">' + rows + '</div>'
+      + '<p class="doc-fit-note">설정 탭의 ‘내 보유 서류 체크리스트’와 자동 비교한 결과예요. 서류 원본은 저장하지 않아요.</p></div>';
+  }
+
+  function mailApplyBlockHTML(p, email) {
+    if (!email) return '';
+    var school = p.school || p.schoolRaw || '학교';
+    var subjRaw = (p.subject && String(p.subject).trim() && String(p.subject).trim() !== '-') ? String(p.subject).trim() : (p.title || '방과후 강사');
+    var subject = '[지원] ' + school + ' - ' + subjRaw;
+    var body = '안녕하세요.\n' + school + ' ' + subjRaw + ' 강사 모집 공고를 보고 연락드립니다.\n\n'
+      + '지원서와 관련 서류를 첨부하여 보내드립니다.\n확인 부탁드립니다. 감사합니다.';
+    var href = 'mailto:' + email + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+    return '<div class="block" id="mailApplyBlock"><h3 class="block-title">이메일 지원</h3>'
+      + '<div class="mail-apply-card">'
+      + '<div class="mail-apply-to"><span class="mail-apply-label">받는 사람</span><b>' + esc(email) + '</b>'
+      + '<span class="mail-apply-label">제목</span><span class="mail-apply-subject">' + esc(subject) + '</span></div>'
+      + '<a class="link-btn btn-block mail-apply-btn" href="' + esc(href) + '">' + ICON.mail + '이메일 지원 바로 열기</a>'
+      + '<p class="doc-fit-note">메일 앱이 열리며 수신처·제목·간단 인사 본문이 자동으로 채워져요. 첨부서류는 메일 앱에서 추가해 주세요.</p>'
+      + '</div></div>';
+  }
+
   function renderDetailInfo(p) {
     var now = new Date();
     var dl = deadlineInfo(p, now);
@@ -1520,7 +2272,8 @@
     var phoneRaw = (p.phone === null || p.phone === undefined) ? '' : String(p.phone).trim();
     var phoneDigits = phoneRaw.replace(/[^\d+]/g, '');
     var phoneHref = (/^[0-9+\-().\s]+$/.test(phoneRaw) && phoneDigits.replace(/\D/g, '').length >= 7) ? 'tel:' + phoneDigits : '';
-    var emailOk = typeof p.email === 'string' && /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(p.email.trim());
+    var emailAddr = extractPostingEmail(p);
+    var emailOk = !!emailAddr;
 
     var html = '<div class="detail-kicker"><div class="tag-row">' + tagRowHTML(p) + '</div>'
       + '<span class="ddl ddl-' + dl.status + '">' + esc(dl.short) + '</span></div>'
@@ -1530,6 +2283,7 @@
       + (p.detailParsed === false ? '<span class="tag" style="background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn)">상세 미파싱</span>' : '')
       + '</div>';
 
+    html += detailAppliedRowHTML(p);
     html += conflictBannerHTML(cs);
 
     /* 핵심 정보 */
@@ -1538,7 +2292,7 @@
       : '미기재';
     var distText = dist
       ? ('직선 약 ' + fmtKm(dist.km) + '<span class="sub">기준: ' + esc(dist.ref) + '</span>')
-      : '기준 위치 미설정<span class="sub">설정에서 기준 위치(집·학교)를 정하면 거리를 계산해요</span>';
+      : '기준 위치 미설정<span class="sub">설정에서 기준 위치(구·시·군 · 동 · 학교)를 정하면 거리를 계산해요</span>';
 
     html += '<div class="info-grid">'
       + '<div class="info-row"><span class="info-label">마감</span><span class="info-value strong">' + esc(deadlineFullText(p)) + '</span></div>'
@@ -1580,7 +2334,8 @@
       + '<span class="conf-badge conf-' + esc(p.scheduleConfidence || 'none') + '">신뢰도 ' + esc(CONF_LABEL[p.scheduleConfidence] || '없음') + '</span></h3>'
       + schedHTML + '</div>';
 
-    /* 제출서류 */
+    /* 제출서류 + 지원서류 적합성 */
+    html += postingDocFitHTML(p);
     html += '<div class="block"><h3 class="block-title">제출서류</h3>'
       + (p.docs ? '<div class="docs-box">' + textWithBreaks(p.docs) + '</div>' : '<div class="docs-box" style="color:var(--muted)">미기재</div>')
       + '</div>';
@@ -1594,9 +2349,10 @@
     if (phoneHref || emailOk) {
       html += '<div class="block"><h3 class="block-title">문의</h3><div class="contact-row">'
         + (phoneHref ? '<a class="contact-link" href="' + esc(phoneHref) + '">' + ICON.phone + esc(p.phone) + '</a>' : '')
-        + (emailOk ? '<a class="contact-link" href="mailto:' + esc(p.email.trim()) + '">' + ICON.mail + esc(p.email.trim()) + '</a>' : '')
+        + (emailOk ? '<a class="contact-link" href="mailto:' + esc(emailAddr) + '">' + ICON.mail + esc(emailAddr) + '</a>' : '')
         + '</div></div>';
     }
+    html += mailApplyBlockHTML(p, emailAddr);
 
     /* 원문 링크 */
     html += '<div class="block">'
@@ -1727,7 +2483,9 @@
 
     return '<div class="modal-backdrop" data-action="close-modal"></div>'
       + '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="detailTitle">'
-      + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">공고 상세</span><button type="button" class="icon-btn" data-action="close-modal" aria-label="닫기">' + ICON.x + '</button></div>'
+      + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">공고 상세</span>'
+      +   '<div class="sheet-head-actions">' + bookmarkBtnHTML(p, 'detail-bookmark') + '<button type="button" class="icon-btn" data-action="close-modal" aria-label="닫기">' + ICON.x + '</button></div>'
+      + '</div>'
       + '<div class="sheet-body">' + renderDetailInfo(p) + '</div>'
       + '<div class="sheet-foot"><button type="button" class="btn btn-primary btn-block" data-action="detail-add-open">' + ICON.plus + '내 캘린더에 추가</button></div>'
       + '</div>';
@@ -1736,6 +2494,149 @@
   /* ------------------------------------------------------------------ */
   /* 일정 추가/수정 시트                                                   */
   /* ------------------------------------------------------------------ */
+
+  function efFieldsHTML(f, editing) {
+    var days = Array.isArray(f.days) ? f.days : [];
+    var startMin = parseTimeToMin(f.start);
+    var am = startMin !== null ? startMin < 720 : true;
+    var term = f.term === 'vacation' ? 'vacation' : 'semester';
+    return '<div class="field"><span class="field-label">요일 ' + (editing ? '' : '<small class="label-sub">여러 개 선택 가능</small>') + '</span>'
+      + '<div class="chip-row compact" role="group" aria-label="요일 선택">' + [1, 2, 3, 4, 5, 6, 7].map(function (d) {
+          var on = days.indexOf(d) !== -1;
+          return '<button type="button" class="chip small day-chip' + (on ? ' on' : '') + '" data-action="ef-day" data-day="' + d + '" aria-pressed="' + on + '">' + DAY_NAMES[d] + '</button>';
+        }).join('') + '</div></div>'
+      + '<div class="form-grid two">'
+      +   '<label class="field"><span class="field-label">시작</span><input type="time" class="input" id="ef-start" value="' + esc(f.start) + '" step="300"></label>'
+      +   '<label class="field"><span class="field-label">종료</span><input type="time" class="input" id="ef-end" value="' + esc(f.end) + '" step="300"></label>'
+      + '</div>'
+      + '<div class="ef-toggles">'
+      +   '<div class="toggle-field"><span class="field-label">오전 / 오후</span><div class="seg seg-ampm" role="group" aria-label="오전 오후 선택">'
+      +     '<button type="button" class="seg-btn' + (am ? ' is-active' : '') + '" data-action="ef-ampm" data-ampm="am" aria-pressed="' + am + '">오전</button>'
+      +     '<button type="button" class="seg-btn' + (!am ? ' is-active' : '') + '" data-action="ef-ampm" data-ampm="pm" aria-pressed="' + (!am) + '">오후</button>'
+      +   '</div></div>'
+      +   '<div class="toggle-field"><span class="field-label">학기 구분</span><div class="seg seg-term" role="group" aria-label="학기 구분 선택">'
+      +     '<button type="button" class="seg-btn' + (term === 'semester' ? ' is-active' : '') + '" data-action="ef-term" data-term="semester" aria-pressed="' + (term === 'semester') + '">학기중</button>'
+      +     '<button type="button" class="seg-btn' + (term === 'vacation' ? ' is-active' : '') + '" data-action="ef-term" data-term="vacation" aria-pressed="' + (term === 'vacation') + '">방학중</button>'
+      +   '</div></div>'
+      + '</div>'
+      + '<div class="ampm-preview none" id="ef-ampm">요일과 시간을 입력해 주세요</div>'
+      + '<label class="field"><span class="field-label">학교명</span><input type="text" class="input" id="ef-school" value="' + esc(f.school || '') + '" placeholder="예: 서울연희초등학교" autocomplete="off"></label>'
+      + '<label class="field"><span class="field-label">과목·프로그램</span><input type="text" class="input" id="ef-subject" value="' + esc(f.subject || '') + '" placeholder="예: 코딩, 방과후" autocomplete="off"></label>'
+      + '<label class="field"><span class="field-label">메모 (선택)</span><input type="text" class="input" id="ef-note" value="' + esc(f.note || '') + '" placeholder="예: 3층 교무실, 준비물" autocomplete="off"></label>'
+      + '<div class="form-error" id="ef-error" hidden></div>'
+      + '<div class="overlap-warn" id="ef-overlap" hidden></div>';
+  }
+
+  function autoParseBlockHTML(f) {
+    return '<div class="auto-parse-card">'
+      + '<span class="field-label">간편 자동 입력 · 안내문 텍스트 붙여넣기</span>'
+      + '<textarea class="input auto-textarea" id="ef-auto" rows="3" placeholder="예) 겨울방학 특강 매주 화,목 오전 10:00~11:30 서울연희초 코딩">' + esc(f.autoText || '') + '</textarea>'
+      + '<div class="auto-parse-actions">'
+      +   '<button type="button" class="btn btn-primary btn-sm" data-action="ef-auto-parse">분석해서 채우기</button>'
+      +   '<label class="btn btn-ghost btn-sm upload-inline">안내문 사진·PDF 첨부<input type="file" id="ef-file" class="file-input-hidden" accept="image/*,application/pdf,.pdf"></label>'
+      + '</div>'
+      + '<p class="auto-parse-note">이미지·PDF 자동 분석은 추후 연동 예정 · 텍스트를 복사해 붙여넣어 주세요</p>'
+      + (f.parseNote ? '<div class="parse-result" id="ef-parse-result">' + esc(f.parseNote) + '</div>' : '')
+      + '</div>';
+  }
+
+  /* 무료 프론트 정규식 파서: 안내문·카톡 텍스트에서 요일/시간/오전오후/학기/학교/과목 자동 추출 */
+  function parseClassText(raw) {
+    var text = String(raw || '').replace(/\r/g, ' ').replace(/\n/g, ' ').trim();
+    var out = { days: [], start: null, end: null, term: 'semester', school: '', subject: '' };
+    if (!text) return out;
+
+    if (/(겨울|여름|봄|가을)?\s*방학|방학\s*(중|특강|기간|프로그램)/.test(text)) out.term = 'vacation';
+    else if (/학기\s*중|학기중/.test(text)) out.term = 'semester';
+
+    var dayMap = { '월': 1, '화': 2, '수': 3, '목': 4, '금': 5, '토': 6, '일': 7 };
+    var daySet = {};
+    var tokens = text.split(/[\s,，·\/|()\[\]{}"']+/);
+    tokens.forEach(function (tok) {
+      var t = tok.replace(/[.。:;]/g, '');
+      if (!t) return;
+      if (/^[월화수목금토일]$/.test(t)) { daySet[dayMap[t]] = true; return; }
+      var m = /^([월화수목금토일])요일$/.exec(t);
+      if (m) { daySet[dayMap[m[1]]] = true; return; }
+      if (/^[월화수목금토일]{2,7}$/.test(t)) {
+        t.split('').forEach(function (ch) { if (dayMap[ch]) daySet[dayMap[ch]] = true; });
+      }
+    });
+    if (!Object.keys(daySet).length) {
+      var dm = /(?:매주|매)\s*([월화수목금토일](?:\s*[,·\/]\s*[월화수목금토일])*)/.exec(text);
+      if (dm) dm[1].split(/[^\uC6D4\uD654\uC218\uBAA9\uAE08\uD1A0\uC77C]+/).forEach(function (ch) { if (dayMap[ch]) daySet[dayMap[ch]] = true; });
+    }
+    out.days = uniqueSortedNums(Object.keys(daySet).map(Number));
+
+    var tm = /(오전|오후|아침|점심|낮|저녁|밤)?\s*(\d{1,2})\s*(?::|시)\s*(\d{1,2})?\s*(?:분)?\s*(?:~|～|-|–|—|부터)\s*(오전|오후|아침|점심|낮|저녁|밤)?\s*(\d{1,2})\s*(?::|시)\s*(\d{1,2})?\s*(?:분)?/.exec(text);
+    if (tm) {
+      var smarker = tm[1] || '';
+      var emarker = tm[4] || '';
+      var sh = parseInt(tm[2], 10);
+      var smin = tm[3] !== undefined ? parseInt(tm[3], 10) : 0;
+      var eh = parseInt(tm[5], 10);
+      var emin = tm[6] !== undefined ? parseInt(tm[6], 10) : 0;
+      var applyMarker = function (h, marks) {
+        if (!marks) return h;
+        if (/오전|아침/.test(marks)) return h === 12 ? 0 : h;
+        if (/오후|점심|낮|저녁|밤/.test(marks)) return h < 12 ? h + 12 : h;
+        return h;
+      };
+      sh = applyMarker(sh, smarker);
+      eh = applyMarker(eh, emarker || smarker);
+      if (sh <= 23 && eh <= 24) {
+        var sStr = pad2(sh) + ':' + pad2(Math.min(59, smin));
+        var eStr = pad2(Math.min(23, eh)) + ':' + pad2(Math.min(59, emin));
+        if (parseTimeToMin(eStr) > parseTimeToMin(sStr)) { out.start = sStr; out.end = eStr; }
+      }
+    }
+
+    var bestSchool = null;
+    for (var i = 0; i < state.schools.length; i++) {
+      var sc = state.schools[i];
+      if (!sc || !sc.name) continue;
+      var nm = String(sc.name).trim();
+      var aliases = [nm];
+      var short1 = nm.replace(/초등학교$/, '초').replace(/중학교$/, '중').replace(/고등학교$/, '고').replace(/유치원$/, '유');
+      if (short1 !== nm) aliases.push(short1);
+      for (var a = 0; a < aliases.length; a++) {
+        var al = aliases[a];
+        if (al.length >= 3 && text.indexOf(al) !== -1) {
+          if (!bestSchool || al.length > bestSchool.token.length) bestSchool = { token: al, name: nm };
+        }
+      }
+    }
+    if (bestSchool) out.school = bestSchool.token;
+    else {
+      var sm = /([가-힣A-Za-z]{2,12}(?:초등학교|중학교|고등학교|유치원|초|중|고))(?=\s|$|[, .\/])/.exec(text);
+      if (sm) out.school = sm[1];
+    }
+    var restText = out.school ? text.split(out.school).join(' ') : text;
+
+    var bestSubj = null;
+    var hayLower = text.toLowerCase();
+    SUBJECT_OPTIONS.forEach(function (subj) {
+      var list = SUBJECT_ALIASES[subj] || [subj];
+      list.forEach(function (al) {
+        var kw = String(al).toLowerCase();
+        if (!kw) return;
+        if (hayLower.indexOf(kw) !== -1) {
+          if (!bestSubj || kw.length > bestSubj.len) bestSubj = { subj: subj, len: kw.length };
+        }
+      });
+    });
+    if (bestSubj) out.subject = bestSubj.subj;
+    else {
+      var stop = /^(매주|매|특강|수업|강사|모집|공고|오전|오후|학기중|학기|방학중|방학|겨울방학|여름방학|겨울|여름|봄|가을|및|외|그리고|부터|까지)$/;
+      var leftovers = restText.split(/\s+/).map(function (t) { return t.replace(/^[^\w가-힣]+|[^\w가-힣]+$/g, ''); })
+        .filter(function (t) {
+          return t && t.length >= 1 && t.length <= 12 && !stop.test(t) && !/^\d+$/.test(t) &&
+            !/[:~]/.test(t) && !/요일$/.test(t) && !/^[월화수목금토일]$/.test(t) && t !== out.school;
+        });
+      if (leftovers.length) out.subject = leftovers[leftovers.length - 1];
+    }
+    return out;
+  }
 
   function renderEventFormModal() {
     var f = state.ui.eventForm;
@@ -1746,8 +2647,9 @@
       + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">' + (editing ? '수업 수정' : '수업 추가') + '</span><button type="button" class="icon-btn" data-action="close-modal" aria-label="닫기">' + ICON.x + '</button></div>'
       + '<div class="sheet-body">'
       +   '<h2 class="sheet-title" id="efTitle">' + (editing ? '수업 수정' : '새 수업 추가') + '</h2>'
-      +   '<p class="add-target">요일과 시간을 입력하면 오전(12시 전)/오후(12시 이후)가 자동으로 구분돼요.</p>'
-      +   '<div id="eventFormBody">' + eventFormFieldsHTML('ef', f) + '</div>'
+      +   '<p class="add-target">' + (editing ? '요일·시간·학기 구분을 바꾸면 오전/오후와 [방학] 표시가 자동으로 바뀌어요.' : '안내문을 붙여넣거나 직접 입력해 요일·시간·학교·과목을 채워요.') + '</p>'
+      +   (editing ? '' : autoParseBlockHTML(f))
+      +   '<div id="eventFormBody">' + efFieldsHTML(f, editing) + '</div>'
       +   '<div class="form-actions">'
       +     (editing ? '<button type="button" class="btn btn-danger" data-action="event-delete">' + ICON.trash + '삭제</button>' : '')
       +     '<button type="button" class="btn btn-ghost" data-action="close-modal">취소</button>'
@@ -1807,6 +2709,7 @@
     root.innerHTML = TABS.map(function (t) {
       var active = state.tab === t.id;
       var badge = '';
+      if (t.id === 'scraps' && state.scraps.length) badge = '<span class="tab-badge">' + state.scraps.length + '</span>';
       if (t.id === 'calendar' && state.events.length) badge = '<span class="tab-badge">' + state.events.length + '</span>';
       return '<button type="button" class="tab' + (active ? ' is-active' : '') + '" data-action="nav-tab" data-tab="' + t.id + '"' + (active ? ' aria-current="page"' : '') + '>'
         + t.icon + badge + '<span class="tab-label">' + t.label + '</span></button>';
@@ -1822,13 +2725,18 @@
       return;
     }
 
-    if (state.tab === 'recommend') view.innerHTML = renderRecommend();
+    if (state.tab === 'scraps') view.innerHTML = renderScrapsTab();
+    else if (state.tab === 'recommend') view.innerHTML = renderRecommend();
     else if (state.tab === 'postings') {
       view.innerHTML = renderPostingsTab();
       if (!state.postingsError) updatePostingsResults();
     }
     else if (state.tab === 'calendar') view.innerHTML = renderCalendarTab();
-    else view.innerHTML = renderSettingsTab();
+    else {
+      view.innerHTML = renderSettingsTab();
+      renderSchoolResults();
+      renderDongResults();
+    }
   }
 
   function render() {
@@ -1839,7 +2747,7 @@
   }
 
   function switchTab(tab) {
-    if (['recommend', 'postings', 'calendar', 'settings'].indexOf(tab) === -1) return;
+    if (['scraps', 'recommend', 'postings', 'calendar', 'settings'].indexOf(tab) === -1) return;
     state.tab = tab;
     state.ui.detailId = null;
     state.ui.detailAdd = false;
@@ -1877,7 +2785,7 @@
     return null;
   }
 
-  function updateAmpmPreview(prefix, d) {
+  function updateAmpmPreview(prefix, d, term) {
     var box = document.getElementById(prefix + '-ampm');
     if (!box) return;
     var s = parseTimeToMin(d.start), e = parseTimeToMin(d.end);
@@ -1888,7 +2796,8 @@
     }
     var am = s < 720;
     box.className = 'ampm-preview ' + (am ? 'am' : 'pm');
-    box.textContent = (am ? '오전 수업' : '오후 수업') + ' · ' + d.start + ' ~ ' + d.end + (am && e > 720 ? ' (12시 이후 종료)' : '');
+    var termTxt = term ? (' · ' + (term === 'vacation' ? '방학중' : '학기중')) : '';
+    box.textContent = (am ? '오전 수업' : '오후 수업') + ' · ' + d.start + ' ~ ' + d.end + (am && e > 720 ? ' (12시 이후 종료)' : '') + termTxt;
   }
 
   function updateOverlapWarn(prefix, d, excludeId) {
@@ -1908,15 +2817,81 @@
       + ' <b>' + esc(ev.school || '내 수업') + '</b>' + extra + ' 수업과 겹쳐요. (이동 ' + esc(buf) + '분 포함)</span>';
   }
 
+  function syncEfSegUI(f) {
+    if (!f) return;
+    var s = parseTimeToMin(f.start);
+    var am = s === null ? true : s < 720;
+    $all('[data-action="ef-ampm"]').forEach(function (b) {
+      var on = (b.getAttribute('data-ampm') === 'am') === am;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    var term = f.term === 'vacation' ? 'vacation' : 'semester';
+    $all('[data-action="ef-term"]').forEach(function (b) {
+      var on = b.getAttribute('data-term') === term;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  function syncEfDayChips(f) {
+    if (!f) return;
+    var days = Array.isArray(f.days) ? f.days : [];
+    $all('[data-action="ef-day"]').forEach(function (b) {
+      var d = Number(b.getAttribute('data-day'));
+      var on = days.indexOf(d) !== -1;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  function readEfDom() {
+    var g = function (name) { var el = document.getElementById('ef-' + name); return el ? el.value : ''; };
+    return { start: g('start'), end: g('end'), school: g('school'), subject: g('subject'), note: g('note') };
+  }
+
+  function applyEfAmpm(want) {
+    var f = state.ui.eventForm;
+    if (!f) return;
+    var s = parseTimeToMin(f.start), e = parseTimeToMin(f.end);
+    if (s === null || e === null || e <= s) {
+      f.start = want === 'am' ? '09:00' : '13:00';
+      f.end = want === 'am' ? '10:00' : '14:00';
+    } else {
+      var curAm = s < 720;
+      var targetAm = want === 'am';
+      if (curAm !== targetAm) {
+        var delta = targetAm ? -720 : 720;
+        var ns = s + delta, ne = e + delta;
+        if (ns >= 0 && ns <= 1439) {
+          if (ne > 1439) ne = 1439;
+          if (ne <= ns) ne = Math.min(1439, ns + 60);
+          f.start = minToHHMM(ns);
+          f.end = minToHHMM(ne);
+        }
+      }
+    }
+    var st = document.getElementById('ef-start'), en = document.getElementById('ef-end');
+    if (st) st.value = f.start;
+    if (en) en.value = f.end;
+    syncEfSegUI(f);
+    updateAmpmPreview('ef', f, f.term);
+    updateOverlapWarn('ef', { day: f.days && f.days.length ? f.days[0] : '', start: f.start, end: f.end }, f.id);
+  }
+
   function syncFormStateFromDom(prefix) {
     var d = readEventFormDom(prefix);
     if (prefix === 'ef' && state.ui.eventForm) {
-      state.ui.eventForm.day = d.day;
-      state.ui.eventForm.start = d.start;
-      state.ui.eventForm.end = d.end;
-      state.ui.eventForm.school = d.school;
-      state.ui.eventForm.subject = d.subject;
-      state.ui.eventForm.note = d.note;
+      var f = state.ui.eventForm;
+      f.start = d.start;
+      f.end = d.end;
+      f.school = d.school;
+      f.subject = d.subject;
+      f.note = d.note;
+      syncEfSegUI(f);
+      updateAmpmPreview('ef', f, f.term);
+      updateOverlapWarn('ef', { day: f.days && f.days.length ? f.days[0] : '', start: f.start, end: f.end }, f.id);
+      return;
     }
     if (prefix === 'df' && state.ui.detailDraft) {
       state.ui.detailDraft.day = d.day;
@@ -1927,8 +2902,7 @@
       state.ui.detailDraft.note = d.note;
     }
     updateAmpmPreview(prefix, d);
-    var excludeId = (prefix === 'ef' && state.ui.eventForm) ? state.ui.eventForm.id : null;
-    updateOverlapWarn(prefix, d, excludeId);
+    updateOverlapWarn(prefix, d, null);
   }
 
   /* ------------------------------------------------------------------ */
@@ -1999,6 +2973,7 @@
       postingId: p.id,
       lat: isFiniteNum(p.lat) ? p.lat : null,
       lng: isFiniteNum(p.lng) ? p.lng : null,
+      term: 'semester',
       createdAt: new Date().toISOString()
     });
     saveEvents();
@@ -2014,11 +2989,12 @@
     state.ui.detailId = null;
     state.ui.detailAdd = false;
     state.ui.eventForm = {
-      id: null, postingId: null, day: '', start: '09:00', end: '10:00',
-      school: '', subject: '', note: '', lat: null, lng: null
+      id: null, postingId: null, days: [], day: '', start: '09:00', end: '10:00', term: 'semester',
+      school: '', subject: '', note: '', lat: null, lng: null, autoText: '', parseNote: ''
     };
     renderModal();
-    updateAmpmPreview('ef', state.ui.eventForm);
+    syncEfSegUI(state.ui.eventForm);
+    updateAmpmPreview('ef', state.ui.eventForm, state.ui.eventForm.term);
   }
 
   function openEventFormForEdit(id) {
@@ -2026,39 +3002,59 @@
     if (!ev) return;
     state.ui.detailId = null;
     state.ui.eventForm = {
-      id: ev.id, postingId: ev.postingId || null, day: String(ev.day), start: ev.start, end: ev.end,
-      school: ev.school, subject: ev.subject, note: ev.note, lat: ev.lat, lng: ev.lng
+      id: ev.id, postingId: ev.postingId || null, days: [ev.day], day: String(ev.day), start: ev.start, end: ev.end,
+      term: ev.term === 'vacation' ? 'vacation' : 'semester',
+      school: ev.school, subject: ev.subject, note: ev.note, lat: ev.lat, lng: ev.lng, autoText: '', parseNote: ''
     };
     renderModal();
-    syncFormStateFromDom('ef');
+    syncEfSegUI(state.ui.eventForm);
+    updateAmpmPreview('ef', state.ui.eventForm, state.ui.eventForm.term);
+    updateOverlapWarn('ef', { day: ev.day, start: ev.start, end: ev.end }, ev.id);
   }
 
   function onEventSave() {
     var f = state.ui.eventForm;
     if (!f) return;
-    var d = readEventFormDom('ef');
-    var err = validateEventDraft(d);
+    var d = readEfDom();
+    f.start = d.start; f.end = d.end; f.school = d.school; f.subject = d.subject; f.note = d.note;
+    var days = Array.isArray(f.days) ? f.days.slice() : [];
+    if (!days.length && f.day) days = [Number(f.day)];
     var errBox = $('#ef-error');
+    var err = null;
+    if (!days.length) err = '요일을 하나 이상 선택해 주세요.';
+    else if (parseTimeToMin(d.start) === null || parseTimeToMin(d.end) === null) err = '시작·종료 시간을 입력해 주세요.';
+    else if (parseTimeToMin(d.end) <= parseTimeToMin(d.start)) err = '종료 시간은 시작 시간보다 늦어야 해요.';
+    else if (!String(d.school || '').trim()) err = '학교명을 입력해 주세요.';
     if (err) {
       if (errBox) { errBox.hidden = false; errBox.textContent = err; }
       return;
     }
-    var day = Number(d.day);
-    var hits = findConflicts([{ day: day, start: d.start, end: d.end }], state.events, state.settings.travelBuffer, f.id);
+    var term = f.term === 'vacation' ? 'vacation' : 'semester';
+    var conflictDays = [];
     if (f.id) {
+      var day0 = days[0];
+      var hits0 = findConflicts([{ day: day0, start: d.start, end: d.end }], state.events, state.settings.travelBuffer, f.id);
+      if (hits0.length) conflictDays.push(day0);
       var ev = getEvent(f.id);
       if (ev) {
-        ev.day = day; ev.start = d.start; ev.end = d.end;
+        ev.day = day0; ev.start = d.start; ev.end = d.end; ev.term = term;
         ev.school = d.school.trim(); ev.subject = d.subject.trim(); ev.note = d.note.trim();
       }
-      toast(hits.length ? '수업을 수정했어요 — 시간 겹침이 있어요' : '수업을 수정했어요', hits.length ? 'warn' : 'ok');
+      toast(conflictDays.length ? '수업을 수정했어요 — 시간 겹침이 있어요' : '수업을 수정했어요', conflictDays.length ? 'warn' : 'ok');
     } else {
-      state.events.push({
-        id: newId('ev'), day: day, start: d.start, end: d.end,
-        school: d.school.trim(), subject: d.subject.trim(), note: d.note.trim(),
-        postingId: f.postingId || null, lat: f.lat, lng: f.lng, createdAt: new Date().toISOString()
+      var added = 0;
+      days.forEach(function (day) {
+        var hits = findConflicts([{ day: day, start: d.start, end: d.end }], state.events, state.settings.travelBuffer, null);
+        if (hits.length) conflictDays.push(day);
+        state.events.push({
+          id: newId('ev'), day: day, start: d.start, end: d.end, term: term,
+          school: d.school.trim(), subject: d.subject.trim(), note: d.note.trim(),
+          postingId: f.postingId || null, lat: f.lat, lng: f.lng, createdAt: new Date().toISOString()
+        });
+        added++;
       });
-      toast(hits.length ? '수업을 추가했어요 — 시간 겹침이 있어요' : '수업을 추가했어요', hits.length ? 'warn' : 'ok');
+      var baseMsg = added === 1 ? '수업을 추가했어요' : (added + '개 수업을 추가했어요 (' + days.map(function (x) { return DAY_NAMES[x]; }).join('·') + ')');
+      toast(conflictDays.length ? baseMsg + ' — 시간 겹침이 있어요' : baseMsg, conflictDays.length ? 'warn' : 'ok');
     }
     saveEvents();
     state.ui.eventForm = null;
@@ -2181,8 +3177,9 @@
       var start = ymd + 'T' + String(ev.start).replace(':', '') + '00';
       var end = ymd + 'T' + String(ev.end).replace(':', '') + '00';
       var ampm = ampmOf(ev.start) === 'am' ? '오전' : '오후';
-      var summary = '[' + ampm + '] ' + (ev.school || '수업') + (ev.subject ? ' - ' + ev.subject : '');
+      var summary = '[' + ampm + (ev.term === 'vacation' ? '·방학' : '') + '] ' + (ev.school || '수업') + (ev.subject ? ' - ' + ev.subject : '');
       var desc = [];
+      if (ev.term === 'vacation') desc.push('학기: 방학중');
       if (ev.subject) desc.push('과목: ' + ev.subject);
       if (ev.note) desc.push('메모: ' + ev.note);
       desc.push('등록: 방과후 강사 보드');
@@ -2212,6 +3209,169 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* .ics 불러오기 (순수 프론트 파서)                                       */
+  /* ------------------------------------------------------------------ */
+
+  function unfoldIcsLines(text) {
+    var raw = String(text || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    var lines = raw.split('\n');
+    var out = [];
+    lines.forEach(function (line) {
+      if (/^[ \t]/.test(line) && out.length) out[out.length - 1] += line.slice(1);
+      else out.push(line);
+    });
+    return out;
+  }
+
+  function unescapeIcsText(v) {
+    return String(v === null || v === undefined ? '' : v)
+      .replace(/\\n/gi, '\n')
+      .replace(/\\,/g, ',')
+      .replace(/\\;/g, ';')
+      .replace(/\\\\/g, '\\');
+  }
+
+  function parseIcsDateValue(val, params) {
+    var s = String(val || '').trim();
+    var m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?)?(Z)?$/.exec(s);
+    if (!m) return null;
+    var y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+    var hh = m[4] !== undefined ? Number(m[4]) : null;
+    var mi = m[5] !== undefined ? Number(m[5]) : 0;
+    var isUtc = !!m[7];
+    if (hh === null) {
+      return { allDay: true, ymd: m[1] + m[2] + m[3], dow: null, start: null };
+    }
+    if (isUtc) {
+      var dt = new Date(Date.UTC(y, mo - 1, d, hh, mi, 0));
+      var k = kstInfo(dt);
+      return { allDay: false, dow: k.dow, start: pad2(k.hh) + ':' + pad2(k.mm) };
+    }
+    var dow = ((new Date(Date.UTC(y, mo - 1, d)).getUTCDay() + 6) % 7) + 1;
+    return { allDay: false, dow: dow, start: pad2(hh) + ':' + pad2(mi) };
+  }
+
+  function parseIcsEvents(text) {
+    var lines = unfoldIcsLines(text);
+    var rawEvents = [];
+    var cur = null;
+    lines.forEach(function (line) {
+      var up = line.trim().toUpperCase();
+      if (up === 'BEGIN:VEVENT') { cur = {}; return; }
+      if (up === 'END:VEVENT') { if (cur) rawEvents.push(cur); cur = null; return; }
+      if (!cur) return;
+      var idx = line.indexOf(':');
+      if (idx < 0) return;
+      var left = line.slice(0, idx);
+      var value = line.slice(idx + 1);
+      var name = left.split(';')[0].toUpperCase();
+      if (!cur[name]) cur[name] = { value: value, params: left };
+    });
+    var out = [];
+    rawEvents.forEach(function (ev) {
+      var dts = ev.DTSTART ? parseIcsDateValue(ev.DTSTART.value, ev.DTSTART.params) : null;
+      if (!dts || dts.allDay || !dts.start) return; // 시간 없는 종일 일정은 제외
+      var dte = ev.DTEND ? parseIcsDateValue(ev.DTEND.value, ev.DTEND.params) : null;
+      var start = dts.start;
+      var end = (dte && !dte.allDay && dte.start && parseTimeToMin(dte.start) > parseTimeToMin(start))
+        ? dte.start : minToHHMM(parseTimeToMin(start) + 60);
+      var days = [];
+      if (ev.RRULE) {
+        var bm = /BYDAY=([^;]+)/i.exec(ev.RRULE.value);
+        if (bm) {
+          bm[1].split(',').forEach(function (code) {
+            var c = code.trim().toUpperCase().replace(/[^A-Z]/g, '').slice(-2);
+            if (BYDAY_TO_DAY[c]) days.push(BYDAY_TO_DAY[c]);
+          });
+        }
+      }
+      if (!days.length && dts.dow) days = [dts.dow];
+      days = uniqueSortedNums(days);
+      if (!days.length) return;
+
+      var summaryRaw = unescapeIcsText(ev.SUMMARY ? ev.SUMMARY.value : '');
+      var location = unescapeIcsText(ev.LOCATION ? ev.LOCATION.value : '').trim();
+      var description = unescapeIcsText(ev.DESCRIPTION ? ev.DESCRIPTION.value : '');
+      var term = /방학/.test(summaryRaw + ' ' + description) ? 'vacation' : 'semester';
+      var summary = summaryRaw.replace(/^\s*(?:\[[^\]]*\]\s*)+/, '').trim();
+      var school = location;
+      var subject = '';
+      if (!school && summary) {
+        var parts = summary.split(/\s+-\s+/);
+        school = parts[0].trim();
+        subject = parts.slice(1).join(' - ').trim();
+      } else if (school) {
+        var parts2 = summary.split(/\s+-\s+/);
+        if (parts2.length > 1) subject = parts2.slice(1).join(' - ').trim();
+        else if (summary && summary !== school) subject = summary;
+      }
+      var note = '';
+      var mSub = /^과목:\s*(.+)$/m.exec(description);
+      if (!subject && mSub) subject = mSub[1].trim();
+      var mNote = /^메모:\s*(.+)$/m.exec(description);
+      if (mNote) note = mNote[1].trim();
+      else if (description.trim()) note = description.replace(/\s+/g, ' ').trim().slice(0, 120);
+      if (!school) school = '불러온 수업';
+      out.push({ days: days, start: start, end: end, school: school, subject: subject, note: note, term: term });
+    });
+    return out;
+  }
+
+  function eventDupKey(ev) {
+    return [Number(ev.day), ev.start, ev.end, String(ev.school || '').trim().toLowerCase()].join('|');
+  }
+
+  function onImportIcsFile(file) {
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var parsed = parseIcsEvents(String(reader.result || ''));
+        if (!parsed.length) {
+          toast('캘린더 파일(.ics)에서 시간이 있는 일정을 찾지 못했어요.', 'error');
+          var fi0 = $('#icsFile'); if (fi0) fi0.value = '';
+          return;
+        }
+        var added = 0, dup = 0, skipped = 0;
+        var keys = {};
+        state.events.forEach(function (e) { keys[eventDupKey(e)] = true; });
+        parsed.forEach(function (it) {
+          if (!it.days.length || !it.start || !it.end || parseTimeToMin(it.end) <= parseTimeToMin(it.start)) { skipped++; return; }
+          it.days.forEach(function (day) {
+            var ev = {
+              id: newId('ev'), day: day, start: it.start, end: it.end,
+              school: it.school, subject: it.subject, note: it.note, term: it.term,
+              postingId: null, lat: null, lng: null, createdAt: new Date().toISOString()
+            };
+            var k = eventDupKey(ev);
+            if (keys[k]) { dup++; return; }
+            keys[k] = true;
+            state.events.push(ev);
+            added++;
+          });
+        });
+        if (added) saveEvents();
+        var msg;
+        if (added) {
+          msg = '캘린더에서 ' + added + '개 수업을 불러왔어요' + (dup ? ' · 중복 ' + dup + '개 건너뜀' : '') + (skipped ? ' · 시간 없음 ' + skipped + '개 제외' : '');
+          toast(msg, 'ok', 3600);
+        } else {
+          msg = dup ? ('이미 있는 수업 ' + dup + '개라 새로 추가할 내용이 없어요') : '불러올 수 있는 일정이 없어요';
+          toast(msg + (skipped ? ' · 시간 없음 ' + skipped + '개 제외' : ''), 'warn', 3600);
+        }
+        renderView();
+        renderTabbar();
+      } catch (e) {
+        toast('캘린더 파일을 읽지 못했어요: ' + (e && e.message ? e.message : '형식 오류'), 'error');
+      }
+      var fi = $('#icsFile');
+      if (fi) fi.value = '';
+    };
+    reader.onerror = function () { toast('파일을 읽지 못했어요', 'error'); };
+    reader.readAsText(file);
+  }
+
+  /* ------------------------------------------------------------------ */
   /* 백업 / 복원                                                          */
   /* ------------------------------------------------------------------ */
 
@@ -2220,10 +3380,12 @@
     var k = kstInfo(now);
     var payload = {
       app: 'afterschool-pwa',
-      version: 1,
+      version: 2,
       exportedAt: now.toISOString(),
       settings: state.settings,
-      events: state.events
+      events: state.events,
+      scraps: state.scraps,
+      docs: state.docs
     };
     var filename = 'afterschool-backup-' + k.ymd.replace(/-/g, '') + '-' + pad2(k.hh) + pad2(k.mm) + '.json';
     downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), filename);
@@ -2241,19 +3403,29 @@
         }
         var events = sanitizeEvents(data.events);
         var settings = (data.settings && typeof data.settings === 'object') ? data.settings : null;
+        var scraps = Array.isArray(data.scraps) ? normalizeScraps(data.scraps) : null;
+        var docs = Array.isArray(data.docs) ? normalizeDocs(data.docs) : null;
         state.ui.confirm = {
           title: '백업 가져오기',
-          message: '가져온 데이터로 내 캘린더 일정 ' + events.length + '개' + (settings ? '와 설정' : '') + '를 덮어쓸까요?',
+          message: '가져온 데이터로 내 캘린더 일정 ' + events.length + '개' + (scraps ? ', 스크랩 ' + scraps.length + '개' : '') + (docs ? ', 보유 서류 ' + docs.length + '개' : '') + (settings ? '와 설정' : '') + '를 덮어쓸까요?',
           confirmLabel: '가져오기',
           tone: 'primary',
           onConfirm: function () {
             state.events = events;
             saveEvents();
+            if (scraps) {
+              state.scraps = scraps;
+              saveScraps();
+            }
+            if (docs) {
+              state.docs = docs;
+              saveDocs();
+            }
             if (settings) {
               state.settings = normalizeSettings(settings);
               saveSettings();
             }
-            toast('백업을 가져왔어요 (일정 ' + events.length + '개)');
+            toast('백업을 가져왔어요 (일정 ' + events.length + '개' + (scraps ? ', 스크랩 ' + scraps.length + '개' : '') + ')');
           }
         };
         renderModal();
@@ -2294,6 +3466,11 @@
       onConfirm: function () {
         state.settings = normalizeSettings(null);
         state.tab = state.settings.startScreen;
+        state.ui.baseMode = 'sgg';
+        state.ui.baseSido = '서울';
+        state.ui.baseSgg = '';
+        state.ui.dongQuery = '';
+        state.ui.addressQuery = '';
         saveSettings();
         toast('설정을 기본값으로 되돌렸어요');
       }
@@ -2308,16 +3485,62 @@
   function onTogglePref(el) {
     var kind = el.getAttribute('data-kind');
     var value = el.getAttribute('data-value');
-    if (['regions', 'levels', 'types'].indexOf(kind) === -1) return;
-    var arr = state.settings[kind];
-    var i = arr.indexOf(value);
-    if (i === -1) arr.push(value); else arr.splice(i, 1);
+    if (kind === 'regions') {
+      var i = state.settings.regions.indexOf(value);
+      if (i === -1) state.settings.regions.push(value);
+      else {
+        state.settings.regions.splice(i, 1);
+        state.settings.subRegions = state.settings.subRegions.filter(function (k) {
+          var ps = parseSubKey(k);
+          return !ps || ps.sido !== value;
+        });
+      }
+    } else if (kind === 'subRegions') {
+      var ps = parseSubKey(value);
+      if (!ps) return;
+      var j = state.settings.subRegions.indexOf(value);
+      if (j === -1) {
+        state.settings.subRegions.push(value);
+        if (state.settings.regions.indexOf(ps.sido) === -1) state.settings.regions.push(ps.sido);
+      } else {
+        state.settings.subRegions.splice(j, 1);
+      }
+    } else if (kind === 'days') {
+      var d = Number(value);
+      var k2 = state.settings.days.indexOf(d);
+      if (k2 === -1) state.settings.days.push(d); else state.settings.days.splice(k2, 1);
+      state.settings.days.sort(function (a, b) { return a - b; });
+    } else if (['levels', 'types', 'subjects'].indexOf(kind) !== -1) {
+      var arr = state.settings[kind];
+      var k3 = arr.indexOf(value);
+      if (k3 === -1) arr.push(value); else arr.splice(k3, 1);
+    } else {
+      return;
+    }
     saveSettings();
-    $all('[data-action="toggle-pref"][data-kind="' + kind + '"]').forEach(function (c) {
-      var on = state.settings[kind].indexOf(c.getAttribute('data-value')) !== -1;
-      c.classList.toggle('on', on);
-      c.setAttribute('aria-pressed', on ? 'true' : 'false');
+    var y = (window.scrollY || 0);
+    renderView();
+    try { window.scrollTo(0, y); } catch (e) {}
+  }
+
+  function onTogglePrefAll(el) {
+    var side = el.getAttribute('data-sido');
+    if (!side) return;
+    state.settings.subRegions = state.settings.subRegions.filter(function (k) {
+      var ps = parseSubKey(k);
+      return !ps || ps.sido !== side;
     });
+    if (state.settings.regions.indexOf(side) === -1) state.settings.regions.push(side);
+    saveSettings();
+    var y = (window.scrollY || 0);
+    renderView();
+    try { window.scrollTo(0, y); } catch (e) {}
+  }
+
+  function applySettingsGo() {
+    saveSettings();
+    toast('조건이 적용됐어요', 'ok');
+    switchTab('recommend');
   }
 
   function renderKwChips() {
@@ -2357,29 +3580,35 @@
     }
     if (!sc || !isFiniteNum(sc.lat) || !isFiniteNum(sc.lng)) { toast('학교 좌표가 없어 기준 위치로 정할 수 없어요', 'error'); return; }
     state.settings.baseLocation = {
+      mode: 'school',
       label: sc.name,
       lat: Number(sc.lat),
       lng: Number(sc.lng),
-      address: sc.address || ''
+      address: sc.address || '',
+      ref: shortSchoolName(sc.name) + ' 기준'
     };
+    state.ui.baseMode = 'school';
     state.ui.schoolQuery = '';
     saveSettings();
     var input = $('#schoolSearch');
     if (input) input.value = '';
     renderSchoolResults();
-    var box = $('#baseLocBox');
-    if (box) box.innerHTML = baseLocBoxHTML();
+    refreshBaseBox();
     var manName = $('#baseManName'); if (manName) manName.value = sc.name;
     var manLat = $('#baseManLat'); if (manLat) manLat.value = sc.lat;
     var manLng = $('#baseManLng'); if (manLng) manLng.value = sc.lng;
     toast('기준 위치를 ' + sc.name + '(으)로 정했어요');
   }
 
+  function refreshBaseBox() {
+    var box = $('#baseLocBox');
+    if (box) box.innerHTML = baseLocBoxHTML();
+  }
+
   function clearBaseLocation() {
     state.settings.baseLocation = null;
     saveSettings();
-    var box = $('#baseLocBox');
-    if (box) box.innerHTML = baseLocBoxHTML();
+    refreshBaseBox();
     toast('기준 위치를 해제했어요');
   }
 
@@ -2392,11 +3621,161 @@
       toast('위도·경도를 숫자로 입력해 주세요. (예: 37.5665 / 126.9780)', 'error');
       return;
     }
-    state.settings.baseLocation = { label: name, lat: lat, lng: lng, address: '직접 입력한 좌표' };
+    state.settings.baseLocation = { mode: 'school', label: name, lat: lat, lng: lng, address: '직접 입력한 좌표', ref: name + ' 기준' };
+    state.ui.baseMode = 'school';
     saveSettings();
-    var box = $('#baseLocBox');
-    if (box) box.innerHTML = baseLocBoxHTML();
+    refreshBaseBox();
     toast('기준 위치를 저장했어요');
+  }
+
+  function syncBaseModeSegUI() {
+    $all('[data-action="base-mode"]').forEach(function (b) {
+      var m = b.getAttribute('data-mode');
+      var on = state.ui.baseMode === m || (m === 'school' && state.ui.baseMode === 'address');
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+  }
+
+  function updateBaseModeUI() {
+    syncBaseModeSegUI();
+    var panel = $('#baseModePanel');
+    if (panel) panel.innerHTML = renderBaseModePanelHTML(state.ui.baseMode);
+    renderSchoolResults();
+    renderDongResults();
+  }
+
+  function applyBaseSgg() {
+    var sidoEl = $('#baseSido'), sggEl = $('#baseSgg');
+    var sido = sidoEl ? sidoEl.value : state.ui.baseSido;
+    var sgg = sggEl ? sggEl.value : state.ui.baseSgg;
+    if (!sido || !sgg) { toast('시·도와 구·시·군을 선택해 주세요', 'error'); return; }
+    var schools = state.schools.filter(function (sc) { return sc && sc.sido === sido && baseSggName(sc) === sgg; });
+    var c = centroidOf(schools);
+    var ps = state.postings.filter(function (p) { return p && p.sido === sido && baseSggName(p) === sgg; });
+    if (!c) c = centroidOf(ps);
+    if (!c) { toast('이 지역의 학교 좌표를 찾지 못했어요', 'error'); return; }
+    var label = sido + ' ' + sgg;
+    state.settings.baseLocation = {
+      mode: 'sgg', sido: sido, sgg: sgg, label: label, ref: sgg + ' 기준',
+      lat: c.lat, lng: c.lng,
+      address: schools.length ? ('학교 ' + schools.length + '곳 중심 좌표') : ('공고 ' + ps.length + '건 중심 좌표')
+    };
+    state.ui.baseMode = 'sgg';
+    state.ui.baseSido = sido;
+    state.ui.baseSgg = sgg;
+    saveSettings();
+    refreshBaseBox();
+    toast('기준 위치를 ' + label + '(으)로 정했어요');
+  }
+
+  function setBaseFromDongEntry(entry, matches) {
+    var pts = (matches || []).filter(function (sc) { return sc && isFiniteNum(sc.lat) && isFiniteNum(sc.lng); });
+    var c = centroidOf(pts);
+    if (!c) { toast('‘' + entry.dong + '’에 해당하는 학교 좌표를 찾지 못했어요', 'error'); return; }
+    state.settings.baseLocation = {
+      mode: 'dong', sido: entry.sido || '', sgg: entry.sgg || '', dong: entry.dong,
+      label: entry.dong, ref: entry.dong + ' 기준', lat: c.lat, lng: c.lng,
+      address: [entry.sido, entry.sgg].filter(Boolean).join(' ') + (entry.sido || entry.sgg ? ' · ' : '') + '학교 ' + c.count + '곳 중심 좌표'
+    };
+    state.ui.baseMode = 'dong';
+    saveSettings();
+    refreshBaseBox();
+    toast('기준 위치를 ' + entry.dong + '(으)로 정했어요 (학교 ' + c.count + '곳 중심)');
+  }
+
+  function pickDong(sido, sgg, dong) {
+    var entry = { sido: sido, sgg: sgg, dong: dong };
+    var matches = filterDongSchools(entry);
+    setBaseFromDongEntry(entry, matches);
+    state.ui.dongQuery = dong;
+    var inp = $('#dongSearch');
+    if (inp) inp.value = dong;
+    renderDongResults();
+  }
+
+  function applyDongQuery() {
+    var inp = $('#dongSearch');
+    var q = (inp ? inp.value : (state.ui.dongQuery || '')).trim();
+    if (!q) { toast('동 이름을 입력해 주세요 (예: 연희동)', 'error'); return; }
+    state.ui.dongQuery = q;
+    var dong = /동$/.test(q) ? q : (q + '동');
+    var idx = getDongIndex();
+    var exacts = idx.filter(function (e) { return e.dong === dong; });
+    if (exacts.length) {
+      exacts.sort(function (a, b) { return b.count - a.count; });
+      var chosen = exacts[0];
+      var matches = filterDongSchools(chosen);
+      setBaseFromDongEntry(chosen, matches);
+      state.ui.dongQuery = chosen.dong;
+      if (inp) inp.value = chosen.dong;
+      renderDongResults();
+      return;
+    }
+    var base = normDongBase(dong);
+    var matches2 = state.schools.filter(function (sc) {
+      return sc && (String(sc.address || '').replace(/\s+/g, '').indexOf(base) !== -1 || String(sc.name || '').indexOf(base) !== -1);
+    });
+    if (!matches2.length) {
+      toast('‘' + dong + '’에 해당하는 학교를 찾지 못했어요. 다른 동 이름으로 검색해 보세요.', 'error');
+      return;
+    }
+    var countBySgg = {};
+    matches2.forEach(function (sc) { var k = (sc.sido || '') + '|' + (sc.sgg || ''); countBySgg[k] = (countBySgg[k] || 0) + 1; });
+    var bestKey = null;
+    Object.keys(countBySgg).forEach(function (k) { if (!bestKey || countBySgg[k] > countBySgg[bestKey]) bestKey = k; });
+    var entry2 = { sido: '', sgg: '', dong: dong };
+    if (bestKey) { var bp = bestKey.split('|'); entry2.sido = bp[0]; entry2.sgg = bp[1]; }
+    setBaseFromDongEntry(entry2, matches2);
+    if (state.settings.baseLocation) {
+      state.settings.baseLocation.address = [entry2.sido, entry2.sgg].filter(Boolean).join(' ') + (entry2.sido || entry2.sgg ? ' · ' : '') + '학교 ' + matches2.length + '곳 중심 좌표';
+      saveSettings();
+      refreshBaseBox();
+    }
+  }
+
+  function applyAddressQuery() {
+    var inp = $('#addressSearch');
+    var q = (inp ? inp.value : (state.ui.addressQuery || '')).trim();
+    if (!q) { toast('주소를 입력해 주세요 (예: 서대문구 연희로 136)', 'error'); return; }
+    state.ui.addressQuery = q;
+    var toks = q.split(/\s+/).filter(Boolean);
+    var hits = state.schools.filter(function (sc) {
+      if (!sc) return false;
+      var hay = (sc.address || '') + ' ' + (sc.name || '');
+      return toks.every(function (t) { return hay.indexOf(t) !== -1; });
+    });
+    var exact = hits.some(function (sc) { return String(sc.address || '').trim() === q; });
+    var approxKind = exact ? 'exact' : (hits.length ? 'near' : null);
+    if (!hits.length) {
+      var base = q.replace(/동$/, '').replace(/\s+/g, '');
+      if (base.length >= 2) {
+        hits = state.schools.filter(function (sc) {
+          return sc && (String(sc.address || '').replace(/\s+/g, '').indexOf(base) !== -1 || String(sc.name || '').indexOf(base) !== -1);
+        });
+        if (hits.length) approxKind = 'dong';
+      }
+    }
+    var pts = (hits || []).filter(function (sc) { return isFiniteNum(sc.lat) && isFiniteNum(sc.lng); });
+    var c = centroidOf(pts);
+    if (!c) { toast('주소와 일치하는 학교를 찾지 못했어요. 도로명·학교명을 확인해 보세요.', 'error'); return; }
+    var one = hits.length === 1;
+    var label = one ? hits[0].name : q;
+    var ref = (one ? shortSchoolName(hits[0].name) : q) + ' 기준';
+    var addr;
+    if (exact) addr = hits[0].address + ' · 동일 주소 학교 좌표';
+    else if (approxKind === 'dong') addr = hits[0].address + (hits.length > 1 ? ' 외 ' + (hits.length - 1) + '곳' : '') + ' · 동 이름 기준 근사';
+    else if (one) addr = hits[0].address + ' · 유사 주소 학교 좌표';
+    else addr = hits[0].address + ' 외 ' + (hits.length - 1) + '곳 · 유사 주소 학교 ' + hits.length + '곳 좌표 근사';
+    state.settings.baseLocation = {
+      mode: 'address', query: q, label: label, ref: ref, lat: c.lat, lng: c.lng, address: addr
+    };
+    state.ui.baseMode = 'school';
+    saveSettings();
+    refreshBaseBox();
+    toast(exact ? ('동일 주소 학교(' + hits[0].name + ')를 기준 위치로 정했어요')
+      : (one ? ('주소와 가장 가까운 학교(' + hits[0].name + ')를 기준 위치로 정했어요')
+        : ('주소와 일치하는 단일 학교가 없어 유사 주소 학교 ' + hits.length + '곳 좌표로 근사했어요')));
   }
 
   function updateStartScreenUI() {
@@ -2406,8 +3785,79 @@
     });
     var hint = $('#startHint');
     if (hint) {
-      hint.textContent = '저장됨 · 다음 실행 시 ‘' + (state.settings.startScreen === 'calendar' ? '내 캘린더' : '맞춤 공고') + '’ 화면으로 열립니다.';
+      hint.textContent = '저장됨 · 다음 실행 시 ‘' + (START_SCREEN_LABEL[state.settings.startScreen] || '스크랩') + '’ 화면으로 열립니다.';
     }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 스크랩 동작                                                          */
+  /* ------------------------------------------------------------------ */
+
+  function refreshScrapUI() {
+    renderView();
+    renderTabbar();
+    if (state.ui.detailId || state.ui.eventForm || state.ui.confirm) renderModal();
+  }
+
+  function toggleScrapAction(id) {
+    var p = getPosting(id);
+    if (!p) return;
+    var was = isScrapped(id);
+    if (was) {
+      state.scraps = state.scraps.filter(function (s) { return s.id !== id; });
+      saveScraps();
+      toast('스크랩에서 뺐어요');
+    } else {
+      state.scraps.push({ id: id, applied: false, savedAt: new Date().toISOString() });
+      saveScraps();
+      toast('스크랩에 저장했어요', 'ok');
+    }
+    refreshScrapUI();
+  }
+
+  function setScrapApplied(id, on) {
+    var sc = getScrap(id);
+    if (!sc) {
+      if (on) state.scraps.push({ id: id, applied: true, savedAt: new Date().toISOString() });
+    } else {
+      sc.applied = !!on;
+    }
+    saveScraps();
+    refreshScrapUI();
+    toast(on ? '지원 완료로 표시했어요' : '지원 완료를 해제했어요');
+  }
+
+  function parseAndFillEf() {
+    var f = state.ui.eventForm;
+    if (!f) return;
+    var ta = document.getElementById('ef-auto');
+    var text = ta ? ta.value : (f.autoText || '');
+    f.autoText = text;
+    if (!String(text).trim()) { toast('안내문 텍스트를 붙여넣어 주세요', 'error'); return; }
+    var r = parseClassText(text);
+    var bits = [];
+    if (r.days.length) { f.days = r.days.slice(); bits.push(r.days.map(function (d) { return DAY_NAMES[d] + '요일'; }).join('·')); }
+    if (r.start && r.end) { f.start = r.start; f.end = r.end; bits.push(r.start + '~' + r.end); }
+    if (r.start) bits.push(parseTimeToMin(r.start) < 720 ? '오전' : '오후');
+    f.term = r.term === 'vacation' ? 'vacation' : 'semester';
+    if (r.term === 'vacation') bits.push('방학중');
+    if (r.school) { f.school = r.school; bits.push(r.school); }
+    if (r.subject) { f.subject = r.subject; bits.push(r.subject); }
+    if (!bits.length) {
+      f.parseNote = '자동으로 읽을 수 있는 내용을 찾지 못했어요. 아래에서 직접 입력해 주세요.';
+      renderModal();
+      syncEfSegUI(f);
+      updateAmpmPreview('ef', f, f.term);
+      updateOverlapWarn('ef', { day: f.days && f.days.length ? f.days[0] : '', start: f.start, end: f.end }, f.id);
+      toast('자동으로 읽은 내용이 없어요', 'warn');
+      return;
+    }
+    f.parseNote = '자동 입력: ' + bits.join(' · ');
+    renderModal();
+    syncEfSegUI(f);
+    updateAmpmPreview('ef', f, f.term);
+    updateOverlapWarn('ef', { day: f.days && f.days.length ? f.days[0] : '', start: f.start, end: f.end }, f.id);
+    toast('안내문에서 ' + bits.length + '가지를 채웠어요', 'ok');
   }
 
   /* ------------------------------------------------------------------ */
@@ -2419,6 +3869,12 @@
     'reload-data': function () { loadData(); },
     'open-detail': function (el) { openDetail(el.getAttribute('data-id')); },
     'close-modal': function () { closeModal(); },
+    'toggle-scrap': function (el) { toggleScrapAction(el.getAttribute('data-id')); },
+    'scrap-filter': function (el) {
+      var f = el.getAttribute('data-filter');
+      state.ui.scrapFilter = (f === 'open' || f === 'done') ? f : 'all';
+      renderView();
+    },
     'detail-add-open': function () { openDetailAdd(); },
     'detail-add-cancel': function () {
       state.ui.detailAdd = false;
@@ -2431,11 +3887,40 @@
     'add-event-open': function () { openEventFormForAdd(); },
     'event-save': function () { onEventSave(); },
     'event-delete': function () { onEventDelete(); },
+    'ef-day': function (el) {
+      var f = state.ui.eventForm;
+      if (!f) return;
+      var d = Number(el.getAttribute('data-day'));
+      if (!(d >= 1 && d <= 7)) return;
+      if (!Array.isArray(f.days)) f.days = [];
+      if (f.id) {
+        f.days = [d];
+      } else {
+        var i = f.days.indexOf(d);
+        if (i === -1) f.days.push(d); else f.days.splice(i, 1);
+        f.days.sort(function (a, b) { return a - b; });
+      }
+      syncEfDayChips(f);
+      updateOverlapWarn('ef', { day: f.days.length ? f.days[0] : '', start: f.start, end: f.end }, f.id);
+    },
+    'ef-ampm': function (el) { applyEfAmpm(el.getAttribute('data-ampm') === 'am' ? 'am' : 'pm'); },
+    'ef-term': function (el) {
+      var f = state.ui.eventForm;
+      if (!f) return;
+      f.term = el.getAttribute('data-term') === 'vacation' ? 'vacation' : 'semester';
+      syncEfSegUI(f);
+      updateAmpmPreview('ef', f, f.term);
+    },
+    'ef-auto-parse': function () { parseAndFillEf(); },
     'cal-view': function (el) {
       state.ui.calView = el.getAttribute('data-view') === 'list' ? 'list' : 'grid';
       renderView();
     },
     'export-ics': function () { onExportIcs(); },
+    'import-ics': function () {
+      var fi = $('#icsFile');
+      if (fi) fi.click();
+    },
     'export-json': function () { onExportJson(); },
     'import-json': function () {
       var fi = $('#importFile');
@@ -2462,19 +3947,44 @@
       updatePostingsResults();
     },
     'reset-filters': function () {
-      state.ui.filters = { q: '', region: '', level: '', type: '', day: '', sort: 'deadline', includeHidden: false };
+      state.ui.filters = { q: '', regions: [], sggs: [], level: '', type: '', subjects: [], days: [], sort: 'deadline', includeHidden: false };
       renderView();
     },
+    'run-search': function () { runPostingsSearch(); },
+    'apply-filters': function () { applyPostingsFilters(); },
+    'filter-region': function (el) { toggleFilterRegion(el.getAttribute('data-value')); },
+    'filter-sub-all': function (el) { toggleFilterSubAll(el.getAttribute('data-sido')); },
+    'filter-sub': function (el) { toggleFilterSub(el.getAttribute('data-value')); },
+    'filter-day': function (el) { toggleFilterDay(el.getAttribute('data-day')); },
+    'filter-subject': function (el) { toggleFilterSubject(el.getAttribute('data-value')); },
+    'filter-kw-add': function () { addFilterKeywordFromInput(); },
+    'clear-regions': function () {
+      state.ui.filters.regions = [];
+      state.ui.filters.sggs = [];
+      refreshPostingsView();
+    },
     'toggle-pref': function (el) { onTogglePref(el); },
+    'toggle-pref-all': function (el) { onTogglePrefAll(el); },
+    'apply-settings-go': function () { applySettingsGo(); },
     'kw-add': function () { addKeywordsFromInput(); },
     'kw-remove': function (el) { removeKeyword(el.getAttribute('data-kw')); },
     'pick-school': function (el) { pickSchool(el.getAttribute('data-id')); },
     'clear-base': function () { clearBaseLocation(); },
-    'save-manual-base': function () { saveManualBase(); }
+    'save-manual-base': function () { saveManualBase(); },
+    'base-mode': function (el) {
+      var m = el.getAttribute('data-mode');
+      state.ui.baseMode = (m === 'dong' || m === 'school') ? m : 'sgg';
+      updateBaseModeUI();
+    },
+    'apply-base-sgg': function () { applyBaseSgg(); },
+    'pick-dong': function (el) { pickDong(el.getAttribute('data-sido'), el.getAttribute('data-sgg'), el.getAttribute('data-dong')); },
+    'apply-dong-query': function () { applyDongQuery(); },
+    'apply-address': function () { applyAddressQuery(); }
   };
 
   document.addEventListener('click', function (ev) {
     var target = ev.target;
+    if (target && target.closest && target.closest('.scrap-ui')) return; // 체크박스/라벨은 change가 처리
     var el = target && target.closest ? target.closest('[data-action]') : null;
     if (!el) return;
     var action = el.getAttribute('data-action');
@@ -2492,6 +4002,7 @@
       return;
     }
     if ((ev.key === 'Enter' || ev.key === ' ') && ev.target && ev.target.getAttribute && ev.target.getAttribute('role') === 'button' && ev.target.getAttribute('data-action')) {
+      if (ev.target.closest && ev.target.closest('.scrap-ui')) return;
       ev.preventDefault();
       ev.target.click();
     }
@@ -2507,6 +4018,14 @@
       renderSchoolResults();
       return;
     }
+    if (t.id === 'dongSearch') {
+      state.ui.dongQuery = t.value;
+      renderDongResults();
+      return;
+    }
+    if (t.id === 'addressSearch') { state.ui.addressQuery = t.value; return; }
+    if (t.id === 'ef-auto') { if (state.ui.eventForm) state.ui.eventForm.autoText = t.value; return; }
+    if (t.id === 'ef-file') return;
     if (t.id.indexOf('df-') === 0) { syncFormStateFromDom('df'); return; }
     if (t.id.indexOf('ef-') === 0) { syncFormStateFromDom('ef'); return; }
   });
@@ -2524,11 +4043,68 @@
       return;
     }
 
+    /* 스크랩 지원 완료 체크 */
+    if (t.getAttribute && t.getAttribute('data-scrap-applied')) {
+      setScrapApplied(t.getAttribute('data-scrap-applied'), !!t.checked);
+      return;
+    }
+
+    /* 내 보유 서류 체크리스트 */
+    if (t.getAttribute && t.getAttribute('data-doc-check')) {
+      var did = t.getAttribute('data-doc-check');
+      if (t.checked) {
+        if (state.docs.indexOf(did) === -1) state.docs.push(did);
+      } else {
+        state.docs = state.docs.filter(function (x) { return x !== did; });
+      }
+      saveDocs();
+      var docRow = t.closest ? t.closest('.doc-check') : null;
+      if (docRow) docRow.classList.toggle('is-on', !!t.checked);
+      var docsCnt = $('#docsCount');
+      if (docsCnt) docsCnt.textContent = state.docs.length + '/' + DOC_ITEMS.length + ' 보유';
+      return;
+    }
+
     /* 첫 화면 라디오 */
     if (t.getAttribute && t.getAttribute('data-start-screen') !== null && t.name === 'startScreen') {
-      state.settings.startScreen = (t.value === 'calendar') ? 'calendar' : 'recommend';
+      state.settings.startScreen = (t.value === 'calendar') ? 'calendar' : (t.value === 'recommend' ? 'recommend' : 'scraps');
       saveSettings();
       updateStartScreenUI();
+      return;
+    }
+
+    /* 기준 위치 구·시·군 셀렉트 */
+    if (t.id === 'baseSido') {
+      state.ui.baseSido = t.value;
+      state.ui.baseSgg = '';
+      var sggEl = $('#baseSgg');
+      if (sggEl) sggEl.innerHTML = sggOptionsHTML(t.value, '');
+      return;
+    }
+    if (t.id === 'baseSgg') {
+      state.ui.baseSgg = t.value;
+      return;
+    }
+
+    /* 캘린더 .ics 불러오기 */
+    if (t.id === 'icsFile') {
+      onImportIcsFile(t.files && t.files[0]);
+      return;
+    }
+    if (t.id === 'ef-file') {
+      var efFile = t.files && t.files[0];
+      if (efFile) toast('이미지·PDF 자동 분석은 추후 연동 예정이에요. 안내문 텍스트를 복사해 붙여넣어 주세요', 'warn', 3200);
+      var fEl = state.ui.eventForm;
+      if (fEl) {
+        fEl.parseNote = '이미지·PDF 자동 분석은 추후 연동 예정 · 텍스트를 복사해 붙여넣어 주세요';
+        var resEl = $('#ef-parse-result');
+        if (!resEl) {
+          var card = document.querySelector('.auto-parse-card');
+          if (card) { var d = document.createElement('div'); d.className = 'parse-result'; d.id = 'ef-parse-result'; card.appendChild(d); resEl = d; }
+        }
+        if (resEl) resEl.textContent = fEl.parseNote;
+      }
+      t.value = '';
       return;
     }
 
@@ -2589,8 +4165,13 @@
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter') {
       var t = ev.target;
-      if (t && t.id === 'kwInput') { ev.preventDefault(); addKeywordsFromInput(); }
-      if (t && t.id === 'schoolSearch') { ev.preventDefault(); }
+      if (!t) return;
+      if (t.id === 'kwInput') { ev.preventDefault(); addKeywordsFromInput(); return; }
+      if (t.id === 'qInput') { ev.preventDefault(); runPostingsSearch(); return; }
+      if (t.id === 'filterKwInput') { ev.preventDefault(); addFilterKeywordFromInput(); return; }
+      if (t.id === 'schoolSearch') { ev.preventDefault(); return; }
+      if (t.id === 'dongSearch') { ev.preventDefault(); applyDongQuery(); return; }
+      if (t.id === 'addressSearch') { ev.preventDefault(); applyAddressQuery(); return; }
     }
   });
 

@@ -1,9 +1,9 @@
-/* 방과후 강사 보드 — Service Worker
+/* 수업모아 — 방과후 강사 보드 · Service Worker
  * - 앱 셸(HTML/CSS/JS/아이콘): cache-first (오프라인에서도 즉시 실행)
  * - ./data/*.json: network-first (온라인이면 항상 최신 데이터, 오프라인이면 마지막 캐시로 폴백)
  * 버전을 올리면 이전 캐시는 activate 단계에서 자동 정리됩니다.
  */
-const VERSION = 'v1.1.0';
+const VERSION = 'v1.2.0';
 const SHELL_CACHE = 'afterschool-shell-' + VERSION;
 const DATA_CACHE = 'afterschool-data-' + VERSION;
 
