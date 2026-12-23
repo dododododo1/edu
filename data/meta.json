@@ -1,0 +1,228 @@
+{
+ "generatedAt": "2026-12-24T02:39:56+09:00",
+ "totalPostings": 699,
+ "byRegion": {
+  "서울": 368,
+  "경기": 321,
+  "인천": 10
+ },
+ "byType": {
+  "방과후": 136,
+  "늘봄·맞춤형": 55,
+  "기간제교원": 278,
+  "유치원특성화": 60,
+  "시간강사": 78,
+  "디지털튜터": 1,
+  "협력강사": 13,
+  "돌봄": 68,
+  "동아리·자유학기": 9,
+  "기타": 1
+ },
+ "byScheduleConfidence": {
+  "medium": 93,
+  "none": 428,
+  "low": 141,
+  "high": 37
+ },
+ "detailParsed": 306,
+ "schoolMetrics": {
+  "schoolsWithMetrics": 3968,
+  "totalSchools": 4439
+ },
+ "sources": [
+  {
+   "code": "dgu_web",
+   "name": "대구광역시교육청 채용공고 (Phase 2 예정)",
+   "kind": "html_get",
+   "enabled": 0,
+   "disabled_reason": "phase2_not_built",
+   "last_ok_at": null
+  },
+  {
+   "code": "dju_web",
+   "name": "대전광역시교육청 채용공고 (Phase 2 예정)",
+   "kind": "html_get",
+   "enabled": 0,
+   "disabled_reason": "phase2_not_built",
+   "last_ok_at": null
+  },
+  {
+   "code": "gju_web",
+   "name": "광주광역시교육청 채용공고 (Phase 2 예정)",
+   "kind": "html_get",
+   "enabled": 0,
+   "disabled_reason": "phase2_not_built",
+   "last_ok_at": null
+  },
+  {
+   "code": "goe_web_A",
+   "name": "경기도교육청 구인구직 - A 기간제/사립교원",
+   "kind": "html_post",
+   "enabled": 1,
+   "disabled_reason": null,
+   "last_ok_at": "2026-12-24T02:40:03+09:00"
+  },
+  {
+   "code": "goe_web_B",
+   "name": "경기도교육청 구인구직 - B 초중등시간강사(특기적성·방과후 포함)",
+   "kind": "html_post",
+   "enabled": 1,
+   "disabled_reason": null,
+   "last_ok_at": "2026-12-24T02:40:03+09:00"
+  },
+  {
+   "code": "goe_web_C",
+   "name": "경기도교육청 구인구직 - C 교육공무직원",
+   "kind": "html_post",
+   "enabled": 1,
+   "disabled_reason": null,
+   "last_ok_at": "2026-12-24T02:40:03+09:00"
+  },
+  {
+   "code": "goe_web_F",
+   "name": "경기도교육청 구인구직 - F 자원봉사자",
+   "kind": "html_post",
+   "enabled": 1,
+   "disabled_reason": null,
+   "last_ok_at": "2026-12-24T02:40:03+09:00"
+  },
+  {
+   "code": "ice_after",
+   "name": "인천광역시교육청 늘봄지원센터 개인위탁공고(외부강사)",
+   "kind": "browser",
+   "enabled": 1,
+   "disabled_reason": "datacenter_ip_blocked: 일반 HTTP·헤드리스 모두 77B 리다이렉트(law/main.do) → 원격 Chrome(국내 IP) 경유 수집 필요",
+   "last_ok_at": "2026-12-24T02:40:03+09:00"
+  },
+  {
+   "code": "ice_main",
+   "name": "인천광역시교육청 본청 채용공고(bbsId=1981)",
+   "kind": "browser",
+   "enabled": 1,
+   "disabled_reason": "datacenter_ip_blocked: 일반 HTTP·헤드리스 모두 77B 리다이렉트 → 원격 Chrome(국내 IP) 경유 수집",
+   "last_ok_at": null
+  },
+  {
+   "code": "pus_web",
+   "name": "부산광역시교육청 채용공고 (Phase 2 예정)",
+   "kind": "html_get",
+   "enabled": 0,
+   "disabled_reason": "phase2_not_built",
+   "last_ok_at": null
+  },
+  {
+   "code": "sej_web",
+   "name": "세종광역시교육청 채용공고 (Phase 2 예정)",
+   "kind": "html_get",
+   "enabled": 0,
+   "disabled_reason": "phase2_not_built",
+   "last_ok_at": null
+  },
+  {
+   "code": "sen_api",
+   "name": "서울교육일자리포털 공식 OpenAPI (data.go.kr 15178506)",
+   "kind": "api",
+   "enabled": 1,
+   "disabled_reason": null,
+   "last_ok_at": "2026-12-24T02:40:03+09:00"
+  },
+  {
+   "code": "sen_web",
+   "name": "서울교육일자리포털 채용공고 게시판 (원문 HTML)",
+   "kind": "html_get",
+   "enabled": 1,
+   "disabled_reason": null,
+   "last_ok_at": "2026-12-24T02:40:03+09:00"
+  },
+  {
+   "code": "uls_web",
+   "name": "울산광역시교육청 채용공고 (Phase 2 예정)",
+   "kind": "html_get",
+   "enabled": 0,
+   "disabled_reason": "phase2_not_built",
+   "last_ok_at": null
+  }
+ ],
+ "recentRuns": [
+  {
+   "source_code": "ice_after",
+   "status": "ok",
+   "items_seen": 10,
+   "items_new": 0,
+   "items_updated": 2,
+   "items_failed": 0,
+   "finished_at": "2026-12-24T02:40:03+09:00",
+   "error_message": null
+  },
+  {
+   "source_code": "goe_web_F",
+   "status": "ok",
+   "items_seen": 50,
+   "items_new": 0,
+   "items_updated": 19,
+   "items_failed": 0,
+   "finished_at": "2026-12-24T02:40:03+09:00",
+   "error_message": null
+  },
+  {
+   "source_code": "goe_web_C",
+   "status": "ok",
+   "items_seen": 50,
+   "items_new": 0,
+   "items_updated": 1,
+   "items_failed": 0,
+   "finished_at": "2026-12-24T02:40:03+09:00",
+   "error_message": null
+  },
+  {
+   "source_code": "goe_web_A",
+   "status": "ok",
+   "items_seen": 50,
+   "items_new": 0,
+   "items_updated": 8,
+   "items_failed": 0,
+   "finished_at": "2026-12-24T02:40:03+09:00",
+   "error_message": null
+  },
+  {
+   "source_code": "goe_web_B",
+   "status": "ok",
+   "items_seen": 257,
+   "items_new": 0,
+   "items_updated": 252,
+   "items_failed": 0,
+   "finished_at": "2026-12-24T02:40:03+09:00",
+   "error_message": null
+  },
+  {
+   "source_code": "sen_web",
+   "status": "ok",
+   "items_seen": 1,
+   "items_new": 0,
+   "items_updated": 0,
+   "items_failed": 0,
+   "finished_at": "2026-12-24T02:40:03+09:00",
+   "error_message": null
+  },
+  {
+   "source_code": "sen_api",
+   "status": "ok",
+   "items_seen": 418,
+   "items_new": 0,
+   "items_updated": 25,
+   "items_failed": 0,
+   "finished_at": "2026-12-24T02:40:03+09:00",
+   "error_message": null
+  },
+  {
+   "source_code": "ice_after",
+   "status": "ok",
+   "items_seen": 10,
+   "items_new": 0,
+   "items_updated": 2,
+   "items_failed": 0,
+   "finished_at": "2026-12-24T02:37:43+09:00",
+   "error_message": null
+  }
+ ]
+}
