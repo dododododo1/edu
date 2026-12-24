@@ -3,7 +3,7 @@
  * - ./data/*.json: network-first (온라인이면 항상 최신 데이터, 오프라인이면 마지막 캐시로 폴백)
  * 버전을 올리면 이전 캐시는 activate 단계에서 자동 정리됩니다.
  */
-const VERSION = 'v1.2.0';
+const VERSION = 'v1.3.0';
 const SHELL_CACHE = 'afterschool-shell-' + VERSION;
 const DATA_CACHE = 'afterschool-data-' + VERSION;
 
@@ -86,15 +86,30 @@ self.addEventListener('fetch', (event) => {
 
 async function networkFirstData(req) {
   const cache = await caches.open(DATA_CACHE);
+  const isOptionalGroups = /\/subject-groups\.json$/.test(req.url.split('?')[0]);
   try {
     const res = await fetch(req);
     if (res && res.ok) {
       cache.put(req, res.clone()).catch(() => {});
+      return res;
+    }
+    if (isOptionalGroups) {
+      // v4 · 유사 과목 매핑은 아직 배포 전일 수 있다 → 404여도 조용히 빈 그룹으로 응답
+      const cached = await cache.match(req);
+      if (cached) return cached;
+      return new Response(JSON.stringify({ version: 0, groups: [] }), {
+        status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8' }
+      });
     }
     return res;
   } catch (err) {
     const cached = await cache.match(req);
     if (cached) return cached;
+    if (isOptionalGroups) {
+      return new Response(JSON.stringify({ version: 0, groups: [] }), {
+        status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8' }
+      });
+    }
     return new Response(
       JSON.stringify({ error: 'offline', message: '오프라인 상태이고 저장된 데이터가 없습니다.' }),
       { status: 503, headers: { 'Content-Type': 'application/json; charset=utf-8' } }

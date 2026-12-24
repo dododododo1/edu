@@ -1,58 +1,71 @@
 {
- "generatedAt": "2026-12-24T02:39:56+09:00",
- "totalPostings": 699,
+ "generatedAt": "2026-12-24T11:04:29+09:00",
+ "totalPostings": 1062,
  "byRegion": {
-  "서울": 368,
+  "서울": 361,
+  "광주": 20,
+  "대전": 156,
+  "세종": 8,
   "경기": 321,
-  "인천": 10
+  "인천": 83,
+  "부산": 93,
+  "대구": 20
  },
  "byType": {
-  "방과후": 136,
-  "늘봄·맞춤형": 55,
-  "기간제교원": 278,
-  "유치원특성화": 60,
-  "시간강사": 78,
+  "기간제교원": 355,
+  "늘봄·맞춤형": 97,
+  "방과후": 246,
+  "시간강사": 82,
+  "돌봄": 146,
   "디지털튜터": 1,
-  "협력강사": 13,
-  "돌봄": 68,
-  "동아리·자유학기": 9,
-  "기타": 1
+  "협력강사": 18,
+  "유치원특성화": 73,
+  "동아리·자유학기": 38,
+  "기타": 6
  },
  "byScheduleConfidence": {
-  "medium": 93,
-  "none": 428,
-  "low": 141,
-  "high": 37
+  "none": 685,
+  "low": 226,
+  "medium": 99,
+  "high": 52
  },
- "detailParsed": 306,
+ "detailParsed": 679,
  "schoolMetrics": {
   "schoolsWithMetrics": 3968,
-  "totalSchools": 4439
+  "totalSchools": 6481
  },
  "sources": [
   {
    "code": "dgu_web",
-   "name": "대구광역시교육청 채용공고 (Phase 2 예정)",
+   "name": "대구광역시교육청 늘봄학교지원센터 개인외부강사 공모 (mi=1840)",
+   "kind": "html_post",
+   "enabled": 1,
+   "disabled_reason": null,
+   "last_ok_at": "2026-12-24T10:35:33+09:00"
+  },
+  {
+   "code": "dju_as",
+   "name": "대전광역시교육청 방과후학교·돌봄지원센터 위탁 모집공고",
    "kind": "html_get",
-   "enabled": 0,
-   "disabled_reason": "phase2_not_built",
-   "last_ok_at": null
+   "enabled": 1,
+   "disabled_reason": null,
+   "last_ok_at": "2026-12-24T10:41:56+09:00"
   },
   {
    "code": "dju_web",
-   "name": "대전광역시교육청 채용공고 (Phase 2 예정)",
+   "name": "대전광역시교육청 학교인력 채용공고 (boardID=54)",
    "kind": "html_get",
-   "enabled": 0,
-   "disabled_reason": "phase2_not_built",
-   "last_ok_at": null
+   "enabled": 1,
+   "disabled_reason": null,
+   "last_ok_at": "2026-12-24T10:39:15+09:00"
   },
   {
    "code": "gju_web",
-   "name": "광주광역시교육청 채용공고 (Phase 2 예정)",
+   "name": "광주늘봄지원센터 늘봄학교 외부강사(구인) 게시판",
    "kind": "html_get",
-   "enabled": 0,
-   "disabled_reason": "phase2_not_built",
-   "last_ok_at": null
+   "enabled": 1,
+   "disabled_reason": null,
+   "last_ok_at": "2026-12-24T10:49:16+09:00"
   },
   {
    "code": "goe_web_A",
@@ -89,34 +102,34 @@
   {
    "code": "ice_after",
    "name": "인천광역시교육청 늘봄지원센터 개인위탁공고(외부강사)",
-   "kind": "browser",
+   "kind": "html_get",
    "enabled": 1,
-   "disabled_reason": "datacenter_ip_blocked: 일반 HTTP·헤드리스 모두 77B 리다이렉트(law/main.do) → 원격 Chrome(국내 IP) 경유 수집 필요",
-   "last_ok_at": "2026-12-24T02:40:03+09:00"
+   "disabled_reason": null,
+   "last_ok_at": "2026-12-24T10:32:06+09:00"
   },
   {
    "code": "ice_main",
    "name": "인천광역시교육청 본청 채용공고(bbsId=1981)",
-   "kind": "browser",
+   "kind": "html_get",
    "enabled": 1,
-   "disabled_reason": "datacenter_ip_blocked: 일반 HTTP·헤드리스 모두 77B 리다이렉트 → 원격 Chrome(국내 IP) 경유 수집",
-   "last_ok_at": null
+   "disabled_reason": null,
+   "last_ok_at": "2026-12-24T10:31:24+09:00"
   },
   {
    "code": "pus_web",
-   "name": "부산광역시교육청 채용공고 (Phase 2 예정)",
+   "name": "부산광역시교육청 학교인력채용 게시판 (bbsId=2364)",
    "kind": "html_get",
-   "enabled": 0,
-   "disabled_reason": "phase2_not_built",
-   "last_ok_at": null
+   "enabled": 1,
+   "disabled_reason": null,
+   "last_ok_at": "2026-12-24T11:04:00+09:00"
   },
   {
    "code": "sej_web",
-   "name": "세종광역시교육청 채용공고 (Phase 2 예정)",
+   "name": "세종특별자치시교육청 학교지원본부 방과후학교 강사 모집 공고 (구 방과후학교지원센터)",
    "kind": "html_get",
-   "enabled": 0,
-   "disabled_reason": "phase2_not_built",
-   "last_ok_at": null
+   "enabled": 1,
+   "disabled_reason": null,
+   "last_ok_at": "2026-12-24T10:57:46+09:00"
   },
   {
    "code": "sen_api",
@@ -135,94 +148,120 @@
    "last_ok_at": "2026-12-24T02:40:03+09:00"
   },
   {
-   "code": "uls_web",
-   "name": "울산광역시교육청 채용공고 (Phase 2 예정)",
+   "code": "use_web",
+   "name": "울산광역시교육청 통합인력풀 구인구직 (use.go.kr/job)",
    "kind": "html_get",
    "enabled": 0,
-   "disabled_reason": "phase2_not_built",
+   "disabled_reason": "waf_request_blocked: HTTP 400 Request Blocked (use.go.kr·www.use.go.kr·afs.use.go.kr, 원격 Chrome 포함) → 나라일터 공공취업정보 API(15156780) 키 활용신청 또는 국내망 러너 필요",
    "last_ok_at": null
   }
  ],
  "recentRuns": [
   {
-   "source_code": "ice_after",
+   "source_code": "pus_web",
+   "status": "ok",
+   "items_seen": 350,
+   "items_new": 48,
+   "items_updated": 161,
+   "items_failed": 0,
+   "finished_at": "2026-12-24T11:04:00+09:00",
+   "error_message": null
+  },
+  {
+   "source_code": "pus_web",
+   "status": "ok",
+   "items_seen": 350,
+   "items_new": 1,
+   "items_updated": 159,
+   "items_failed": 0,
+   "finished_at": "2026-12-24T11:00:38+09:00",
+   "error_message": null
+  },
+  {
+   "source_code": "sej_web",
+   "status": "ok",
+   "items_seen": 30,
+   "items_new": 0,
+   "items_updated": 12,
+   "items_failed": 0,
+   "finished_at": "2026-12-24T10:57:46+09:00",
+   "error_message": null
+  },
+  {
+   "source_code": "sej_web",
+   "status": "ok",
+   "items_seen": 30,
+   "items_new": 0,
+   "items_updated": 21,
+   "items_failed": 0,
+   "finished_at": "2026-12-24T10:54:19+09:00",
+   "error_message": null
+  },
+  {
+   "source_code": "sej_web",
+   "status": "ok",
+   "items_seen": 30,
+   "items_new": 19,
+   "items_updated": 8,
+   "items_failed": 0,
+   "finished_at": "2026-12-24T10:52:34+09:00",
+   "error_message": null
+  },
+  {
+   "source_code": "sej_web",
    "status": "ok",
    "items_seen": 10,
-   "items_new": 0,
-   "items_updated": 2,
-   "items_failed": 0,
-   "finished_at": "2026-12-24T02:40:03+09:00",
-   "error_message": null
-  },
-  {
-   "source_code": "goe_web_F",
-   "status": "ok",
-   "items_seen": 50,
-   "items_new": 0,
-   "items_updated": 19,
-   "items_failed": 0,
-   "finished_at": "2026-12-24T02:40:03+09:00",
-   "error_message": null
-  },
-  {
-   "source_code": "goe_web_C",
-   "status": "ok",
-   "items_seen": 50,
-   "items_new": 0,
-   "items_updated": 1,
-   "items_failed": 0,
-   "finished_at": "2026-12-24T02:40:03+09:00",
-   "error_message": null
-  },
-  {
-   "source_code": "goe_web_A",
-   "status": "ok",
-   "items_seen": 50,
    "items_new": 0,
    "items_updated": 8,
    "items_failed": 0,
-   "finished_at": "2026-12-24T02:40:03+09:00",
+   "finished_at": "2026-12-24T10:49:45+09:00",
    "error_message": null
   },
   {
-   "source_code": "goe_web_B",
+   "source_code": "gju_web",
    "status": "ok",
-   "items_seen": 257,
+   "items_seen": 80,
    "items_new": 0,
-   "items_updated": 252,
+   "items_updated": 58,
    "items_failed": 0,
-   "finished_at": "2026-12-24T02:40:03+09:00",
+   "finished_at": "2026-12-24T10:49:16+09:00",
    "error_message": null
   },
   {
-   "source_code": "sen_web",
-   "status": "ok",
-   "items_seen": 1,
-   "items_new": 0,
-   "items_updated": 0,
-   "items_failed": 0,
-   "finished_at": "2026-12-24T02:40:03+09:00",
-   "error_message": null
-  },
-  {
-   "source_code": "sen_api",
-   "status": "ok",
-   "items_seen": 418,
-   "items_new": 0,
-   "items_updated": 25,
-   "items_failed": 0,
-   "finished_at": "2026-12-24T02:40:03+09:00",
-   "error_message": null
-  },
-  {
-   "source_code": "ice_after",
+   "source_code": "sej_web",
    "status": "ok",
    "items_seen": 10,
    "items_new": 0,
-   "items_updated": 2,
+   "items_updated": 8,
    "items_failed": 0,
-   "finished_at": "2026-12-24T02:37:43+09:00",
+   "finished_at": "2026-12-24T10:47:57+09:00",
    "error_message": null
   }
+ ],
+ "regionCoverage": {
+  "phase1": [
+   "서울",
+   "경기",
+   "인천"
+  ],
+  "phase2": [
+   "부산",
+   "대구",
+   "대전",
+   "광주",
+   "세종"
+  ],
+  "phase2Blocked": [
+   "울산"
+  ]
+ },
+ "subjectGroupsFile": "subject-groups.json",
+ "subjectGroupsVersion": "1.0.0",
+ "subjectGroupsMatched": 700,
+ "exports": [
+  "postings.json",
+  "schools.json",
+  "meta.json",
+  "subject-groups.json"
  ]
 }
