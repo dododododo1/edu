@@ -2233,3 +2233,121 @@ input[type="date"].input.is-empty { color: transparent; }
 .tt-ev.split .tt-ev-subject { font-size: 9px; letter-spacing: -.03em; }
 .tt-example .tt-ev.split .tt-ev-school { font-size: 10px; }
 .tt-example .tt-ev.split .tt-ev-subject { font-size: 8.5px; }
+
+/* ==========================================================================
+   v4.4 · 점검 8건 (통합 점검 카드 · 경고 1줄 접힘 · 빈 화면 정리 · 비로그인 스크랩 안내 · sticky 여백 · 추천 10장)
+   ========================================================================== */
+
+/* 상세 상단 경고 1줄 요약 접힘 */
+.detail-notice { margin: 0 0 14px; }
+.detail-notice-sum {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  min-height: 42px; padding: 6px 10px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--surface-2);
+  font-family: inherit; font-size: 12.5px; font-weight: 700; color: var(--ink-2);
+  text-align: left; cursor: pointer; letter-spacing: -.01em;
+}
+.detail-notice-sum.tone-ok { background: var(--ok-soft); border-color: var(--ok-line); color: #0B6E49; }
+.detail-notice-sum.tone-info { background: var(--brand-soft); border-color: var(--brand-line); color: var(--brand-dark); }
+.detail-notice-sum.tone-warn { background: var(--warn-soft); border-color: var(--warn-line); color: var(--warn); }
+.detail-notice-sum.tone-danger { background: var(--danger-soft); border-color: var(--danger-line); color: #B4232F; }
+.dn-ico { display: inline-flex; flex: none; }
+.dn-ico svg { width: 16px; height: 16px; }
+.dn-text { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dn-more { flex: none; font-size: 11px; font-weight: 700; opacity: .8; }
+.dn-chev { flex: none; display: inline-flex; width: 16px; height: 16px; align-items: center; justify-content: center; transition: transform .15s ease; }
+.dn-chev svg { width: 13px; height: 13px; }
+.detail-notice-sum.is-open .dn-chev { transform: rotate(90deg); }
+.detail-notice-body { padding-top: 8px; }
+.detail-notice-body[hidden] { display: none; }
+.detail-notice-body .detail-banner { margin-bottom: 8px; }
+.detail-notice-body .detail-banner:last-child { margin-bottom: 0; }
+
+/* 통합 점검 카드 안내 1줄 */
+.appcheck-privacy { flex-wrap: wrap; }
+
+/* 내 캘린더 빈 화면 정리 */
+.example-cta-wrap { margin-top: 12px; }
+.example-cta-wrap .ex-cta { font-weight: 700; }
+
+/* 비로그인 스크랩 안내 카드 */
+.guest-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+  padding: 22px 16px 18px; text-align: center; box-shadow: var(--shadow);
+}
+.guest-icon {
+  width: 48px; height: 48px; border-radius: 14px; margin: 0 auto 10px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--brand-soft); color: var(--brand-dark);
+}
+.guest-icon svg { width: 24px; height: 24px; }
+.guest-title { margin: 0; font-size: 16px; font-weight: 800; color: var(--ink); letter-spacing: -.02em; word-break: keep-all; }
+.guest-desc { margin: 8px 0 14px; font-size: 12.5px; line-height: 1.55; color: var(--muted); word-break: keep-all; }
+.guest-login-btn { min-height: 48px; font-size: 14.5px; }
+.guest-note { margin: 10px 0 0; font-size: 11px; color: var(--muted-2); line-height: 1.5; word-break: keep-all; }
+
+/* 맞춤 추천 카드 간소화 + 더 보기 */
+.rec-card { padding: 13px 15px; }
+.rec-card .card-top { margin-bottom: 3px; }
+.rec-card .card-title { font-size: 15.5px; margin-bottom: 3px; -webkit-line-clamp: 2; line-clamp: 2; }
+.rec-card .card-school { margin-bottom: 5px; }
+.rec-card .card-school-name { font-size: 14px; }
+.rec-facts { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; margin-bottom: 5px; }
+.rec-subjects { margin: 0; flex: 0 1 auto; max-width: 100%; flex-wrap: nowrap; overflow: hidden; }
+.rec-subjects .subject-chip { font-size: 11px; padding: 1px 7px; }
+.rec-sched {
+  flex: 1 1 120px; min-width: 0; font-size: 12.5px; font-weight: 700; color: var(--ink-2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums;
+}
+.rec-similar { margin-bottom: 5px; }
+.rec-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding-top: 7px; border-top: 1px solid var(--line);
+  font-size: 12.5px; font-weight: 700; color: var(--ink-2);
+}
+.rec-pay { flex: 1 1 auto; min-width: 0; font-weight: 800; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rec-deadline { flex: none; font-size: 11.5px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.more-recs-btn { margin-top: 12px; min-height: 46px; font-weight: 700; }
+.rec-end-note { margin: 12px 0 0; text-align: center; font-size: 11px; color: var(--muted-2); }
+
+/* sticky 하단 바 겹침 방지 여백 */
+.settings-apply-spacer { height: 76px; }
+.settings-apply-bar { margin-bottom: 44px; }
+.filter-apply-spacer { height: 96px; }
+
+/* v4.4 · 스크롤로 입력칸·칩을 불러올 때도 sticky 바에 가리지 않게 여유 확보 */
+.settings-card input, .settings-card select, .settings-card textarea { scroll-margin-bottom: 170px; }
+.filter-card .chip, .filter-card .switch-row, .filter-card .field { scroll-margin-bottom: 160px; }
+
+/* ==========================================================================
+   v4.4 · 추가: 시간표 요일 칸 최소 너비 + 가로 스크롤 + 넓게 보기
+   ========================================================================== */
+.tt-scroll {
+  width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;
+  border-radius: var(--radius);
+}
+.tt-scroll:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+/* 요일 칸 최소 84px(2열 분할 칸도 ‘나라초·모아초·수업초’ 풀네임이 잘리지 않게) */
+.tt-scroll > .tt { min-width: calc(40px + var(--days, 5) * 84px); }
+
+/* 넓게 보기 모달 */
+.tt-wide-btn { flex: none; min-height: 38px; padding: 0 10px; font-size: 12px; gap: 4px; }
+.tt-wide-btn svg { width: 14px; height: 14px; }
+.tt-wide-sheet { max-height: 92vh; }
+.tt-wide-sub { margin: 4px 0 10px; font-size: 11.5px; color: var(--muted); line-height: 1.45; word-break: keep-all; }
+.tt-scroll > .tt.tt-wide { min-width: calc(46px + var(--days, 5) * 180px); }
+.tt-wide .tt-head, .tt-wide .tt-body { grid-template-columns: 46px repeat(var(--days, 5), minmax(0, 1fr)); }
+.tt-wide .tt-day { font-size: 14px; padding: 10px 0 8px; }
+.tt-wide .tt-day span { font-size: 12px; }
+.tt-wide .tt-hour { font-size: 12px; right: 8px; }
+.tt-wide .tt-ev { padding: 6px 7px; border-radius: 8px; }
+.tt-wide .tt-ev-time { font-size: 11px; }
+.tt-wide .tt-ev-school { font-size: 14.5px; letter-spacing: -.02em; }
+.tt-wide .tt-ev-subject { font-size: 12.5px; }
+.tt-wide .tt-ev.split .tt-ev-time { font-size: 10.5px; letter-spacing: -.03em; }
+.tt-wide .tt-ev.split .tt-ev-school { font-size: 13.5px; letter-spacing: -.02em; }
+.tt-wide .tt-ev.split .tt-ev-subject { font-size: 11.5px; }
+.tt-wide .tt-ad-pill { font-size: 11px; }
+.tt-wide .tt-allday-row, .tt-wide .tt-head { position: relative; }
+/* 예시 주의사항 안의 수업명은 제목용 b(block)가 아니라 문장 안 굵은 글씨로 */
+.example-warn .ex-il { display: inline; font-size: inherit; color: inherit; margin: 0; }
