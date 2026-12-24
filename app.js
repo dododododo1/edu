@@ -1,5 +1,5 @@
 /* ==========================================================================
-   수업모아 — 방과후 강사 보드 · app.js (v3)
+   수업모아 — 일당백하자! · app.js (v4.3)
    초·중·고 외부강사 공고(스크랩 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.2.3';
+  var APP_VERSION = '4.3.0';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -458,6 +458,7 @@
       localStorage.setItem(LS_SETTINGS, JSON.stringify(state.settings));
       /* v4.2.3 · 맞춤 조건을 하나라도 저장하면 ‘설정 마침’으로 보고 다음부터 맞춤 추천으로 연다 */
       if (hasSetupPrefs(state.settings)) markSetupDone(true);
+      scheduleUsageSync(); /* v4.3 · 변경 시(최대 1회/분) 익명 통계 upsert */
       return true;
     } catch (e) {
       toast('설정을 저장하지 못했어요 (저장 공간 확인)', 'error');
@@ -482,13 +483,18 @@
     var seen = {};
     arr.forEach(function (raw) {
       if (!raw || typeof raw !== 'object') return;
-      var kind = raw.kind === 'single' ? 'single' : 'recurring';
+      /* v4.3 · 일정 종류: class(수업, 기본) / interview(면접) / announce(합격자 발표). 면접·발표는 하루짜리(all-day 가능) */
+      var evType = (raw.evType === 'interview' || raw.evType === 'announce') ? raw.evType : 'class';
+      var kind = evType !== 'class' ? 'single' : (raw.kind === 'single' ? 'single' : 'recurring');
       var start = String(raw.start || '').trim();
       var end = String(raw.end || '').trim();
-      if (parseTimeToMin(start) === null || parseTimeToMin(end) === null) return;
-      if (parseTimeToMin(end) <= parseTimeToMin(start)) return;
+      if (evType !== 'class' && !start && !end) { start = ''; end = ''; }
+      else {
+        if (parseTimeToMin(start) === null || parseTimeToMin(end) === null) return;
+        if (parseTimeToMin(end) <= parseTimeToMin(start)) return;
+      }
       var singleDate = (kind === 'single' && isValidYmd(raw.singleDate)) ? raw.singleDate : '';
-      if (kind === 'single' && !singleDate) kind = 'recurring';
+      if (kind === 'single' && !singleDate) { if (evType !== 'class') return; kind = 'recurring'; }
       var day = Number(raw.day);
       if (kind === 'single') day = dowOfYmd(singleDate);
       if (!(day >= 1 && day <= 7)) return;
@@ -532,6 +538,7 @@
       out.push({
         id: id,
         kind: kind,
+        evType: evType,
         day: day,
         start: start,
         end: end,
@@ -565,6 +572,7 @@
   function saveEvents() {
     try {
       localStorage.setItem(LS_EVENTS, JSON.stringify(state.events));
+      scheduleUsageSync(); /* v4.3 · 변경 시(최대 1회/분) 익명 통계 upsert */
       return true;
     } catch (e) {
       toast('일정을 저장하지 못했어요 (저장 공간 확인)', 'error');
@@ -604,6 +612,7 @@
   function saveScraps() {
     try {
       localStorage.setItem(LS_SCRAPS, JSON.stringify(state.scraps));
+      scheduleUsageSync(); /* v4.3 · 변경 시(최대 1회/분) 익명 통계 upsert */
       return true;
     } catch (e) {
       toast('스크랩을 저장하지 못했어요 (저장 공간 확인)', 'error');
@@ -683,6 +692,11 @@
       onboarding: false,
       icsGuide: false,
       icsPreview: null,
+      /* v4.3 · 관리자 1장 통계 화면 / 간편 오류 제보 모달 / 면접·발표일 추가 모달 */
+      statsOpen: false,
+      errorReport: null,
+      resultDates: null,
+      loginPrompt: null,
       detailId: null,
       detailAdd: false,
       detailDraft: null,
@@ -1255,6 +1269,7 @@
         out.push({
           ev: ev, id: ev.id, ymd: ymd, day: occ.day, start: occ.start, end: occ.end,
           vacation: !!occ.vacation, school: ev.school, subject: ev.subject, note: ev.note,
+          evType: (ev.evType === 'interview' || ev.evType === 'announce') ? ev.evType : 'class',
           term: occ.vacation ? 'vacation' : ev.term
         });
       });
@@ -1404,7 +1419,7 @@
           if (s.day !== day) return;
           occs.push({
             ev: null, virtual: true, postingId: p.id, id: p.id, ymd: ymd, day: day,
-            start: s.start, end: s.end, vacation: false,
+            start: s.start, end: s.end, vacation: false, evType: 'class',
             school: displaySchoolName(p) || '학교', subject: defaultSubject(p),
             note: p.title || '', term: 'semester'
           });
@@ -2118,7 +2133,8 @@
     return '<div class="banner banner-error">' + ICON.alert + '<div>'
       + '<div class="banner-title">' + esc(title) + '</div>'
       + (detail ? '<div>' + esc(detail) + '</div>' : '')
-      + '<div class="banner-actions"><button type="button" class="btn btn-ghost btn-sm" data-action="reload-data">' + ICON.refresh + '다시 불러오기</button></div>'
+      + '<div class="banner-actions"><button type="button" class="btn btn-ghost btn-sm" data-action="reload-data">' + ICON.refresh + '다시 불러오기</button>'
+      + '<button type="button" class="btn btn-ghost btn-sm" data-action="open-error-report">' + ICON.alert + '오류 제보하기</button></div>'
       + '</div></div>';
   }
 
@@ -2551,6 +2567,419 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* v4.3 · 내 캘린더 빈 상태 — '예시 · 모아의 스케줄' (메모리 전용 · 저장 안 함) */
+  /*   - EXAMPLE_LESSONS 는 화면에 그릴 때만 쓰고 state.events / localStorage 에 절대 넣지 않는다. */
+  /* ------------------------------------------------------------------ */
+
+  var EXAMPLE_BADGE = '예시 · 모아의 스케줄';
+  var EXAMPLE_HINT = '지원하고 싶은 학교와 미리 맞춰서 내 수업 스케줄을 확인해 보세요';
+  var EXAMPLE_WARN_TITLE = '주의사항: 이동 시간 30분';
+
+  var EXAMPLE_LESSONS = [
+    /* 정규(학기) 수업 — 오후 */
+    { school: '대한초', subject: '미술', day: 1, start: '13:30', end: '14:30', tone: 'regular', tag: '정규' },
+    { school: '대한초', subject: '미술', day: 3, start: '13:30', end: '14:30', tone: 'regular', tag: '정규' },
+    { school: '나라초', subject: '코딩', day: 2, start: '13:30', end: '14:30', tone: 'regular', tag: '정규' },
+    { school: '나라초', subject: '코딩', day: 4, start: '13:30', end: '14:30', tone: 'regular', tag: '정규' },
+    /* 1월 방학 오전 수업 — 다른 색(tone: vacation)으로 구분 */
+    { school: '대한초', subject: '미술 특강', day: 1, start: '09:30', end: '10:30', tone: 'vacation', tag: '방학', vacation: true },
+    { school: '대한초', subject: '미술 특강', day: 3, start: '09:30', end: '10:30', tone: 'vacation', tag: '방학', vacation: true },
+    { school: '나라초', subject: '코딩', day: 2, start: '09:30', end: '10:30', tone: 'vacation', tag: '방학', vacation: true },
+    { school: '나라초', subject: '코딩', day: 4, start: '09:30', end: '10:30', tone: 'vacation', tag: '방학', vacation: true },
+    /* 돌봄교실 수업 1개 */
+    { school: '돌봄교실', subject: '돌봄', day: 5, start: '13:00', end: '14:30', tone: 'care', tag: '돌봄' },
+    /* 겹치는지 미리 보기 — 점선 블록 */
+    { school: '수업초', subject: '영어', day: 2, start: '14:00', end: '15:00', tone: 'preview', tag: '미리' },
+    { school: '모아초', subject: '체육', day: 4, start: '09:00', end: '10:00', tone: 'preview', tag: '미리' },
+    /* 면접·합격자 발표일 배지 (종일) */
+    { school: '나라초', subject: '면접', day: 2, start: '', end: '', tone: 'interview', evType: 'interview' },
+    { school: '대한초', subject: '최종 합격자 발표', day: 5, start: '', end: '', tone: 'announce', evType: 'announce' }
+  ];
+
+  /* 다가오는 1월의 첫 월요일이 있는 주(월~일) — 예시 시간표 전용 */
+  function exampleWeekInfo() {
+    var t = kstInfo(new Date());
+    var y = t.m <= 1 ? t.y : t.y + 1;
+    var jan1UTC = Date.UTC(y, 0, 1);
+    var dowJan1 = new Date(jan1UTC).getUTCDay();
+    var add = (8 - dowJan1) % 7;
+    var mondayUTC = jan1UTC + add * 86400000;
+    var dates = [], map = {};
+    for (var d = 1; d <= 7; d++) {
+      var dt = new Date(mondayUTC + (d - 1) * 86400000);
+      var ymd = dt.getUTCFullYear() + '-' + pad2(dt.getUTCMonth() + 1) + '-' + pad2(dt.getUTCDate());
+      dates.push(ymd);
+      map[d] = { m: dt.getUTCMonth() + 1, d: dt.getUTCDate(), ymd: ymd };
+    }
+    return { dates: dates, map: map, monday: dates[0], sunday: dates[6], todayDow: 0, todayYmd: t.ymd, offset: 0, example: true };
+  }
+
+  function exampleOccurrences() {
+    var wk = exampleWeekInfo();
+    return EXAMPLE_LESSONS.map(function (l, i) {
+      return {
+        example: true, idx: i, ev: null, id: 'ex' + i, ymd: wk.dates[l.day - 1], day: l.day,
+        start: l.start, end: l.end, vacation: !!l.vacation,
+        evType: l.evType || 'class', tone: l.tone, tag: l.tag || '',
+        school: l.school, subject: l.subject, note: '', term: l.vacation ? 'vacation' : 'semester'
+      };
+    });
+  }
+
+  /* 실제 공고가 예시 시간표(이동 30분 포함)와 겹치는지 */
+  function postingOverlapsExample(p) {
+    var scheds = postingPreviewSchedules(p);
+    if (!scheds.length) return true;
+    var rules = [];
+    EXAMPLE_LESSONS.forEach(function (l) {
+      if (!l.start || !l.end) return;
+      var s = parseTimeToMin(l.start), e = parseTimeToMin(l.end);
+      if (s === null || e === null || e <= s) return;
+      rules.push({ day: l.day, s: s, e: e });
+    });
+    var buf = 30;
+    for (var i = 0; i < scheds.length; i++) {
+      var sc = scheds[i];
+      var ss = parseTimeToMin(sc.start), ee = parseTimeToMin(sc.end);
+      if (ss === null || ee === null || ee <= ss) return true;
+      for (var j = 0; j < rules.length; j++) {
+        var r = rules[j];
+        if (r.day !== sc.day) continue;
+        if (ss < r.e + buf && r.s < ee + buf) return true;
+      }
+    }
+    return false;
+  }
+
+  var exampleRecCache = { stamp: '', posting: null, found: false };
+
+  /* 실제 공고 데이터 중 예시 스케줄과 안 겹치고 가장 추천하는 공고 1개 */
+  function pickExampleRecommendation(now) {
+    now = now || new Date();
+    var m = state.meta || {};
+    var stamp = String(m.generatedAt || '') + '|' + state.postings.length + '|' + String(kstInfo(now).ymd);
+    if (exampleRecCache.found && exampleRecCache.stamp === stamp) return exampleRecCache.posting;
+    var picked = [];
+    (state.postings || []).forEach(function (p) {
+      if (!p || p.hiddenByDefault) return;
+      var dl = deadlineInfo(p, now);
+      if (!dl || dl.status === 'closed' || dl.status === 'unknown') return;
+      if (!Array.isArray(p.schedules) || !p.schedules.length) return;
+      var an = analyzePosting(p);
+      if (an.ambiguousSchedule || an.bundle) return;
+      if (postingOverlapsExample(p)) return;
+      var r = scorePosting(p, now);
+      picked.push({ p: p, sc: r.score, dl: dl });
+    });
+    picked.sort(function (a, b) {
+      if (b.sc !== a.sc) return b.sc - a.sc;
+      var da = a.dl.date ? a.dl.date.getTime() : Infinity;
+      var db = b.dl.date ? b.dl.date.getTime() : Infinity;
+      if (da !== db) return da - db;
+      return String(a.p.id).localeCompare(String(b.p.id));
+    });
+    exampleRecCache = { stamp: stamp, posting: picked.length ? picked[0].p : null, found: true };
+    return exampleRecCache.posting;
+  }
+
+  function renderExampleListHTML(occs) {
+    var classes = occs.filter(function (o) { return (o.evType || 'class') === 'class'; });
+    var special = occs.filter(function (o) { return o.evType && o.evType !== 'class'; });
+    var am = classes.filter(function (o) { return parseTimeToMin(o.start) < 720; });
+    var pm = classes.filter(function (o) { return parseTimeToMin(o.start) >= 720; });
+    function rows(list, kind) {
+      if (!list.length) return '';
+      return '<section class="ampm-section"><div class="ampm-head"><span class="ampm-label ' + kind + '"><span class="legend-dot ' + kind + '"></span>' + (kind === 'am' ? '오전 수업' : '오후 수업') + '</span><span class="ampm-desc">' + list.length + '개</span></div><div class="ev-list">'
+        + list.map(function (o) {
+            var toneBadge = o.tone === 'vacation' ? '<span class="vac-badge ex-vac-badge">방학</span>'
+              : (o.tone === 'care' ? '<span class="vac-badge ex-care-badge">돌봄</span>' : '');
+            var prev = o.tone === 'preview' ? '<span class="vac-badge virtual-badge">미리</span>' : '';
+            return '<div class="ev-row ' + kind + ' ex-row' + (o.tone === 'preview' ? ' virtual' : '') + '">'
+              + '<span class="day-pill">' + esc(DAY_NAMES[o.day]) + '</span>'
+              + '<span class="ev-main"><span class="ev-school">' + toneBadge + prev + esc(o.school) + '</span><span class="ev-sub">' + esc(fmtYmdShort(o.ymd) + ' · ' + (o.subject || '')) + '</span></span>'
+              + '<span class="ev-time">' + esc(o.start) + ' ~ ' + esc(o.end) + '<small>' + (o.start < '12:00' ? '오전' : '오후') + '</small></span>'
+              + '</div>';
+          }).join('') + '</div></section>';
+    }
+    var sp = '';
+    if (special.length) {
+      sp = '<section class="ampm-section"><div class="ampm-head"><span class="ampm-label special"><span class="ev-type-badge interview">면접</span><span class="ev-type-badge announce">발표</span>면접·합격자 발표일</span><span class="ampm-desc">' + special.length + '개</span></div><div class="ev-list">'
+        + special.map(function (o) {
+            return '<div class="ev-row ex-row special type-' + esc(o.evType) + '">'
+              + '<span class="day-pill">' + esc(DAY_NAMES[o.day]) + '</span>'
+              + '<span class="ev-main"><span class="ev-school"><span class="ev-type-badge ' + esc(o.evType) + '">' + (o.evType === 'interview' ? '면접' : '발표') + '</span>' + esc(o.school) + '</span>'
+              + '<span class="ev-sub">' + esc(fmtYmdShort(o.ymd) + ' · ' + o.subject) + '</span></span>'
+              + '<span class="ev-time">종일</span></div>';
+          }).join('') + '</div></section>';
+    }
+    return rows(am, 'am') + rows(pm, 'pm') + sp;
+  }
+
+  function renderExampleScheduleHTML() {
+    var wk = exampleWeekInfo();
+    var occs = exampleOccurrences();
+    var view = state.ui.calView === 'list' ? 'list' : 'grid';
+    var rec = pickExampleRecommendation(new Date());
+    var dateRange = wk.map[1].m + '.' + pad2(wk.map[1].d) + ' ~ ' + wk.map[5].m + '.' + pad2(wk.map[5].d);
+    var html = '<div class="example-sheet" id="exampleSchedule">'
+      + '<div class="example-head">'
+      +   '<span class="example-badge">' + ICON.info + esc(EXAMPLE_BADGE) + '</span>'
+      +   '<span class="example-save-note">저장되지 않는 예시</span>'
+      + '</div>'
+      + '<p class="example-lead">' + esc(EXAMPLE_HINT) + '</p>'
+      + '<div class="example-legend">'
+      +   '<span class="legend-item"><span class="legend-dot pm"></span>정규 오후</span>'
+      +   '<span class="legend-item"><span class="legend-dot ex-vac"></span>1월 방학 오전</span>'
+      +   '<span class="legend-item"><span class="legend-dot ex-care"></span>돌봄</span>'
+      +   '<span class="legend-item"><span class="legend-dot virtual"></span>겹치는지 미리 보기</span>'
+      +   '<span class="legend-item"><span class="ev-type-badge interview">면접</span><span class="ev-type-badge announce">발표</span>면접·발표일</span>'
+      + '</div>'
+      + '<div class="example-month">' + esc(wk.map[1].m + '월 예시 주간 시간표') + ' <small>' + esc(dateRange) + '</small></div>';
+
+    if (view === 'list') html += renderExampleListHTML(occs);
+    else html += renderTimetableHTML(occs, false, wk, { example: true });
+
+    html += '<div class="example-warn" id="exampleWarn" role="note">' + ICON.alert + '<div>'
+      + '<b>' + esc(EXAMPLE_WARN_TITLE) + ' <span class="ex-reflect">이동 시간 30분 반영</span></b>'
+      + '<span>나라초 정규 화 13:30~14:30 수업이 끝나고 <b>수업초 미리 보기</b>(화 14:00~15:00)까지 30분뿐이에요. 나라초 방학 목 09:30~10:30과 <b>모아초 미리 보기</b>(목 09:00~10:00)도 겹쳐요. 점선 블록은 지원 전에 겹침을 미리 보는 자리예요.</span>'
+      + '</div></div>';
+
+    html += '<div class="example-prefs">'
+      + '<span class="example-sub-title">추가 수업 희망 요일·시간</span>'
+      + '<div class="chip-row compact">'
+      +   '<span class="chip small ex-chip">월 오전</span><span class="chip small ex-chip">화 오후</span><span class="chip small ex-chip">금 오전</span>'
+      + '</div></div>';
+
+    html += '<div class="example-pick" id="examplePick">'
+      + '<div class="example-sub-head"><span class="example-sub-title">' + ICON.star + '예시와 안 겹치는 추천 공고 1건</span><span class="example-sub-note">누르면 공고 상세가 열려요</span></div>';
+    if (rec) {
+      html += '<div class="card-list">' + renderPostingCard(rec, { now: new Date() }) + '</div>';
+      html += '<p class="example-pick-note">' + esc(displaySchoolName(rec) || '공고') + ' · 예시 스케줄(이동 30분 포함)과 겹치지 않는 실제 공고예요.</p>';
+    } else {
+      html += '<div class="fallback-box">예시 스케줄과 겹치지 않는 진행 중 공고를 찾지 못했어요. 전체 공고에서 직접 찾아보세요.</div>';
+    }
+    html += '</div>';
+
+    html += '<div class="example-cta-wrap">'
+      + '<button type="button" class="btn btn-primary btn-block ex-cta" data-action="add-event-open">' + ICON.plus + '나의 스케줄 완성하기</button>'
+      + '<div class="example-sub-actions">'
+      +   '<button type="button" class="btn btn-ghost btn-sm" data-action="nav-tab" data-tab="postings">전체 공고 보기</button>'
+      +   '<button type="button" class="btn btn-ghost btn-sm" data-action="import-ics">' + ICON.upload + '달력 가져오기</button>'
+      + '</div>'
+      + '<p class="example-foot">위 예시는 화면에서만 보여 주는 가상 일정이에요. 내 캘린더에는 저장되지 않아요.</p>'
+      + '</div>'
+      + '</div>';
+    return html;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* v4.3 · 면접일 · 합격자 발표일 추출 + 내 캘린더에 추가                  */
+  /* ------------------------------------------------------------------ */
+
+  /* 문자열 안에서 날짜(2027. 1. 4. / '26. 12. 28. / 12. 29. / 12월 29일)를 모두 찾는다 */
+  function findNoticeDateMatches(str, now) {
+    var out = [];
+    var re = /(?:(\d{4})\s*[년./-]\s*|['’](\d{2})\s*[./-]\s*)?(\d{1,2})\s*(?:월\s*|[./-])\s*(\d{1,2})\s*일?/g;
+    var m, k = kstInfo(now || new Date());
+    while ((m = re.exec(str)) !== null) {
+      var yr = m[1] ? Number(m[1]) : (m[2] ? 2000 + Number(m[2]) : null);
+      var r = resolveNoticeDate(yr, Number(m[3]), Number(m[4]), now || new Date());
+      if (r) {
+        var diffDays = (ymdToDayUTC(r.ymd) - k.dayUTC) / 86400000;
+        if (diffDays >= -21 && diffDays <= 400) {
+          out.push({ ymd: r.ymd, raw: m[0].replace(/\s+/g, ' ').trim(), index: m.index, end: m.index + m[0].length });
+        }
+      }
+      if (m.index === re.lastIndex) re.lastIndex++;
+    }
+    return out;
+  }
+
+  /* 공고 텍스트(요약·제출서류·제목)에서 면접일 / 합격자 발표일 추출 — 로컬 정규식만 사용 */
+  function extractPostingDates(p) {
+    var out = { interview: [], announce: [] };
+    if (!p) return out;
+    var text = [p.descExcerpt || '', p.docs || '', p.title || ''].join(' ').replace(/\r/g, ' ').replace(/\s+/g, ' ');
+    if (!text.trim()) return out;
+    var now = new Date();
+    var seen = {};
+    function push(kind, label, prio, ymd, raw) {
+      var key = kind + '|' + ymd;
+      if (seen[key]) return;
+      seen[key] = true;
+      out[kind].push({ type: kind, label: label, prio: prio, ymd: ymd, raw: raw || '' });
+    }
+    function scan(re, kind) {
+      re.lastIndex = 0;
+      var m;
+      while ((m = re.exec(text)) !== null) {
+        var afterIdx = m.index + m[0].length;
+        var win = text.substr(afterIdx, 44);
+        var stop = win.search(/(?:합격자|면접\s*대상|면접심사|면접\s*일|전형\s*일정|접수\s*기간|공고기간|문의|제출\s*서류)/);
+        if (stop > -1) win = win.substr(0, stop);
+        var hits = findNoticeDateMatches(win, now);
+        if (!hits.length) {
+          /* 날짜가 키워드 앞에 짧게 붙은 경우(예: "2027. 1. 4.(월) 최종 합격자 발표") */
+          var before = text.substr(Math.max(0, m.index - 24), Math.min(24, m.index));
+          var bh = findNoticeDateMatches(before, now);
+          if (bh.length) {
+            var last = bh[bh.length - 1];
+            if (m.index - (Math.max(0, m.index - 24) + last.end) <= 4) hits = [last];
+          }
+        }
+        if (hits.length) {
+          var label, prio;
+          if (kind === 'announce') {
+            var prefix = m[1] || '';
+            label = prefix ? (prefix + ' 합격자 발표') : '합격자 발표';
+            prio = prefix === '최종' ? 0 : (prefix ? 1 : 2);
+          } else {
+            label = '면접';
+            var near = text.substr(afterIdx, 16);
+            prio = /심사|평가|일시|일자|일정|면접\s*일/.test(near) ? 0 : (/대상자|통보|발표/.test(near) ? 2 : 1);
+          }
+          push(kind, label, prio, hits[0].ymd, (m[0] + ' ' + hits[0].raw).replace(/\s+/g, ' ').trim());
+        }
+        if (m.index === re.lastIndex) re.lastIndex++;
+      }
+    }
+    scan(/(1차|2차|3차|최종)?\s*합격자\s*(?:발표|통보|공지|안내|결과|명단)/g, 'announce');
+    scan(/면접/g, 'interview');
+    ['interview', 'announce'].forEach(function (k) {
+      out[k].sort(function (a, b) { return a.prio - b.prio || a.ymd.localeCompare(b.ymd); });
+    });
+    return out;
+  }
+
+  function resultDateRowsFor(p) {
+    var ex = extractPostingDates(p);
+    var rows = [];
+    ex.interview.slice(0, 1).forEach(function (it) {
+      rows.push({ type: 'interview', label: '면접일', ymd: it.ymd, auto: true, raw: it.raw });
+    });
+    if (!ex.interview.length) rows.push({ type: 'interview', label: '면접일', ymd: '', auto: false, raw: '' });
+    ex.announce.slice(0, 2).forEach(function (it) {
+      rows.push({ type: 'announce', label: it.label || '합격자 발표일', ymd: it.ymd, auto: true, raw: it.raw });
+    });
+    if (!ex.announce.length) rows.push({ type: 'announce', label: '합격자 발표일', ymd: '', auto: false, raw: '' });
+    return rows;
+  }
+
+  function detailResultDatesRowHTML(p) {
+    var ex = extractPostingDates(p);
+    if (!ex.interview.length && !ex.announce.length) return '';
+    var parts = [];
+    ex.interview.slice(0, 1).forEach(function (it) { parts.push('면접 ' + esc(it.ymd)); });
+    ex.announce.slice(0, 2).forEach(function (it) { parts.push(esc(it.label) + ' ' + esc(it.ymd)); });
+    return '<div class="detail-result-row" id="detailResultRow">'
+      + '<span class="detail-result-info">' + ICON.calendar + '공고에서 찾은 일정: ' + parts.join(' · ') + '</span>'
+      + '<button type="button" class="btn btn-ghost btn-sm" data-action="open-result-dates" data-id="' + esc(p.id) + '">면접·발표일 캘린더에 추가</button>'
+      + '</div>';
+  }
+
+  function openResultDatesModal(postingId) {
+    var p = getPosting(postingId);
+    if (!p) return;
+    state.ui.resultDates = { postingId: p.id, rows: resultDateRowsFor(p) };
+    renderModal();
+  }
+
+  function maybePromptResultDates(p) {
+    if (!p) return;
+    var already = (state.events || []).some(function (ev) {
+      return ev && ev.postingId === p.id && (ev.evType === 'interview' || ev.evType === 'announce');
+    });
+    if (already) return;
+    openResultDatesModal(p.id);
+  }
+
+  function renderResultDatesModal() {
+    var rd = state.ui.resultDates;
+    if (!rd) return '';
+    var p = getPosting(rd.postingId);
+    if (!p) return '';
+    var rowsHTML = (rd.rows || []).map(function (r, i) {
+      var tag = r.type === 'interview' ? 'interview' : 'announce';
+      var badge = r.type === 'interview' ? '면접' : '발표';
+      return '<div class="rd-row" data-rd-row="' + i + '">'
+        + '<div class="rd-row-head"><span class="ev-type-badge ' + tag + '">' + badge + '</span>'
+        + '<span class="rd-row-label">' + esc(r.label) + '</span>'
+        + (r.auto ? '<span class="rd-auto-tag">공고문에서 찾음</span>' : '<span class="rd-auto-tag manual">직접 입력</span>')
+        + '</div>'
+        + '<input type="date" class="input rd-date" data-rd-idx="' + i + '" value="' + esc(r.ymd || '') + '" aria-label="' + esc(r.label) + ' 날짜">'
+        + (r.raw ? '<span class="rd-raw">원문 표기: ' + esc(String(r.raw).slice(0, 60)) + '</span>' : '')
+        + '</div>';
+    }).join('');
+    return '<div class="modal-backdrop" data-action="result-dates-skip"></div>'
+      + '<div class="sheet rd-sheet" id="resultDatesModal" role="dialog" aria-modal="true" aria-labelledby="rdTitle">'
+      + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">지원 완료</span>'
+      +   '<button type="button" class="icon-btn" data-action="result-dates-skip" aria-label="닫기">' + ICON.x + '</button></div>'
+      + '<div class="sheet-body">'
+      +   '<h2 class="sheet-title" id="rdTitle">발표일과 면접일을 내 캘린더에 추가할까요?</h2>'
+      +   '<p class="add-target">' + esc(displaySchoolName(p) || '학교') + ' · ' + esc(p.title || '') + '</p>'
+      +   '<div class="rd-list">' + rowsHTML + '</div>'
+      +   '<p class="hint">공고문에서 찾은 날짜를 미리 채웠어요. 다르면 고쳐서 추가하세요. 비워 둔 칸은 추가하지 않아요.</p>'
+      +   '<div class="form-error" id="rd-error" hidden></div>'
+      + '</div>'
+      + '<div class="sheet-foot rd-foot">'
+      +   '<button type="button" class="btn btn-ghost" data-action="result-dates-skip">건너뛰기</button>'
+      +   '<button type="button" class="btn btn-primary" data-action="result-dates-add">캘린더에 추가</button>'
+      + '</div></div>';
+  }
+
+  function onResultDatesSkip() {
+    state.ui.resultDates = null;
+    renderModal();
+  }
+
+  function onResultDatesAdd() {
+    var rd = state.ui.resultDates;
+    if (!rd) return;
+    var p = getPosting(rd.postingId);
+    if (!p) { state.ui.resultDates = null; renderModal(); return; }
+    var picks = [];
+    $all('#resultDatesModal input.rd-date').forEach(function (inp) {
+      var idx = Number(inp.getAttribute('data-rd-idx'));
+      var row = (rd.rows || [])[idx];
+      var ymd = String(inp.value || '').trim();
+      if (!row || !ymd || !isValidYmd(ymd)) return;
+      picks.push({ row: row, ymd: ymd });
+    });
+    if (!picks.length) {
+      var err = document.getElementById('rd-error');
+      if (err) { err.hidden = false; err.textContent = '추가할 날짜를 하나 이상 골라 주세요. 건너뛰려면 ‘건너뛰기’를 누르세요.'; }
+      return;
+    }
+    var added = 0;
+    picks.forEach(function (pk) {
+      var row = pk.row;
+      var dup = state.events.some(function (ev) {
+        return ev && ev.postingId === p.id && ev.evType === row.type && ev.singleDate === pk.ymd;
+      });
+      if (dup) return;
+      var subject = row.type === 'interview' ? '면접' : (row.label && row.label !== '합격자 발표일' ? row.label : '합격자 발표');
+      state.events.push({
+        id: newId('ev'), kind: 'single', evType: row.type, day: dowOfYmd(pk.ymd),
+        start: '', end: '', singleDate: pk.ymd, startDate: '', endDate: '',
+        skipDates: [], vacationPeriods: [], vacationSchedules: [], term: 'semester',
+        school: displaySchoolName(p) || '', subject: subject, note: '',
+        postingId: p.id, lat: isFiniteNum(p.lat) ? p.lat : null, lng: isFiniteNum(p.lng) ? p.lng : null,
+        createdAt: new Date().toISOString()
+      });
+      added++;
+    });
+    state.ui.resultDates = null;
+    if (added) {
+      saveEvents();
+      render();
+      toast('면접·발표일 ' + added + '개를 내 캘린더에 추가했어요', 'ok');
+    } else {
+      renderModal();
+      toast('이미 내 캘린더에 들어 있어요');
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
   /* 탭 3: 내 캘린더                                                      */
   /* ------------------------------------------------------------------ */
 
@@ -2562,9 +2991,15 @@
       return a.ymd.localeCompare(b.ymd) || parseTimeToMin(a.start) - parseTimeToMin(b.start) || String(a.school).localeCompare(String(b.school));
     });
     var view = state.ui.calView;
+    var isEmptyCal = !state.events.length && !virtOccs.length;
     var showWeekend = state.settings.showWeekend || occs.some(function (e) { return e.day >= 6; });
-    var amCount = realOccs.filter(function (e) { var s = parseTimeToMin(e.start); return s !== null && s < 720; }).length;
-    var pmCount = realOccs.length - amCount;
+    /* v4.3 · 면접·합격자 발표(evType)는 오전/오후 수업 개수에서 빼고 따로 센다 */
+    var classReal = realOccs.filter(function (e) { return (e.evType || 'class') === 'class'; });
+    var amCount = classReal.filter(function (e) { var s = parseTimeToMin(e.start); return s !== null && s < 720; }).length;
+    var pmCount = classReal.length - amCount;
+    var interviewCount = realOccs.filter(function (e) { return e.evType === 'interview'; }).length;
+    var announceCount = realOccs.filter(function (e) { return e.evType === 'announce'; }).length;
+    var vacCount = classReal.filter(function (e) { return !!e.vacation; }).length;
     var weekLabel = wk.offset === 0 ? '이번 주' : (fmtYmdShort(wk.monday) + '~' + fmtYmdShort(wk.sunday) + ' 주');
     var hasShare = (typeof navigator !== 'undefined' && typeof navigator.share === 'function');
     var matchSummary = previewMatchSummary();
@@ -2590,7 +3025,7 @@
       html += '<div class="preview-banner' + (cf.length ? ' has-conflict' : '') + '" id="previewBanner" role="status">'
         + '<div class="preview-banner-head">' + ICON.info + '<b>겹치는지 미리 보기 ' + pvList.length + '건</b>'
         + '<span class="preview-overlap ' + (cf.length ? 'conflict' : 'free') + '">' + (cf.length ? '겹침 ' + cf.length + '건' : '겹침 없음') + '</span></div>'
-        + (cf.length ? '<div class="preview-conflict-list">' + cfItems + (cf.length > 2 ? ' 외 ' + (cf.length - 2) + '건' : '') + '</div>' : '')
+        + (cf.length ? '<div class="preview-conflict-list">' + cfItems + (cf.length > 2 ? ' 외 ' + (cf.length - 2) + '건' : '') + '<span class="preview-buffer-note">이동 시간 ' + esc(state.settings.travelBuffer) + '분 반영</span></div>' : '')
         + '<div class="preview-chips">' + pvList.map(function (p) {
             return '<span class="preview-chip">' + esc(displaySchoolName(p) || '학교') + (defaultSubject(p) ? ' · ' + esc(defaultSubject(p)) : '')
               + '<button type="button" data-action="preview-remove" data-id="' + esc(p.id) + '" aria-label="' + esc(displaySchoolName(p) || '공고') + ' 미리보기 제거">×</button></span>';
@@ -2603,14 +3038,18 @@
         + '</div>';
     }
 
-    html += summaryCardHTML('내 캘린더', weekLabel + ' 수업 <b class="snum">' + realOccs.length + '</b>개 · 오전 <b class="snum">' + amCount + '</b> · 오후 <b class="snum">' + pmCount + '</b>'
-      + (virtOccs.length ? ' · 미리 보기 <b class="snum">' + virtOccs.length + '</b>' : ''))
-      + '<div class="cal-weekbar">'
+    html += summaryCardHTML('내 캘린더', isEmptyCal
+      ? '아직 등록한 수업이 없어요 · 아래는 <b>예시 스케줄</b>'
+      : (weekLabel + ' 수업 <b class="snum">' + classReal.length + '</b>개 · 오전 <b class="snum">' + amCount + '</b> · 오후 <b class="snum">' + pmCount + '</b>'
+        + (interviewCount ? ' · 면접 <b class="snum">' + interviewCount + '</b>' : '')
+        + (announceCount ? ' · 발표 <b class="snum">' + announceCount + '</b>' : '')
+        + (virtOccs.length ? ' · 미리 보기 <b class="snum">' + virtOccs.length + '</b>' : '')))
+      + (isEmptyCal ? '' : ('<div class="cal-weekbar">'
       +   '<button type="button" class="btn btn-ghost btn-sm cal-week-prev" data-action="cal-week" data-offset="' + (wk.offset - 1) + '" aria-label="이전 주">‹</button>'
       +   '<span class="cal-week-label">' + esc(wk.monday.slice(0, 4) + '.' + wk.monday.slice(5).replace('-', '.') + ' ~ ' + wk.sunday.slice(5).replace('-', '.')) + '</span>'
       +   '<button type="button" class="btn btn-ghost btn-sm cal-week-next" data-action="cal-week" data-offset="' + (wk.offset + 1) + '" aria-label="다음 주">›</button>'
       +   (wk.offset !== 0 ? '<button type="button" class="btn btn-ghost btn-sm cal-week-today" data-action="cal-week" data-offset="0">이번 주</button>' : '')
-      + '</div>'
+      + '</div>'))
       + '<div class="cal-toolbar">'
       +   '<div class="seg" role="tablist" aria-label="보기 방식">'
       +     '<button type="button" class="seg-btn' + (view === 'grid' ? ' is-active' : '') + '" data-action="cal-view" data-view="grid" role="tab" aria-selected="' + (view === 'grid') + '">' + ICON.calendar + '시간표</button>'
@@ -2626,12 +3065,9 @@
       +   '<input type="file" id="icsFile" class="file-input-hidden" accept=".ics,.zip,text/calendar,application/zip,application/x-zip-compressed" aria-label="달력 파일 선택">'
       + '</div>';
 
-    if (!state.events.length && !virtOccs.length) {
-      html += emptyStateHTML(ICON.calendar, '아직 등록한 수업이 없어요',
-        '공고 상세에서 <b>+ 내 캘린더에 추가</b>로 바로 담거나,<br>구글·애플 달력에서 일정을 가져와 시작할 수도 있어요.',
-        '<button type="button" class="btn btn-primary" data-action="nav-tab" data-tab="postings">전체 공고 보기</button>'
-        + '<button type="button" class="btn btn-ghost" data-action="add-event-open">' + ICON.plus + '직접 추가</button>'
-        + '<button type="button" class="btn btn-ghost" data-action="import-ics">' + ICON.upload + '달력 가져오기</button>');
+    if (isEmptyCal) {
+      /* v4.3 · 등록한 수업 0개일 때: 실제 저장 없이 보여 주는 '예시 · 모아의 스케줄' */
+      html += renderExampleScheduleHTML();
       html += renderTodosSectionHTML('calendar');
       return html;
     }
@@ -2639,7 +3075,10 @@
     html += '<div class="cal-legend">'
       + '<span class="legend-item"><span class="legend-dot am"></span>오전</span>'
       + '<span class="legend-item"><span class="legend-dot pm"></span>오후</span>'
-      + '<span class="legend-item legend-today">수업 ' + realOccs.length + '개</span>'
+      + (vacCount ? '<span class="legend-item"><span class="legend-dot vac"></span>방학 ' + vacCount + '개</span>' : '')
+      + '<span class="legend-item legend-today">수업 ' + classReal.length + '개</span>'
+      + (interviewCount ? '<span class="legend-item legend-special"><span class="ev-type-badge interview">면접</span>' + interviewCount + '</span>' : '')
+      + (announceCount ? '<span class="legend-item legend-special"><span class="ev-type-badge announce">발표</span>' + announceCount + '</span>' : '')
       + (virtOccs.length ? '<span class="legend-item legend-virtual"><span class="legend-dot virtual"></span>미리 보기 ' + virtOccs.length + '개</span>' : '')
       + '</div>';
 
@@ -2684,9 +3123,16 @@
     return out;
   }
 
-  function renderTimetableHTML(occs, showWeekend, wk) {
+  function renderTimetableHTML(occs, showWeekend, wk, opts) {
+    opts = opts || {};
     var days = showWeekend ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5];
-    var visible = occs.filter(function (e) { return days.indexOf(e.day) !== -1; });
+    var visibleAll = occs.filter(function (e) { return days.indexOf(e.day) !== -1; });
+
+    /* v4.3 · 면접·합격자 발표 중 시간이 없는 종일 일정은 시간표 맨 위 배지 줄에 표시 */
+    var allday = visibleAll.filter(function (e) {
+      return e.evType && e.evType !== 'class' && (parseTimeToMin(e.start) === null || parseTimeToMin(e.end) === null);
+    });
+    var visible = visibleAll.filter(function (e) { return allday.indexOf(e) === -1; });
     var HOUR_H = 56;
 
     var minStart = 8 * 60;
@@ -2705,6 +3151,20 @@
       var isToday = wk.offset === 0 && wk.todayDow === d;
       return '<div class="tt-day' + (isToday ? ' is-today' : '') + '">' + DAY_NAMES[d] + '<span>' + wk.map[d].d + '</span></div>';
     }).join('') + '</div>';
+
+    var alldayRow = '';
+    if (allday.length) {
+      alldayRow = '<div class="tt-allday-row"><div class="tt-corner tt-ad-corner">종일</div>' + days.map(function (d) {
+        var items = allday.filter(function (e) { return e.day === d; });
+        return '<div class="tt-ad-col">' + items.map(function (e) {
+          var t = e.evType === 'interview' ? '면접' : '발표';
+          var label = shortSchool(e.school || '');
+          var fullLabel = label + (e.subject ? ' · ' + e.subject : '');
+          return '<span class="tt-ad-pill ' + esc(e.evType) + (e.example ? ' ex' : '') + '" title="' + esc(t + ' · ' + fullLabel) + '">'
+            + '<b>' + t + '</b> ' + esc(label) + '</span>';
+        }).join('') + '</div>';
+      }).join('') + '</div>';
+    }
 
     var gutter = '<div class="tt-gutter">';
     for (var h = 0; h <= hours; h++) {
@@ -2733,7 +3193,12 @@
         var height = Math.max(28, ((en - s) / 60) * HOUR_H - 2);
         var am = s < 720;
         var ampm = am ? '오전' : '오후';
-        var cls = 'tt-ev ' + (am ? 'am' : 'pm') + (e.virtual ? ' virtual' : '') + (height < 44 ? ' tiny' : '');
+        var evType = (e.evType && e.evType !== 'class') ? e.evType : 'class';
+        var cls = 'tt-ev ' + (am ? 'am' : 'pm') + (e.virtual ? ' virtual' : '') + (height < 44 ? ' tiny' : '')
+          + (evType !== 'class' ? ' type-' + evType : '')
+          + (e.vacation && evType === 'class' && !e.example ? ' vac' : '')
+          + (pos.total > 1 ? ' split' : '')
+          + (e.example ? ' ex-ev ex-' + esc(e.tone || 'regular') : '');
         var left, width;
         if (pos.total > 1) {
           var pct = 100 / pos.total;
@@ -2743,33 +3208,40 @@
           left = '3px';
           width = 'calc(100% - 6px)';
         }
-        var vacTxt = e.vacation ? '방학 ' : '';
-        var virtTxt = e.virtual ? '미리 보기 공고 ' : '';
-        var aria = (e.virtual ? '미리 보기 ' : '') + fmtYmdMdDow(e.ymd) + ' ' + ampm + ' ' + e.start + '부터 ' + e.end + '까지, ' + virtTxt + vacTxt + (e.school || '수업') + (e.subject ? ', ' + e.subject : '') + (e.ev && e.ev.kind === 'single' ? ', 단발' : '');
+        var tagHTML = '';
+        if (evType !== 'class') tagHTML = '<span class="tt-ev-type-badge ' + evType + '">' + (evType === 'interview' ? '면접' : '발표') + '</span>';
+        if (e.example) tagHTML += '<span class="tt-ev-tag ex-' + esc(e.tone || 'regular') + '">' + esc(e.tag || '') + '</span>';
+        else if (e.virtual) tagHTML += '<span class="tt-ev-vtag">미리</span>';
+        else if (e.vacation) tagHTML += '<span class="tt-ev-term" title="방학 수업" aria-label="방학 수업">방</span>';
         var style = 'top:' + top.toFixed(1) + 'px;height:' + height.toFixed(1) + 'px;left:' + left + ';width:' + width;
+        var inner = '<span class="tt-ev-time">' + esc(e.start) + '~<wbr>' + esc(e.end) + '</span>'
+          + '<span class="tt-ev-school">' + tagHTML + '<span class="tt-ev-sname">' + esc(shortSchool(e.school)) + '</span></span>'
+          + (e.subject ? '<span class="tt-ev-subject">' + esc(e.subject) + '</span>' : '');
+        if (e.example) {
+          var exAria = (e.tag ? e.tag + ' ' : '') + fmtYmdMdDow(e.ymd) + ' ' + ampm + ' ' + e.start + '부터 ' + e.end + '까지, ' + (e.school || '수업') + (e.subject ? ', ' + e.subject : '') + ' (예시)';
+          return '<div class="' + cls + '" role="img" style="' + style + '" aria-label="' + esc(exAria) + '" title="' + esc(exAria) + '">' + inner + '</div>';
+        }
+        var virtTxt = e.virtual ? '미리 보기 공고 ' : '';
+        var vacTxt = e.vacation ? '방학 ' : '';
+        var aria = (e.virtual ? '미리 보기 ' : '') + fmtYmdMdDow(e.ymd) + ' ' + ampm + ' ' + e.start + '부터 ' + e.end + '까지, ' + virtTxt + vacTxt + (e.school || '수업') + (e.subject ? ', ' + e.subject : '') + (e.ev && e.ev.kind === 'single' ? ', 단발' : '');
         var action = e.virtual ? 'open-detail' : 'edit-event';
         var dataId = e.virtual ? e.postingId : e.id;
-        return '<button type="button" class="' + cls + '" style="' + style + '" data-action="' + action + '" data-id="' + esc(dataId) + '" data-ymd="' + esc(e.ymd) + '" aria-label="' + esc(aria) + '" title="' + esc(aria) + '">'
-          + '<span class="tt-ev-time">' + esc(e.start) + '~<wbr>' + esc(e.end) + '</span>'
-          + '<span class="tt-ev-school">'
-          + (e.virtual ? '<span class="tt-ev-vtag">미리</span>' : '')
-          + (e.vacation ? '<span class="tt-ev-term">[방학]</span>' : '')
-          + '<span class="tt-ev-sname">' + esc(shortSchool(e.school)) + '</span></span>'
-          + (e.subject ? '<span class="tt-ev-subject">' + esc(e.subject) + '</span>' : '')
-          + '</button>';
+        return '<button type="button" class="' + cls + '" style="' + style + '" data-action="' + action + '" data-id="' + esc(dataId) + '" data-ymd="' + esc(e.ymd) + '" aria-label="' + esc(aria) + '" title="' + esc(aria) + '">' + inner + '</button>';
       }).join('');
       return '<div class="tt-col' + (isToday ? ' is-today' : '') + '" data-day="' + d + '">' + blocks + '</div>';
     }).join('');
 
-    return '<div class="tt' + (days.length === 7 ? ' tt-7day' : '') + '" style="--days:' + days.length + ';--hour-h:' + HOUR_H + 'px">'
-      + head
+    return '<div class="tt' + (days.length === 7 ? ' tt-7day' : '') + (opts.example ? ' tt-example' : '') + '" style="--days:' + days.length + ';--hour-h:' + HOUR_H + 'px">'
+      + head + alldayRow
       + '<div class="tt-body" style="height:' + bodyH + 'px">' + gutter + cols + '</div>'
       + '</div>';
   }
 
   function renderCalendarListHTML(occs) {
-    var am = occs.filter(function (e) { return parseTimeToMin(e.start) !== null && parseTimeToMin(e.start) < 720; });
-    var pm = occs.filter(function (e) { return parseTimeToMin(e.start) === null || parseTimeToMin(e.start) >= 720; });
+    var classOccs = occs.filter(function (e) { return !e.evType || e.evType === 'class'; });
+    var special = occs.filter(function (e) { return e.evType && e.evType !== 'class'; });
+    var am = classOccs.filter(function (e) { return parseTimeToMin(e.start) !== null && parseTimeToMin(e.start) < 720; });
+    var pm = classOccs.filter(function (e) { return parseTimeToMin(e.start) === null || parseTimeToMin(e.start) >= 720; });
 
     function section(list, kind) {
       if (!list.length) return '';
@@ -2786,7 +3258,7 @@
             + '<span class="day-pill">' + esc(DAY_NAMES[e.day] || '?') + '</span>'
             + '<span class="ev-main"><span class="ev-school">'
             + (e.virtual ? '<span class="vac-badge virtual-badge">미리</span>' : '')
-            + (e.vacation ? '<span class="vac-badge">[방학]</span>' : '')
+            + (e.vacation ? '<span class="vac-badge vac-real">방학</span>' : '')
             + esc(e.school || '학교 미입력') + '</span><span class="ev-sub">' + esc(fmtYmdShort(e.ymd) + ' · ' + (sub || '과목 미입력')) + '</span></span>'
             + '<span class="ev-time">' + esc(e.start) + ' ~ ' + esc(e.end) + '<small>' + ampm + '</small></span>'
             + '</button>';
@@ -2794,7 +3266,26 @@
         + '</section>';
     }
 
-    return section(am, 'am') + section(pm, 'pm');
+    function specialSection(list) {
+      if (!list.length) return '';
+      return '<section class="ampm-section" aria-label="면접·합격자 발표일">'
+        + '<div class="ampm-head"><span class="ampm-label special"><span class="ev-type-badge interview">면접</span><span class="ev-type-badge announce">발표</span>면접·합격자 발표일</span><span class="ampm-desc">' + list.length + '개</span></div>'
+        + '<div class="ev-list">' + list.map(function (e) {
+          var action = e.virtual ? 'open-detail' : 'edit-event';
+          var dataId = e.virtual ? e.postingId : e.id;
+          var hasTime = parseTimeToMin(e.start) !== null && parseTimeToMin(e.end) !== null;
+          var timeTxt = hasTime ? (e.start + ' ~ ' + e.end) : '종일';
+          return '<button type="button" class="ev-row special type-' + esc(e.evType) + (e.virtual ? ' virtual' : '') + '" data-action="' + action + '" data-id="' + esc(dataId) + '">'
+            + '<span class="day-pill">' + esc(DAY_NAMES[e.day] || '?') + '</span>'
+            + '<span class="ev-main"><span class="ev-school"><span class="ev-type-badge ' + esc(e.evType) + '">' + (e.evType === 'interview' ? '면접' : '발표') + '</span>' + esc(e.school || '학교 미입력') + '</span>'
+            + '<span class="ev-sub">' + esc(fmtYmdShort(e.ymd) + ' · ' + (e.subject || (e.evType === 'interview' ? '면접' : '합격자 발표'))) + '</span></span>'
+            + '<span class="ev-time">' + esc(timeTxt) + '</span>'
+            + '</button>';
+        }).join('') + '</div>'
+        + '</section>';
+    }
+
+    return section(am, 'am') + section(pm, 'pm') + specialSection(special);
   }
 
   /* ------------------------------------------------------------------ */
@@ -2867,6 +3358,8 @@
     var s = state.settings;
     var types = getTypeOptions();
     var levelOptions = getLevelOptions();
+    /* v4.3 · 로그인한 사용자가 관리자(app_admins 또는 window.SUUPMOA_ADMIN_IDS)인지 확인 */
+    if (currentAuthUid()) checkAdminStatus(currentAuthUid());
 
     var html = '<section class="section-head"><h1 class="page-title">설정</h1>'
       + '<p class="page-sub">맞춤 추천 조건</p></section>'
@@ -2877,8 +3370,7 @@
       html += '<div class="setup-guide" id="setupGuide">' + ICON.info + '<div>처음이시면 선호 지역·과목을 고른 뒤 아래 <b>조건 적용 · 맞춤 공고 보기</b>를 누르세요. 다음부터 <b>맞춤 추천</b>이 먼저 열려요.</div></div>';
     }
 
-    /* v4.2.2 · 카카오 간편로그인(선택) — 로그인하지 않아도 앱의 모든 기본 기능은 그대로 쓸 수 있다 */
-    html += renderAuthCardHTML();
+    /* v4.3 · 설정 상단의 큰 로그인 카드 제거 — 계정/로그아웃은 맨 하단에 1줄로만 */
 
     /* 첫 화면 선택 (맞춤 추천 / 내 캘린더 / 스크랩) — 기본값은 맞춤 추천 */
     html += '<section class="settings-card" aria-labelledby="setStart">'
@@ -2931,34 +3423,27 @@
       + '<div class="set-block"><label class="field" for="travelBuffer"><span class="field-label">이동 시간 여유 (분)</span><input type="number" class="input" id="travelBuffer" data-setting="travelBuffer" inputmode="numeric" min="0" max="180" step="5" value="' + esc(s.travelBuffer) + '"></label></div>'
       + '</section>';
 
-    /* 데이터 현황 — 단 2줄 */
-    html += '<section class="settings-card" aria-labelledby="setData">'
-      + '<h2 class="set-title" id="setData">' + ICON.database + '데이터 현황</h2>'
-      + renderDataStatusHTML()
+    /* v4.3 · 설정은 필요한 것만 단순하게: 오류 제보 + 개인정보 1줄 고지 + (관리자만) 운영 통계 */
+    html += '<section class="settings-card feedback-card" id="feedbackCard" aria-label="오류 제보">'
+      + '<button type="button" class="btn btn-ghost btn-block" data-action="open-error-report">' + ICON.alert + '오류 제보하기</button>'
       + '</section>';
-
-    /* 관심 게시판 링크 (로컬 저장) */
-    html += renderWatchlinksCardHTML();
-
-    /* 백업 / 초기화 */
-    html += '<section class="settings-card" aria-labelledby="setBackup">'
-      + '<h2 class="set-title" id="setBackup">' + ICON.save + '일정·스크랩 백업 · 초기화</h2>'
-      + '<p class="set-desc">일정(' + state.events.length + '개)·스크랩(' + state.scraps.length + '개)·설정을 파일로 저장하거나 되돌려요.</p>'
-      + '<div class="backup-row">'
-      +   '<button type="button" class="btn btn-ghost" data-action="export-json">' + ICON.download + '백업 파일 저장</button>'
-      +   '<button type="button" class="btn btn-ghost" data-action="import-json">' + ICON.upload + '백업 파일 불러오기</button>'
-      + '</div>'
-      + '<input type="file" id="importFile" class="file-input-hidden" accept="application/json,.json" aria-label="백업 파일 선택">'
-      + '<div class="btn-row" style="margin-top:8px">'
-      +   '<button type="button" class="btn btn-danger" data-action="reset-events">' + ICON.trash + '일정 초기화</button>'
-      +   '<button type="button" class="btn btn-ghost" data-action="reset-settings">설정 기본값으로</button>'
-      + '</div>'
-      + '</section>';
+    if (isAdminNow()) {
+      html += '<section class="settings-card admin-entry" id="adminStatsEntry" aria-labelledby="setAdmin">'
+        + '<h2 class="set-title" id="setAdmin">' + ICON.shield + '운영 통계<span class="set-tag">관리자</span></h2>'
+        + '<button type="button" class="btn btn-primary btn-block" data-action="open-admin-stats">운영 통계 보기 (관리자)</button>'
+        + '</section>';
+    }
+    html += '<p class="privacy-note settings-privacy" id="privacyNote">서비스 개선을 위해 개인정보 없는 익명 이용 통계만 수집합니다.</p>';
 
     html += '<div class="settings-apply-bar"><button type="button" class="btn btn-primary btn-block apply-settings-btn" data-action="apply-settings-go">조건 적용 · 맞춤 공고 보기</button></div>';
-    html += '<p class="season-pass-note" id="seasonPassNote"><span class="sp-badge">준비 중</span>시즌 패스·구독 요금제 안내는 준비 중이에요 · 현재 결제 기능 없음</p>';
     html += '<p class="onboard-reopen-row"><button type="button" class="link-inline onboard-reopen-btn" data-action="onboarding-reopen">사용법 다시 보기</button></p>';
-    html += '<p class="settings-foot"><b>수업모아</b> · 매일 일당백하자! — 방과후 강사 보드 v' + esc(APP_VERSION) + ' · 오프라인에서도 사용</p>';
+    if (isLoggedIn()) {
+      html += '<p class="settings-account" id="settingsAccount">'
+        + '<span class="sa-name">' + esc(authNickname()) + ' · ' + esc(authPlanText()) + '</span>'
+        + '<button type="button" class="link-inline sa-logout" data-action="auth-logout">로그아웃</button>'
+        + '</p>';
+    }
+    html += '<p class="settings-foot"><b>수업모아</b> · 매일 일당백하자! v' + esc(APP_VERSION) + '</p>';
     return html;
   }
 
@@ -3079,8 +3564,14 @@
     var buf = state.settings.travelBuffer;
     if (cs.state === 'conflict') {
       var items = cs.conflicts.slice(0, 2).map(function (c) {
-        return esc(DAY_NAMES[c.schedule.day]) + '요일 ' + esc(c.schedule.start) + '~' + esc(c.schedule.end)
-          + ' ↔ ' + esc(c.event.school || '내 수업') + ' (' + esc(DAY_NAMES[c.event.day]) + ' ' + esc(c.event.start) + '~' + esc(c.event.end) + ')';
+        /* v4.3 · 실제로 겹친 회차의 시간(방학 시간표면 방학 10:00~11:20)을 표시 */
+        var aOcc = c.aOcc || null, bOcc = c.bOcc || null;
+        var pTime = (aOcc && aOcc.start && aOcc.end) ? (aOcc.start + '~' + aOcc.end) : (c.schedule.start + '~' + c.schedule.end);
+        var eTime = (bOcc && bOcc.start && bOcc.end) ? (bOcc.start + '~' + bOcc.end) : (c.event.start + '~' + c.event.end);
+        var vacTxt = (bOcc && bOcc.vacation) ? '방학 ' : '';
+        var whenTxt = c.ymd ? (fmtYmdMdDow(c.ymd) + ' ') : '';
+        return whenTxt + esc(DAY_NAMES[c.schedule.day]) + '요일 ' + esc(pTime)
+          + ' ↔ ' + esc(c.event.school || '내 수업') + ' (' + esc(DAY_NAMES[c.event.day]) + ' ' + esc(vacTxt + eTime) + ')';
       }).join('<br>');
       var more = cs.conflicts.length > 2 ? '<span class="b-sub">외 ' + (cs.conflicts.length - 2) + '건 더 겹쳐요</span>' : '';
       return '<div class="detail-banner conflict">' + ICON.alert + '<div><strong>시간 겹침 — 내 캘린더와 ' + cs.conflicts.length + '건 겹쳐요</strong>'
@@ -3172,21 +3663,84 @@
 
   /* v4.2.3 · 인앱 브라우저(카톡·크롬 커스텀탭)에서 mailto가 막혀도 지원할 수 있게
      이메일 지원 버튼은 (1) 메일 앱 열기 시도와 동시에 (2) 주소를 복사해 두고 안내한다. */
-  function mailApplyBlockHTML(p, email) {
-    if (!email) return '';
+  /* v4.3 · 지원서 자동 점검에서 고른 내 서류 File 객체(메모리 전용)를 메일 앱으로 바로 넘길 수 있는지 */
+  function shareableAppCheckFile() {
+    var ac = state.ui.appCheck;
+    if (!ac || !ac.file) return null;
+    try {
+      if (typeof File !== 'undefined' && !(ac.file instanceof File)) return null;
+      if (typeof navigator === 'undefined' || typeof navigator.canShare !== 'function' || typeof navigator.share !== 'function') return null;
+      if (!navigator.canShare({ files: [ac.file] })) return null;
+      return ac.file;
+    } catch (e) { return null; }
+  }
+
+  function mailApplyNoteText() {
+    var file = shareableAppCheckFile();
+    if (file) {
+      return '누르면 메일 앱에 받는 사람·제목·인사말이 자동으로 채워져요. 아래 ‘내 서류 파일 공유하기’로 고른 서류 파일을 메일 앱에 바로 넘길 수 있어요.';
+    }
+    return '누르면 메일 앱에 받는 사람·제목·인사말이 자동으로 채워져요. 메일 앱이 안 열리면 ‘이메일 주소 복사’를 눌러 메일 앱에 붙여넣어 보내세요. 첨부서류는 메일 앱에서 직접 첨부해 주세요.';
+  }
+
+  function mailShareBtnHTML() {
+    var file = shareableAppCheckFile();
+    if (!file) return '';
+    return '<button type="button" class="btn btn-ghost btn-sm btn-block mail-share-btn" data-action="mail-share-file">' + ICON.upload + '내 서류 파일 공유하기</button>'
+      + '<p class="doc-fit-note mail-share-note">' + esc(String(file.name || '내 서류')) + ' 파일을 Gmail·네이버메일 같은 메일 앱으로 바로 넘겨요.</p>';
+  }
+
+  function updateMailShareUI() {
+    var slot = document.getElementById('mailShareSlot');
+    if (slot) slot.innerHTML = mailShareBtnHTML();
+    var note = document.getElementById('mailApplyNote');
+    if (note) note.textContent = mailApplyNoteText();
+  }
+
+  function mailApplyPayload(p, email) {
     var school = displaySchoolName(p) || '학교';
     var subjRaw = defaultSubject(p) || p.title || '방과후 강사';
     var subject = '[지원] ' + school + ' - ' + subjRaw;
     var body = '안녕하세요.\n' + school + ' ' + subjRaw + ' 강사 모집 공고를 보고 연락드립니다.\n\n'
       + '지원서와 관련 서류를 첨부하여 보내드립니다.\n확인 부탁드립니다. 감사합니다.';
-    var href = 'mailto:' + email + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+    return { school: school, subject: subject, body: body };
+  }
+
+  function onMailShareFile() {
+    var p = getPosting(state.ui.detailId);
+    var file = state.ui.appCheck ? state.ui.appCheck.file : null;
+    if (!p || !file) { toast('먼저 지원서 자동 점검에서 내 서류 파일을 골라 주세요', 'warn', 3200); return; }
+    var email = extractPostingEmail(p);
+    var info = mailApplyPayload(p, email);
+    var shareText = (email ? ('받는 사람: ' + email + '\n') : '') + info.body;
+    try {
+      if (!shareableAppCheckFile()) {
+        toast('이 기기에서는 파일을 바로 공유할 수 없어요 · 메일 앱에서 직접 첨부해 주세요', 'warn', 3400);
+        return;
+      }
+      Promise.resolve(navigator.share({ title: info.subject, text: shareText, files: [file] })).then(function () {
+        toast('메일 앱으로 넘겼어요 — 받는 사람·제목을 확인하고 보내 주세요', 'ok', 3600);
+      }).catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        toast('파일을 공유하지 못했어요 · 메일 앱에서 직접 첨부해 주세요', 'warn', 3400);
+      });
+    } catch (e) {
+      toast('이 기기에서는 파일을 바로 공유할 수 없어요 · 메일 앱에서 직접 첨부해 주세요', 'warn', 3400);
+    }
+  }
+
+  function mailApplyBlockHTML(p, email) {
+    if (!email) return '';
+    var info = mailApplyPayload(p, email);
+    var href = 'mailto:' + email + '?subject=' + encodeURIComponent(info.subject) + '&body=' + encodeURIComponent(info.body);
     return '<div class="block" id="mailApplyBlock"><h3 class="block-title">이메일 지원</h3>'
       + '<div class="mail-apply-card">'
       + '<div class="mail-apply-to"><span class="mail-apply-label">받는 사람</span><b id="mailApplyAddr">' + esc(email) + '</b>'
-      + '<span class="mail-apply-label">제목</span><span class="mail-apply-subject">' + esc(subject) + '</span></div>'
+      + '<span class="mail-apply-label">제목</span><span class="mail-apply-subject">' + esc(info.subject) + '</span></div>'
       + '<a class="link-btn btn-block mail-apply-btn" id="mailApplyBtn" href="' + esc(href) + '">' + ICON.mail + '이메일 지원 바로 열기</a>'
       + '<button type="button" class="btn btn-ghost btn-sm btn-block mail-copy-btn" data-action="mail-copy-addr" data-email="' + esc(email) + '">이메일 주소 복사</button>'
-      + '<p class="doc-fit-note">누르면 메일 앱에 받는 사람·제목·인사말이 자동으로 채워져요. 메일 앱이 안 열리면 ‘이메일 주소 복사’를 눌러 메일 앱에 붙여넣어 보내세요. 첨부서류는 메일 앱에서 추가해 주세요.</p>'
+      + '<div id="mailShareSlot">' + mailShareBtnHTML() + '</div>'
+      + '<p class="doc-fit-note" id="mailApplyNote">' + esc(mailApplyNoteText()) + '</p>'
       + '</div></div>';
   }
 
@@ -3270,6 +3824,7 @@
       + '</div>';
 
     html += detailAppliedRowHTML(p);
+    html += detailResultDatesRowHTML(p); /* v4.3 · 공고에서 찾은 면접·발표일 + 캘린더에 추가 버튼 */
     html += bundleNoticeHTML(p);
     html += similarSubjectNoteHTML(p);
     html += conflictBannerHTML(cs);
@@ -3522,6 +4077,15 @@
     var term = f.term === 'vacation' ? 'vacation' : 'semester';
     var vps = Array.isArray(f.vacationPeriods) ? f.vacationPeriods : [];
     var vss = Array.isArray(f.vacationSchedules) ? f.vacationSchedules : [];
+    /* v4.3 · 일정 종류: 수업 / 면접 / 합격자 발표 */
+    var evType = (f.evType === 'interview' || f.evType === 'announce') ? f.evType : 'class';
+    var isSpecial = evType !== 'class';
+    var typeSeg = '<div class="field"><span class="field-label">일정 종류</span>'
+      + '<div class="seg seg-full seg-evtype" role="group" aria-label="일정 종류 선택">'
+      +   '<button type="button" class="seg-btn' + (evType === 'class' ? ' is-active' : '') + '" data-action="ef-evtype" data-evtype="class" aria-pressed="' + (evType === 'class') + '">수업</button>'
+      +   '<button type="button" class="seg-btn' + (evType === 'interview' ? ' is-active' : '') + '" data-action="ef-evtype" data-evtype="interview" aria-pressed="' + (evType === 'interview') + '">면접</button>'
+      +   '<button type="button" class="seg-btn' + (evType === 'announce' ? ' is-active' : '') + '" data-action="ef-evtype" data-evtype="announce" aria-pressed="' + (evType === 'announce') + '">합격자 발표</button>'
+      + '</div></div>';
 
     var kindSeg = '<div class="field"><span class="field-label">수업 구분</span>'
       + '<div class="seg seg-full seg-ekind" role="group" aria-label="정기 단발 선택">'
@@ -3584,7 +4148,23 @@
         + '</div></details>';
     }
 
-    return kindSeg
+    if (isSpecial) {
+      var spDateLabel = evType === 'interview' ? '면접 날짜' : '합격자 발표 날짜';
+      var spSubject = evType === 'interview' ? '면접' : '합격자 발표';
+      return typeSeg
+        + dateFieldHTML(spDateLabel, 'ef-singleDate', f.singleDate || '', evType === 'interview' ? '면접 보는 날' : '발표 나는 날')
+        + '<div class="form-grid two ef-time-grid">'
+        +   '<label class="field"><span class="field-label">시작 <small class="label-sub">선택</small></span><input type="time" class="input" id="ef-start" value="' + esc(f.start) + '" step="300"></label>'
+        +   '<label class="field"><span class="field-label">종료 <small class="label-sub">선택</small></span><input type="time" class="input" id="ef-end" value="' + esc(f.end) + '" step="300"></label>'
+        + '</div>'
+        + '<p class="hint">시간을 비워 두면 하루 종일 배지로 표시돼요.</p>'
+        + '<input type="hidden" id="ef-subject" value="' + esc(spSubject) + '">'
+        + '<label class="field"><span class="field-label">학교명</span><input type="text" class="input" id="ef-school" value="' + esc(f.school || '') + '" placeholder="예: 서울연희초등학교" autocomplete="off"></label>'
+        + '<label class="field"><span class="field-label">메모 (선택)</span><input type="text" class="input" id="ef-note" value="' + esc(f.note || '') + '" placeholder="예: 2층 면접실, 신분증 지참" autocomplete="off"></label>'
+        + '<div class="form-error" id="ef-error" hidden></div>';
+    }
+
+    return typeSeg + kindSeg
       + dateBlock
       + '<div class="form-grid two ef-time-grid">'
       +   '<label class="field"><span class="field-label">시작</span><input type="time" class="input" id="ef-start" value="' + esc(f.start) + '" step="300"></label>'
@@ -3785,6 +4365,7 @@
     renderModal();
   }
   function startWithAddLesson() {
+    if (!isLoggedIn()) { openLoginPrompt(); return; } /* v4.3 · 개인 일정 추가는 로그인 후 */
     saveOnboarded();
     state.ui.onboarding = false;
     switchTab('calendar');
@@ -3792,16 +4373,16 @@
   }
   function renderOnboardingModal() {
     var features = [
-      { n: '1', title: '겹치는지 미리 보기', desc: '지원할 공고가 내 시간표와 겹치는지 미리 확인' },
-      { n: '2', title: '지원서 자동 점검', desc: '빠진 서류·과목·날짜를 기기 안에서 바로 확인' },
-      { n: '3', title: '안 겹치는 추가 공고', desc: '빈 요일·안 겹치는 공고만 보기' }
+      { n: '1', title: '가상 매칭', desc: '지원할 수업을 내 시간표에 미리 넣어 보고, 기존 수업이랑 겹치는지·이동 시간은 괜찮은지 확인해요.' },
+      { n: '2', title: '지원서 점검', desc: '지원서를 올리면 빠진 서류나 잘못 적은 학교명·날짜가 없는지 미리 확인해요.' },
+      { n: '3', title: '일정 한눈에 보기', desc: '방학 오전 수업부터 지원한 학교의 발표일·면접일까지 내 캘린더에서 한 번에 챙겨요.' }
     ];
     return '<div class="modal-backdrop" data-action="onboarding-close"></div>'
       + '<div class="sheet onboard-sheet" id="onboardingModal" role="dialog" aria-modal="true" aria-labelledby="onboardTitle">'
       + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">수업모아 안내</span><button type="button" class="icon-btn" data-action="onboarding-close" aria-label="닫기">' + ICON.x + '</button></div>'
       + '<div class="sheet-body onboard-body">'
       +   '<div class="onboard-brand"><img class="onboard-logo" src="./icon.svg" alt="" width="52" height="52"><h2 class="onboard-title" id="onboardTitle">수업모아</h2></div>'
-      +   '<p class="onboard-sub">방과후 공고 찾고 기존 수업이랑 안 겹치나 확인하려고 만들었어요. <br>주변 선생님들이 쓰기 좋다고 해서 공고 기간 동안만 열어 둡니다.</p>'
+      +   '<p class="onboard-sub">방과후 공고 찾고 기존 수업이랑 안 겹치나 확인하려고 만들었어요.<br>주변 선생님들이 쓰기 좋다고 해서 공고 기간 동안만 열어 둬요.</p>'
       +   '<div class="onboard-features">' + features.map(function (f) {
             return '<div class="onboard-feature"><span class="onboard-num">' + f.n + '</span><div class="onboard-ftext"><b>' + esc(f.title) + '</b><span>' + esc(f.desc) + '</span></div></div>';
           }).join('') + '</div>'
@@ -3826,7 +4407,7 @@
   }
 
   function isAnyModalOpen() {
-    return !!(state.ui.onboarding || state.ui.confirm || state.ui.eventForm || state.ui.watchlinksOpen || state.ui.draftHelper || state.ui.icsPreview || state.ui.icsGuide || state.ui.detailId);
+    return !!(state.ui.onboarding || state.ui.confirm || state.ui.eventForm || state.ui.watchlinksOpen || state.ui.draftHelper || state.ui.icsPreview || state.ui.icsGuide || state.ui.detailId || state.ui.errorReport || state.ui.resultDates || state.ui.loginPrompt);
   }
 
   var modalHistoryActive = false;
@@ -3857,6 +4438,9 @@
     state.ui.draftHelper = null;
     state.ui.icsPreview = null;
     state.ui.icsGuide = false;
+    state.ui.errorReport = null;
+    state.ui.resultDates = null;
+    state.ui.loginPrompt = null;
     state.ui.detailId = null;
     state.ui.detailAdd = false;
     state.ui.detailDraft = null;
@@ -3873,7 +4457,10 @@
     var root = $('#modalRoot');
     if (!root) return;
     var html = '';
-    if (state.ui.onboarding) html = renderOnboardingModal();
+    if (state.ui.errorReport) html = renderErrorReportModal();
+    else if (state.ui.resultDates) html = renderResultDatesModal();
+    else if (state.ui.loginPrompt) html = renderLoginPromptModal();
+    else if (state.ui.onboarding) html = renderOnboardingModal();
     else if (state.ui.confirm) html = renderConfirmModal();
     else if (state.ui.eventForm) html = renderEventFormModal();
     else if (state.ui.watchlinksOpen) html = renderWatchlinksModal();
@@ -3936,7 +4523,9 @@
     }
     else if (state.tab === 'calendar') view.innerHTML = renderCalendarTab();
     else {
-      view.innerHTML = renderSettingsTab();
+      /* v4.3 · 관리자 전용 1장 통계 화면(설정 탭 안에서 전환) */
+      if (state.ui.statsOpen && state.tab === 'settings' && isAdminNow()) view.innerHTML = renderAdminStatsView();
+      else view.innerHTML = renderSettingsTab();
       renderSchoolResults();
       renderDongResults();
     }
@@ -3961,6 +4550,10 @@
     state.ui.watchlinksOpen = false;
     state.ui.icsGuide = false;
     state.ui.icsPreview = null;
+    state.ui.statsOpen = false;
+    state.ui.errorReport = null;
+    state.ui.resultDates = null;
+    state.ui.loginPrompt = null;
     render();
     try { window.scrollTo(0, 0); } catch (e) {}
   }
@@ -4272,7 +4865,7 @@
     state.ui.detailId = null;
     state.ui.detailAdd = false;
     state.ui.eventForm = {
-      id: null, postingId: null, kind: 'recurring', days: [], day: '', start: '09:00', end: '10:00', term: 'semester',
+      id: null, postingId: null, kind: 'recurring', evType: 'class', days: [], day: '', start: '09:00', end: '10:00', term: 'semester',
       singleDate: '', startDate: '', endDate: '', skipDatesText: '', vacationPeriods: [], vacationSchedules: [], extraDates: [],
       school: '', subject: '', note: '', lat: null, lng: null, autoText: '', parseNote: ''
     };
@@ -4287,6 +4880,7 @@
     var kind = eventKind(ev);
     state.ui.eventForm = {
       id: ev.id, postingId: ev.postingId || null, kind: kind,
+      evType: (ev.evType === 'interview' || ev.evType === 'announce') ? ev.evType : 'class',
       days: kind === 'single' ? [] : [ev.day], day: String(ev.day), start: ev.start, end: ev.end,
       term: ev.term === 'vacation' ? 'vacation' : 'semester',
       singleDate: ev.singleDate || '',
@@ -4299,6 +4893,31 @@
     };
     renderModal();
     afterEfRender(state.ui.eventForm);
+  }
+
+  /* v4.3 · 일정 종류(수업/면접/합격자 발표) 전환 */
+  function onEfEvType(type) {
+    var f = state.ui.eventForm;
+    if (!f) return;
+    var next = (type === 'interview' || type === 'announce') ? type : 'class';
+    var cur = (f.evType === 'interview' || f.evType === 'announce') ? f.evType : 'class';
+    if (next === cur) return;
+    applyEfDomToForm(f, readEfDom());
+    f.evType = next;
+    if (next !== 'class') {
+      f.kind = 'single';
+      f.start = ''; f.end = '';
+      var defSub = next === 'interview' ? '면접' : '합격자 발표';
+      if (!String(f.subject || '').trim() || f.subject === '면접' || f.subject === '합격자 발표') f.subject = defSub;
+      if (!isValidYmd(f.singleDate)) f.singleDate = '';
+    } else {
+      if (!String(f.start || '').trim()) f.start = '09:00';
+      if (!String(f.end || '').trim()) f.end = '10:00';
+      if (f.subject === '면접' || f.subject === '합격자 발표') f.subject = '';
+      f.kind = 'recurring';
+    }
+    renderModal();
+    afterEfRender(f);
   }
 
   function parseSkipDatesText(text) {
@@ -4320,7 +4939,8 @@
     if (!f) return;
     applyEfDomToForm(f, readEfDom());
     var errBox = $('#ef-error');
-    var kind = f.kind === 'single' ? 'single' : 'recurring';
+    var evType = (f.evType === 'interview' || f.evType === 'announce') ? f.evType : 'class';
+    var kind = evType !== 'class' ? 'single' : (f.kind === 'single' ? 'single' : 'recurring');
     var days = Array.isArray(f.days) ? f.days.slice() : [];
     if (!days.length && f.day) days = [Number(f.day)];
     var daysClean = uniqueSortedNums(days);
@@ -4328,8 +4948,11 @@
     var singleDates = [];
     var startDate = f.startDate || '', endDate = f.endDate || '';
     var skipDates = [], vperiods = [], vscheds = [];
+    var timeEmpty = !String(f.start || '').trim() && !String(f.end || '').trim();
 
-    if (parseTimeToMin(f.start) === null || parseTimeToMin(f.end) === null) err = '시작·종료 시간을 입력해 주세요.';
+    if (evType !== 'class' && timeEmpty) {
+      if (!String(f.school || '').trim()) err = '학교명을 입력해 주세요.';
+    } else if (parseTimeToMin(f.start) === null || parseTimeToMin(f.end) === null) err = '시작·종료 시간을 입력해 주세요.';
     else if (parseTimeToMin(f.end) <= parseTimeToMin(f.start)) err = '종료 시간은 시작 시간보다 늦어야 해요.';
     else if (!String(f.school || '').trim()) err = '학교명을 입력해 주세요.';
 
@@ -4337,7 +4960,7 @@
       var datesRaw = [f.singleDate].concat(Array.isArray(f.extraDates) ? f.extraDates : []);
       datesRaw.forEach(function (y) { if (isValidYmd(y) && singleDates.indexOf(y) === -1) singleDates.push(y); });
       singleDates.sort();
-      if (!singleDates.length) err = '단발 날짜를 선택해 주세요.';
+      if (!singleDates.length) err = evType === 'interview' ? '면접 날짜를 선택해 주세요.' : (evType === 'announce' ? '합격자 발표 날짜를 선택해 주세요.' : '단발 날짜를 선택해 주세요.');
     }
     if (!err && kind === 'recurring') {
       if (!daysClean.length) err = '요일을 하나 이상 선택해 주세요.';
@@ -4378,8 +5001,13 @@
     var conflictDays = [];
 
     function makeEvent(id, day, ymd) {
+      var subjectVal = String(f.subject || '').trim();
+      if (!subjectVal && evType === 'interview') subjectVal = '면접';
+      if (!subjectVal && evType === 'announce') subjectVal = '합격자 발표';
+      var allDaySpecial = evType !== 'class' && timeEmpty;
       return {
-        id: id, kind: kind, day: day, start: f.start, end: f.end,
+        id: id, kind: kind, evType: evType, day: day,
+        start: allDaySpecial ? '' : f.start, end: allDaySpecial ? '' : f.end,
         singleDate: kind === 'single' ? ymd : '',
         startDate: kind === 'recurring' ? (startDate || '') : '',
         endDate: kind === 'recurring' ? (endDate || '') : '',
@@ -4387,7 +5015,7 @@
         vacationPeriods: kind === 'recurring' ? vperiods.map(function (p) { return { start: p.start, end: p.end }; }) : [],
         vacationSchedules: kind === 'recurring' ? vscheds.map(function (s) { return { day: s.day, start: s.start, end: s.end }; }) : [],
         term: term,
-        school: f.school.trim(), subject: f.subject.trim(), note: f.note.trim(),
+        school: f.school.trim(), subject: subjectVal, note: f.note.trim(),
         postingId: f.postingId || null, lat: f.lat, lng: f.lng, createdAt: new Date().toISOString()
       };
     }
@@ -4561,25 +5189,35 @@
 
     sortedEvents().forEach(function (ev) {
       var kind = eventKind(ev);
-      var ampm = ampmOf(ev.start) === 'am' ? '오전' : '오후';
-      var vacFlag = ev.term === 'vacation';
-      var summary = '[' + ampm + (vacFlag ? '·방학' : '') + '] ' + (ev.school || '수업') + (ev.subject ? ' - ' + ev.subject : '');
+      var evType = (ev.evType === 'interview' || ev.evType === 'announce') ? ev.evType : 'class';
+      var allDaySpecial = evType !== 'class' && (parseTimeToMin(ev.start) === null || parseTimeToMin(ev.end) === null);
+      var ampm = allDaySpecial ? '종일' : (ampmOf(ev.start) === 'am' ? '오전' : '오후');
+      var vacFlag = ev.term === 'vacation' && evType === 'class';
+      var summary = evType === 'class'
+        ? ('[' + ampm + (vacFlag ? '·방학' : '') + '] ' + (ev.school || '수업') + (ev.subject ? ' - ' + ev.subject : ''))
+        : ('[' + (evType === 'interview' ? '면접' : '합격자 발표') + '] ' + (ev.school || '학교'));
       var desc = [];
+      if (evType !== 'class') desc.push('종류: ' + (evType === 'interview' ? '면접' : '합격자 발표'));
       if (kind === 'single') desc.push('일정: 단발');
       if (vacFlag) desc.push('학기: 방학중');
       if (ev.subject) desc.push('과목: ' + ev.subject);
       if (ev.note) desc.push('메모: ' + ev.note);
-      desc.push('등록: 방과후 강사 보드');
+      desc.push('등록: 수업모아');
 
       if (kind === 'single') {
         if (!isValidYmd(ev.singleDate)) return;
         var ymdC = compactYmd(ev.singleDate);
         lines.push('BEGIN:VEVENT');
         lines.push('UID:' + ev.id + '@afterschool-pwa');
-        lines.push('X-AFTERSCHOOL-KIND:SINGLE');
+        lines.push(evType !== 'class' ? ('X-AFTERSCHOOL-EVTYPE:' + evType.toUpperCase()) : 'X-AFTERSCHOOL-KIND:SINGLE');
         lines.push('DTSTAMP:' + stamp);
-        lines.push('DTSTART;TZID=Asia/Seoul:' + ymdC + 'T' + String(ev.start).replace(':', '') + '00');
-        lines.push('DTEND;TZID=Asia/Seoul:' + ymdC + 'T' + String(ev.end).replace(':', '') + '00');
+        if (allDaySpecial) {
+          lines.push('DTSTART;VALUE=DATE:' + ymdC);
+          lines.push('DTEND;VALUE=DATE:' + compactYmd(addDaysYmd(ev.singleDate, 1)));
+        } else {
+          lines.push('DTSTART;TZID=Asia/Seoul:' + ymdC + 'T' + String(ev.start).replace(':', '') + '00');
+          lines.push('DTEND;TZID=Asia/Seoul:' + ymdC + 'T' + String(ev.end).replace(':', '') + '00');
+        }
         lines.push('SUMMARY:' + icsEscape(summary));
         if (ev.school) lines.push('LOCATION:' + icsEscape(ev.school));
         lines.push('DESCRIPTION:' + icsEscape(desc.join('\n')));
@@ -5666,6 +6304,7 @@
 
   function setScrapApplied(id, on) {
     var sc = getScrap(id);
+    var was = !!(sc && sc.applied);
     if (!sc) {
       if (on) state.scraps.push({ id: id, applied: true, savedAt: new Date().toISOString() });
     } else {
@@ -5674,6 +6313,8 @@
     saveScraps();
     refreshScrapUI();
     toast(on ? '지원 완료로 표시했어요' : '지원 완료를 해제했어요');
+    /* v4.3 · 지원 완료를 새로 누르면 "발표일과 면접일을 내 캘린더에 추가할까요?" 팝업 */
+    if (on && !was) maybePromptResultDates(getPosting(id));
   }
 
   function parseAndFillEf() {
@@ -6456,6 +7097,7 @@
       tab: 'file',
       text: '',
       fileName: '',
+      file: null, /* v4.3 · 방금 고른 File 객체(메모리 보관 · localStorage 저장 안 함) */
       note: '',
       error: '',
       result: null,
@@ -7214,6 +7856,7 @@
     var tmp = document.createElement('div');
     tmp.innerHTML = renderAppCheckCardHTML(p);
     if (tmp.firstChild) card.parentNode.replaceChild(tmp.firstChild, card);
+    updateMailShareUI(); /* v4.3 · 고른 서류 파일이 있으면 이메일 지원 블록에 '내 서류 파일 공유하기' 표시 */
   }
 
   function refreshAppCheckDynamic() {
@@ -7273,6 +7916,7 @@
     var ac = ensureAppCheck();
     ac.text = '';
     ac.fileName = '';
+    ac.file = null;
     ac.note = '';
     ac.error = '';
     ac.result = null;
@@ -7292,6 +7936,7 @@
     var ext = name.indexOf('.') !== -1 ? name.split('.').pop().toLowerCase() : '';
     var size = Number(file.size || 0);
     ac.fileName = name;
+    ac.file = null;
     ac.note = '';
     ac.error = '';
     ac.result = null;
@@ -7323,6 +7968,7 @@
       return;
     }
 
+    ac.file = file; /* v4.3 · 메일 앱으로 바로 넘길 File 객체(메모리 전용) */
     ac.busy = true;
     updateAppCheckCardUI();
     var postingId = ac.postingId;
@@ -7771,12 +8417,19 @@
   /* ------------------------------------------------------------------ */
 
   var ACTIONS = {
-    'nav-tab': function (el) { switchTab(el.getAttribute('data-tab')); },
+    'nav-tab': function (el) {
+      var tab = el.getAttribute('data-tab');
+      /* v4.3 · 스크랩 탭은 개인 공간 → 비로그인이면 로그인 안내 팝업 */
+      if (tab === 'scraps' && !requireLogin()) return;
+      switchTab(tab);
+    },
+    'close-login-prompt': function () { state.ui.loginPrompt = null; renderModal(); },
+    'login-prompt-kakao': function () { onAuthKakaoLogin(); },
     'onboarding-start': function () { dismissOnboarding(true); },
     'onboarding-close': function () { dismissOnboarding(false); },
     'onboarding-add-lesson': function () { startWithAddLesson(); },
     'onboarding-reopen': function () { state.ui.onboarding = true; renderModal(); },
-    'preview-posting': function (el) { previewPosting(el.getAttribute('data-id')); },
+    'preview-posting': function (el) { if (!requireLogin()) return; previewPosting(el.getAttribute('data-id')); },
     'preview-remove': function (el) {
       var id = el.getAttribute('data-id');
       state.previewPostings = state.previewPostings.filter(function (x) { return x !== id; });
@@ -7784,8 +8437,8 @@
       toast('미리보기에서 뺐어요');
     },
     'preview-close': function () { state.previewPostings = []; renderView(); toast('겹치는지 미리 보기를 닫았어요'); },
-    'preview-scrap-all': function () { previewScrapAll(); },
-    'share-ics': function () { onShareIcs(); },
+    'preview-scrap-all': function () { if (!requireLogin()) return; previewScrapAll(); },
+    'share-ics': function () { if (!requireLogin()) return; onShareIcs(); },
     'cal-week': function (el) { state.ui.calWeekOffset = Number(el.getAttribute('data-offset')) || 0; renderView(); },
     'ics-pick-file': function () { state.ui.icsGuide = false; renderModal(); var fi = $('#icsFile'); if (fi) fi.click(); },
     'close-ics-guide': function () { state.ui.icsGuide = false; renderModal(); },
@@ -7794,22 +8447,22 @@
     'reload-data': function () { loadData(); },
     'open-detail': function (el) { openDetail(el.getAttribute('data-id')); },
     'close-modal': function () { closeModal(); },
-    'toggle-scrap': function (el) { toggleScrapAction(el.getAttribute('data-id')); },
+    'toggle-scrap': function (el) { if (!requireLogin()) return; toggleScrapAction(el.getAttribute('data-id')); },
     'scrap-filter': function (el) {
       var f = el.getAttribute('data-filter');
       state.ui.scrapFilter = (f === 'open' || f === 'done') ? f : 'all';
       refreshViewPreservingPosition();
     },
-    'detail-add-open': function () { openDetailAdd(); },
+    'detail-add-open': function () { if (!requireLogin()) return; openDetailAdd(); },
     'detail-add-cancel': function () {
       state.ui.detailAdd = false;
       state.ui.detailDraft = null;
       renderModal();
     },
-    'detail-preset': function (el) { onDetailPreset(Number(el.getAttribute('data-idx'))); },
-    'detail-add-save': function () { onDetailAddSave(); },
-    'edit-event': function (el) { openEventFormForEdit(el.getAttribute('data-id')); },
-    'add-event-open': function () { openEventFormForAdd(); },
+    'detail-preset': function (el) { if (!requireLogin()) return; onDetailPreset(Number(el.getAttribute('data-idx'))); },
+    'detail-add-save': function () { if (!requireLogin()) return; onDetailAddSave(); },
+    'edit-event': function (el) { if (!requireLogin()) return; openEventFormForEdit(el.getAttribute('data-id')); },
+    'add-event-open': function () { if (!requireLogin()) return; openEventFormForAdd(); },
     'event-save': function () { onEventSave(); },
     'event-delete': function () { onEventDelete(); },
     'ef-day': function (el) {
@@ -7858,10 +8511,22 @@
       afterEfRender(f);
     },
     'ef-photo-notice': function () {
+      if (!requireLogin()) return;
       toast('사진 자동 입력은 준비 중이에요 · 1인 1회 무료', 'warn', 3000);
     },
     'auth-kakao-login': function () { onAuthKakaoLogin(); },
     'auth-logout': function () { onAuthLogout(); },
+    /* v4.3 · 오류 제보 · 면접·발표일 · 관리자 통계 · 일정 종류 */
+    'open-error-report': function () { openErrorReportModal(); },
+    'close-error-report': function () { state.ui.errorReport = null; renderModal(); },
+    'error-report-send': function () { onErrorReportSend(); },
+    'open-result-dates': function (el) { if (!requireLogin()) return; openResultDatesModal(el.getAttribute('data-id')); },
+    'result-dates-skip': function () { onResultDatesSkip(); },
+    'result-dates-add': function () { if (!requireLogin()) return; onResultDatesAdd(); },
+    'open-admin-stats': function () { openAdminStats(); },
+    'close-admin-stats': function () { closeAdminStats(); },
+    'reload-admin-stats': function () { reloadAdminStats(); },
+    'ef-evtype': function (el) { onEfEvType(el.getAttribute('data-evtype')); },
     'ef-ampm': function (el) { applyEfAmpm(el.getAttribute('data-ampm') === 'am' ? 'am' : 'pm'); },
     'ef-term': function (el) {
       var f = state.ui.eventForm;
@@ -7875,8 +8540,8 @@
       state.ui.calView = el.getAttribute('data-view') === 'list' ? 'list' : 'grid';
       renderView();
     },
-    'export-ics': function () { onExportIcs(); },
-    'import-ics': function () { state.ui.icsGuide = true; renderModal(); },
+    'export-ics': function () { if (!requireLogin()) return; onExportIcs(); },
+    'import-ics': function () { if (!requireLogin()) return; state.ui.icsGuide = true; renderModal(); },
     'export-json': function () { onExportJson(); },
     'import-json': function () {
       var fi = $('#importFile');
@@ -7937,8 +8602,9 @@
     'apply-dong-query': function () { applyDongQuery(); },
     'apply-address': function () { applyAddressQuery(); },
     /* v4 동작 */
-    'detail-doc-todos': function () { onDetailDocTodos(); },
+    'detail-doc-todos': function () { if (!requireLogin()) return; onDetailDocTodos(); },
     'mail-copy-addr': function (el) { onMailCopyAddr(el); },
+    'mail-share-file': function () { onMailShareFile(); },
     'open-draft-helper': function (el) { openDraftHelper(el && el.getAttribute ? (el.getAttribute('data-id') || null) : null); },
     'close-draft-helper': function () { state.ui.draftHelper = null; renderModal(); },
     'dh-kind': function (el) {
@@ -8023,6 +8689,9 @@
       if (state.ui.icsGuide) { state.ui.icsGuide = false; renderModal(); return; }
       if (state.ui.confirm) { state.ui.confirm = null; renderModal(); return; }
       if (state.ui.eventForm) { state.ui.eventForm = null; renderModal(); return; }
+      if (state.ui.resultDates) { state.ui.resultDates = null; renderModal(); return; }
+      if (state.ui.errorReport) { state.ui.errorReport = null; renderModal(); return; }
+      if (state.ui.loginPrompt) { state.ui.loginPrompt = null; renderModal(); return; }
       if (state.ui.watchlinksOpen) { state.ui.watchlinksOpen = false; renderModal(); return; }
       if (state.ui.draftHelper) { state.ui.draftHelper = null; renderModal(); return; }
       if (state.ui.detailId) { closeModal(); return; }
@@ -8063,6 +8732,7 @@
       return;
     }
     if (t.id === 'addressSearch') { state.ui.addressQuery = t.value; return; }
+    if (t.id === 'errorReportMsg' && state.ui.errorReport) { state.ui.errorReport.message = t.value; return; }
     if (t.id === 'ef-auto') { if (state.ui.eventForm) state.ui.eventForm.autoText = t.value; return; }
     if (t.id === 'ef-file') return;
     if (t.id.indexOf('df-') === 0) { syncFormStateFromDom('df'); return; }
@@ -8085,6 +8755,8 @@
 
     /* 스크랩 지원 완료 체크 */
     if (t.getAttribute && t.getAttribute('data-scrap-applied')) {
+      /* v4.3 · 비로그인이면 체크를 되돌리고 로그인 안내 팝업 */
+      if (!requireLogin()) { t.checked = false; return; }
       setScrapApplied(t.getAttribute('data-scrap-applied'), !!t.checked);
       return;
     }
@@ -8231,6 +8903,500 @@
   });
 
   /* ------------------------------------------------------------------ */
+  /* v4.3 · 간편 오류 제보 · 관리자 1장 통계 · 익명 이용 통계(선택 기능)       */
+  /*   - 키가 없으면 외부 요청을 하지 않고 조용히 넘어간다(콘솔 에러 없음).        */
+  /*   - 로그인 상태에서만 익명 숫자·시·도·과목군만 최대 1회/분 upsert.           */
+  /*   - 학교명·수업명·지원서 원문·키워드 자유입력은 절대 보내지 않는다.          */
+  /* ------------------------------------------------------------------ */
+
+  var appErrorState = { lastError: '' };
+
+  function recordLastError(msg) {
+    var s = String(msg === null || msg === undefined ? '' : msg).replace(/\s+/g, ' ').trim().slice(0, 300);
+    if (s) appErrorState.lastError = s;
+  }
+
+  window.addEventListener('error', function (ev) {
+    try { if (ev && ev.message) recordLastError(ev.message); } catch (e) {}
+  });
+  window.addEventListener('unhandledrejection', function (ev) {
+    try {
+      var r = ev && ev.reason;
+      recordLastError(r && r.message ? r.message : String(r || '처리하지 못한 오류'));
+    } catch (e) {}
+  });
+
+  function currentTabLabel() {
+    var id = state.tab;
+    for (var i = 0; i < TABS.length; i++) { if (TABS[i].id === id) return TABS[i].label; }
+    return String(id || '');
+  }
+
+  function collectDeviceInfo() {
+    var ua = '';
+    try { ua = navigator.userAgent || ''; } catch (e) {}
+    var vp = '';
+    try { vp = (window.innerWidth || 0) + 'x' + (window.innerHeight || 0); } catch (e2) {}
+    return (vp + ' · ' + ua).replace(/\s+/g, ' ').trim().slice(0, 240);
+  }
+
+  /* 주요 오류 건수 기록(카카오 로그인 오류 등) — 테이블이 없거나 실패해도 조용히 넘어감 */
+  function logAppError(code, tabName) {
+    var c = String(code || '').trim().slice(0, 80);
+    if (!c) return;
+    if (!getAuthConfig().configured) return;
+    ensureAuthClient().then(function (client) {
+      try {
+        var q = client.from('app_error_logs').insert({
+          app_version: APP_VERSION,
+          error_code: c,
+          tab_name: String(tabName || currentTabLabel() || '').slice(0, 40)
+        });
+        if (q && typeof q.then === 'function') q.then(function () {}, function () {});
+      } catch (e) {}
+    }).catch(function () {});
+  }
+
+  /* --- v4.3 · 비로그인 개인 액션 → 로그인 안내 팝업 --- */
+  function isLoggedIn() {
+    return !!(authState && authState.user && authState.user.id);
+  }
+  function openLoginPrompt() {
+    state.ui.loginPrompt = { at: Date.now() };
+    renderModal();
+  }
+  /* 로그인해야 쓸 수 있는 개인 액션 앞에 세운다. 로그인 전이면 팝업을 띄우고 false */
+  function requireLogin() {
+    if (isLoggedIn()) return true;
+    openLoginPrompt();
+    return false;
+  }
+  function renderLoginPromptModal() {
+    var cfg = getAuthConfig();
+    var loading = !!authState.loading;
+    var errText = authState.error ? String(authState.error) : '';
+    if (!cfg.configured) errText = '';
+    return '<div class="modal-backdrop" data-action="close-login-prompt"></div>'
+      + '<div class="sheet login-prompt-sheet" id="loginPromptModal" role="dialog" aria-modal="true" aria-labelledby="lpTitle">'
+      + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">로그인 안내</span>'
+      +   '<button type="button" class="icon-btn" data-action="close-login-prompt" aria-label="닫기">' + ICON.x + '</button></div>'
+      + '<div class="sheet-body login-prompt-body">'
+      +   '<div class="login-prompt-icon">' + ICON.shield + '</div>'
+      +   '<h2 class="sheet-title" id="lpTitle">로그인하면 쓸 수 있어요</h2>'
+      +   '<p class="login-prompt-desc">스크랩 저장 · 내 캘린더에 추가 · 지원 완료 · 서류 할 일 담기는<br>카카오 로그인 후에 쓸 수 있어요.</p>'
+      +   '<p class="login-prompt-sub">맞춤 추천, 전체 공고 보기, 예시 스케줄 구경은 로그인 없이도 그대로 할 수 있어요.</p>'
+      +   (errText ? '<p class="auth-err">' + esc(errText) + ' <button type="button" class="link-inline" data-action="open-error-report">오류 제보하기</button></p>' : '')
+      + '</div>'
+      + '<div class="sheet-foot login-prompt-foot">'
+      +   '<button type="button" class="btn btn-ghost" data-action="close-login-prompt">닫기</button>'
+      +   '<button type="button" class="btn kakao-login-btn" data-action="login-prompt-kakao"' + (loading ? ' disabled' : '') + '>' + (loading ? '로그인 확인 중…' : '카카오로 로그인') + '</button>'
+      + '</div></div>';
+  }
+
+  /* --- 간편 오류 제보 모달 --- */
+  function openErrorReportModal() {
+    state.ui.errorReport = { sending: false, message: '' };
+    renderModal();
+  }
+  function renderErrorReportModal() {
+    var er = state.ui.errorReport || {};
+    var sending = !!er.sending;
+    var lastErr = (appErrorState.lastError || authState.error || '').slice(0, 160);
+    return '<div class="modal-backdrop" data-action="close-error-report"></div>'
+      + '<div class="sheet err-sheet" id="errorReportModal" role="dialog" aria-modal="true" aria-labelledby="errReportTitle">'
+      + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">도움 · 의견</span>'
+      +   '<button type="button" class="icon-btn" data-action="close-error-report" aria-label="닫기">' + ICON.x + '</button></div>'
+      + '<div class="sheet-body">'
+      +   '<h2 class="sheet-title" id="errReportTitle">오류 제보하기</h2>'
+      +   '<p class="set-desc">불편했던 점을 한 줄로 적어 주세요. 로그인하지 않아도 보낼 수 있어요.</p>'
+      +   '<label class="field"><span class="field-label">한 줄 메모</span>'
+      +     '<textarea class="input err-textarea" id="errorReportMsg" rows="2" maxlength="1000" placeholder="예: 이메일 지원 버튼을 눌렀는데 아무 반응이 없어요">' + esc(er.message || '') + '</textarea></label>'
+      +   '<div class="err-auto-box">'
+      +     '<div class="err-auto-title">' + ICON.shield + '함께 보내지는 내용 (개인정보·지원서 내용 없음)</div>'
+      +     '<ul class="err-auto-list">'
+      +       '<li>앱 버전: v' + esc(APP_VERSION) + '</li>'
+      +       '<li>화면: ' + esc(currentTabLabel()) + '</li>'
+      +       '<li>기기 정보: ' + esc(collectDeviceInfo()) + '</li>'
+      +       '<li>최근 오류 1줄: ' + esc(lastErr || '없음') + '</li>'
+      +     '</ul>'
+      +   '</div>'
+      +   '<div class="form-error" id="errorReportErr" hidden></div>'
+      + '</div>'
+      + '<div class="sheet-foot err-foot">'
+      +   '<button type="button" class="btn btn-ghost" data-action="close-error-report">취소</button>'
+      +   '<button type="button" class="btn btn-primary" data-action="error-report-send"' + (sending ? ' disabled' : '') + '>' + (sending ? '보내는 중…' : '보내기') + '</button>'
+      + '</div></div>';
+  }
+  function onErrorReportSend() {
+    if (state.ui.errorReport && state.ui.errorReport.sending) return;
+    var ta = document.getElementById('errorReportMsg');
+    var msg = ta ? String(ta.value || '').replace(/\s+/g, ' ').trim().slice(0, 1000) : '';
+    var errBox = document.getElementById('errorReportErr');
+    if (!msg) {
+      if (errBox) { errBox.hidden = false; errBox.textContent = '한 줄 메모를 적어 주세요.'; }
+      return;
+    }
+    if (!getAuthConfig().configured) {
+      if (errBox) { errBox.hidden = false; errBox.textContent = '지금은 제보를 보낼 수 없어요. 잠시 후 다시 시도해 주세요.'; }
+      return;
+    }
+    state.ui.errorReport = { sending: true, message: msg };
+    renderModal();
+    ensureAuthClient().then(function (client) {
+      var payload = {
+        app_version: APP_VERSION,
+        tab_name: currentTabLabel(),
+        device_info: collectDeviceInfo(),
+        last_error: String(appErrorState.lastError || authState.error || '').replace(/\s+/g, ' ').trim().slice(0, 400),
+        message: msg,
+        user_id: authState.user && authState.user.id ? authState.user.id : null
+      };
+      return Promise.resolve(client.from('error_reports').insert(payload)).then(function (res) {
+        if (res && res.error) throw res.error;
+      });
+    }).then(function () {
+      state.ui.errorReport = null;
+      renderModal();
+      toast('제보를 보냈어요. 고맙습니다!', 'ok');
+    }).catch(function () {
+      state.ui.errorReport = { sending: false, message: msg };
+      renderModal();
+      var box = document.getElementById('errorReportErr');
+      if (box) { box.hidden = false; box.textContent = '제보를 보내지 못했어요. 잠시 후 다시 시도해 주세요.'; }
+    });
+  }
+
+  /* --- 관리자 판별 --- */
+  var adminState = { checkedFor: '', checking: false, isAdmin: false };
+  var adminData = { loading: false, loaded: false, failed: false, fetchedAt: 0, users: [], reports: [], errorLogs: [] };
+
+  function adminIdList() {
+    var raw = window.SUUPMOA_ADMIN_IDS;
+    if (typeof raw === 'string') raw = raw.split(/[\s,]+/);
+    if (!Array.isArray(raw)) return [];
+    var out = [];
+    raw.forEach(function (x) { var v = String(x || '').trim().toLowerCase(); if (v) out.push(v); });
+    return out;
+  }
+  function currentAuthUid() {
+    return (authState.user && authState.user.id) ? String(authState.user.id) : '';
+  }
+  function isAdminNow() {
+    var uid = currentAuthUid();
+    if (!uid) return false;
+    if (adminIdList().indexOf(uid.toLowerCase()) !== -1) return true;
+    return !!(adminState.checkedFor === uid && adminState.isAdmin);
+  }
+  function checkAdminStatus(uid) {
+    if (!uid || adminState.checking || adminState.checkedFor === uid) return;
+    if (adminIdList().indexOf(String(uid).toLowerCase()) !== -1) {
+      adminState.checking = false; adminState.checkedFor = uid; adminState.isAdmin = true;
+      return;
+    }
+    if (!getAuthConfig().configured) { adminState.checkedFor = uid; adminState.isAdmin = false; return; }
+    adminState.checking = true;
+    ensureAuthClient().then(function (client) {
+      return Promise.resolve(client.from('app_admins').select('user_id').eq('user_id', uid).maybeSingle()).then(function (res) {
+        adminState.checking = false;
+        adminState.checkedFor = uid;
+        adminState.isAdmin = !!(res && !res.error && res.data);
+        refreshAuthViews();
+      });
+    }).catch(function () {
+      adminState.checking = false;
+      adminState.checkedFor = uid;
+      adminState.isAdmin = false;
+      refreshAuthViews();
+    });
+  }
+
+  /* --- 관리자 1장 통계 화면 --- */
+  function fmtAvg(sum, n) {
+    if (!n) return '0';
+    var v = Math.round((sum / n) * 10) / 10;
+    return String(v).replace(/\.0$/, '');
+  }
+  function kstYmdOfIso(iso) {
+    var d = toDate(iso);
+    if (!d) return '';
+    return kstInfo(d).ymd;
+  }
+  function topOfCount(obj, limit) {
+    return Object.keys(obj).map(function (k) { return { name: k, count: obj[k] }; })
+      .sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name, 'ko'); })
+      .slice(0, limit || 5);
+  }
+  function computeAdminStats(users, reports, errorLogs, now) {
+    now = now || new Date();
+    users = Array.isArray(users) ? users : [];
+    reports = Array.isArray(reports) ? reports : [];
+    errorLogs = Array.isArray(errorLogs) ? errorLogs : [];
+    var t = kstInfo(now);
+    var days = [];
+    var dayIdx = {};
+    for (var i = 6; i >= 0; i--) {
+      var dt = new Date(t.dayUTC - i * 86400000);
+      var ymd = dt.getUTCFullYear() + '-' + pad2(dt.getUTCMonth() + 1) + '-' + pad2(dt.getUTCDate());
+      dayIdx[ymd] = days.length;
+      days.push({ ymd: ymd, label: (dt.getUTCMonth() + 1) + '/' + dt.getUTCDate(), count: 0 });
+    }
+    var sums = { school: 0, scrap: 0, applied: 0 };
+    var regionCount = {}, subjectCount = {};
+    users.forEach(function (u) {
+      if (!u) return;
+      sums.school += Math.max(0, Number(u.school_count) || 0);
+      sums.scrap += Math.max(0, Number(u.scrap_count) || 0);
+      sums.applied += Math.max(0, Number(u.applied_count) || 0);
+      var sd = kstYmdOfIso(u.signed_up_at);
+      if (sd && Object.prototype.hasOwnProperty.call(dayIdx, sd)) days[dayIdx[sd]].count++;
+      (Array.isArray(u.regions) ? u.regions : []).forEach(function (r) {
+        var k = String(r || '').trim();
+        if (k) regionCount[k] = (regionCount[k] || 0) + 1;
+      });
+      (Array.isArray(u.subject_groups) ? u.subject_groups : []).forEach(function (s) {
+        var k = String(s || '').trim();
+        if (k) subjectCount[k] = (subjectCount[k] || 0) + 1;
+      });
+    });
+    var recentCutoff = t.dayUTC - 6 * 86400000;
+    var errorsRecent = errorLogs.filter(function (e) {
+      var d = toDate(e && e.created_at);
+      return !!d && kstInfo(d).dayUTC >= recentCutoff;
+    }).length;
+    var codeCount = {};
+    errorLogs.forEach(function (e) {
+      var c = String((e && e.error_code) || '').trim() || '기타';
+      codeCount[c] = (codeCount[c] || 0) + 1;
+    });
+    var reportsSorted = reports.slice().sort(function (a, b) {
+      return String((b && b.created_at) || '').localeCompare(String((a && a.created_at) || ''));
+    });
+    var maxDay = 1;
+    days.forEach(function (d) { if (d.count > maxDay) maxDay = d.count; });
+    return {
+      totalUsers: users.length,
+      recent7Signups: days.reduce(function (acc, d) { return acc + d.count; }, 0),
+      days: days,
+      maxDay: maxDay,
+      sums: sums,
+      userCount: users.length,
+      topRegions: topOfCount(regionCount, 5),
+      topSubjects: topOfCount(subjectCount, 5),
+      errorCount: errorLogs.length,
+      errorsRecent: errorsRecent,
+      topCodes: topOfCount(codeCount, 5),
+      reportCount: reportsSorted.length,
+      reports: reportsSorted
+    };
+  }
+
+  function adminBarListHTML(items, emptyText, unit) {
+    if (!items.length) return '<div class="fallback-box">' + esc(emptyText) + '</div>';
+    var max = 1;
+    items.forEach(function (x) { if (x.count > max) max = x.count; });
+    return '<div class="stat-bars">' + items.map(function (x) {
+      var pct = Math.max(6, Math.round((x.count / max) * 100));
+      return '<div class="stat-bar-row"><span class="stat-bar-name">' + esc(x.name) + '</span>'
+        + '<span class="stat-bar-track"><span class="stat-bar-fill" style="width:' + pct + '%"></span></span>'
+        + '<span class="stat-bar-num">' + fmtNum(x.count) + esc(unit || '명') + '</span></div>';
+    }).join('') + '</div>';
+  }
+
+  function renderAdminStatsView() {
+    var html = '<section class="section-head admin-stats-head">'
+      + '<button type="button" class="link-inline admin-back" data-action="close-admin-stats">‹ 설정으로</button>'
+      + '<h1 class="page-title">운영 통계</h1>'
+      + '<p class="page-sub">관리자 전용 · 개인정보 없는 익명 집계만 보여요</p>'
+      + '</section>';
+    if (!currentAuthUid()) {
+      return html + '<div class="fallback-box">관리자로 로그인하면 운영 통계를 볼 수 있어요.</div>';
+    }
+    if (adminData.loading && !adminData.loaded) {
+      return html + '<div class="boot"><div class="sk sk-title"></div><div class="sk sk-card"></div></div>';
+    }
+    if (adminData.failed) {
+      return html + '<div class="fallback-box">통계를 불러오지 못했어요. Supabase SQL(<b>supabase-v43-stats-and-errors.sql</b>)을 실행했는지 확인한 뒤 다시 시도해 주세요.</div>'
+        + '<button type="button" class="btn btn-ghost btn-block" data-action="reload-admin-stats">다시 불러오기</button>';
+    }
+    var st = computeAdminStats(adminData.users, adminData.reports, adminData.errorLogs, new Date());
+    var signupBars = st.days.map(function (d) {
+      var h = d.count ? Math.max(10, Math.round((d.count / st.maxDay) * 100)) : 3;
+      return '<div class="stat-day"><span class="stat-day-num">' + (d.count ? fmtNum(d.count) : '') + '</span>'
+        + '<span class="stat-day-bar-wrap"><span class="stat-day-bar' + (d.count ? '' : ' is-zero') + '" style="height:' + h + '%"></span></span>'
+        + '<span class="stat-day-label">' + esc(d.label) + '</span></div>';
+    }).join('');
+
+    html += '<div class="stat-grid">'
+      + '<div class="stat-card" id="statUsers"><span class="stat-label">가입자 수</span><span class="stat-value">' + fmtNum(st.totalUsers) + '<small>명</small></span><span class="stat-sub">최근 7일 가입 ' + fmtNum(st.recent7Signups) + '명</span></div>'
+      + '<div class="stat-card" id="statErrors"><span class="stat-label">오류 건수</span><span class="stat-value">' + fmtNum(st.errorCount) + '<small>건</small></span><span class="stat-sub">최근 7일 ' + fmtNum(st.errorsRecent) + '건 · 제보 ' + fmtNum(st.reportCount) + '건</span></div>'
+      + '</div>';
+    html += '<section class="stat-panel" id="statTrend"><h2 class="stat-title">최근 7일 가입 추이</h2><div class="stat-days">' + signupBars + '</div></section>';
+    html += '<section class="stat-panel" id="statAverages"><h2 class="stat-title">사용자별 평균 · 합계</h2><div class="stat-metrics">'
+      + '<div class="stat-metric"><span>등록 학교</span><b>평균 ' + fmtAvg(st.sums.school, st.userCount) + ' · 합계 ' + fmtNum(st.sums.school) + '</b></div>'
+      + '<div class="stat-metric"><span>스크랩</span><b>평균 ' + fmtAvg(st.sums.scrap, st.userCount) + ' · 합계 ' + fmtNum(st.sums.scrap) + '</b></div>'
+      + '<div class="stat-metric"><span>지원 완료</span><b>평균 ' + fmtAvg(st.sums.applied, st.userCount) + ' · 합계 ' + fmtNum(st.sums.applied) + '</b></div>'
+      + '</div></section>';
+    html += '<div class="stat-two">'
+      + '<section class="stat-panel" id="statRegions"><h2 class="stat-title">주요 지역(시·도) TOP</h2>' + adminBarListHTML(st.topRegions, '아직 지역 통계가 없어요', '명') + '</section>'
+      + '<section class="stat-panel" id="statSubjects"><h2 class="stat-title">과목군 TOP</h2>' + adminBarListHTML(st.topSubjects, '아직 과목군 통계가 없어요', '명') + '</section>'
+      + '</div>';
+    html += '<section class="stat-panel" id="statErrorCodes"><h2 class="stat-title">오류 코드 TOP</h2>' + adminBarListHTML(st.topCodes, '아직 기록된 주요 오류가 없어요', '건') + '</section>';
+    html += '<section class="stat-panel" id="adminReportList"><h2 class="stat-title">오류 제보 목록 <span class="stat-count">' + fmtNum(st.reportCount) + '건</span></h2>';
+    if (!st.reports.length) html += '<div class="fallback-box">아직 받은 오류 제보가 없어요.</div>';
+    else html += '<div class="report-list">' + st.reports.slice(0, 50).map(function (r) {
+      var when = r.created_at ? String(r.created_at).slice(0, 16).replace('T', ' ') : '';
+      return '<div class="report-item">'
+        + '<div class="report-head"><span class="report-tab">' + esc(r.tab_name || '화면 미상') + '</span><span class="report-time">' + esc(when) + '</span><span class="report-ver">v' + esc(r.app_version || '?') + '</span></div>'
+        + '<div class="report-msg">' + esc(r.message || '(메모 없음)') + '</div>'
+        + (r.last_error ? '<div class="report-err">최근 오류: ' + esc(String(r.last_error).slice(0, 160)) + '</div>' : '')
+        + (r.device_info ? '<div class="report-dev">' + esc(String(r.device_info).slice(0, 140)) + '</div>' : '')
+        + '</div>';
+    }).join('') + '</div>';
+    html += '</section>';
+    html += '<p class="privacy-note stat-privacy">' + ICON.shield + '개인정보·지원서 원문·수업명·실제 학교명 원문은 수집하지 않습니다.</p>';
+    return html;
+  }
+
+  function safeQuery(promise) {
+    return Promise.resolve(promise).then(function (res) {
+      return { data: (res && res.data) ? res.data : null, error: (res && res.error) ? res.error : null };
+    }).catch(function (e) { return { data: null, error: e || new Error('query-failed') }; });
+  }
+
+  function loadAdminStats() {
+    if (adminData.loading) return;
+    if (!currentAuthUid()) { adminData.loading = false; adminData.loaded = false; renderView(); return; }
+    adminData.loading = true;
+    adminData.failed = false;
+    if (state.ui.statsOpen && state.tab === 'settings') renderView();
+    ensureAuthClient().then(function (client) {
+      return Promise.all([
+        safeQuery(client.from('user_usage_stats').select('*').order('updated_at', { ascending: false }).limit(1000)),
+        safeQuery(client.from('error_reports').select('*').order('created_at', { ascending: false }).limit(100)),
+        safeQuery(client.from('app_error_logs').select('*').order('created_at', { ascending: false }).limit(1000))
+      ]).then(function (rs) {
+        adminData.loading = false;
+        adminData.loaded = true;
+        adminData.fetchedAt = Date.now();
+        adminData.failed = !!(rs[0].error || rs[1].error || rs[2].error);
+        adminData.users = Array.isArray(rs[0].data) ? rs[0].data : [];
+        adminData.reports = Array.isArray(rs[1].data) ? rs[1].data : [];
+        adminData.errorLogs = Array.isArray(rs[2].data) ? rs[2].data : [];
+        if (state.ui.statsOpen && state.tab === 'settings') renderView();
+      });
+    }).catch(function () {
+      adminData.loading = false;
+      adminData.loaded = true;
+      adminData.failed = true;
+      if (state.ui.statsOpen && state.tab === 'settings') renderView();
+    });
+  }
+
+  function openAdminStats() {
+    if (!isAdminNow()) { toast('관리자만 볼 수 있어요', 'warn'); return; }
+    state.ui.statsOpen = true;
+    adminData.loaded = false;
+    adminData.failed = false;
+    adminData.loading = false;
+    renderView();
+    try { window.scrollTo(0, 0); } catch (e) {}
+    loadAdminStats();
+  }
+  function closeAdminStats() {
+    state.ui.statsOpen = false;
+    renderView();
+    try { window.scrollTo(0, 0); } catch (e) {}
+  }
+  function reloadAdminStats() {
+    adminData.loaded = false;
+    adminData.failed = false;
+    adminData.loading = false;
+    loadAdminStats();
+  }
+
+  /* --- 익명 이용 통계 upsert (로그인 상태에서만 · 변경 시 · 최대 1회/분) --- */
+  var usageSync = { timer: null, lastAt: 0, lastHash: '', inFlight: false, pending: false, disabled: false };
+
+  function buildUsageStatsPayload() {
+    var u = authState.user;
+    if (!u || !u.id) return null;
+    var schoolKeys = {};
+    (state.events || []).forEach(function (ev) {
+      if (!ev || (ev.evType && ev.evType !== 'class')) return;
+      var k = normSchoolKey(ev.school || '');
+      if (k) schoolKeys[k] = true;
+    });
+    var regions = {};
+    (state.settings.regions || []).forEach(function (r) {
+      var v = String(r || '').trim();
+      if (v && STANDARD_SIDO.indexOf(v) !== -1) regions[v] = true;
+    });
+    (state.scraps || []).forEach(function (sc) {
+      var p = getPosting(sc && sc.id);
+      if (p && p.sido && STANDARD_SIDO.indexOf(p.sido) !== -1) regions[p.sido] = true;
+    });
+    var subjects = {};
+    (state.settings.subjects || []).forEach(function (s) {
+      var v = String(s || '').trim().slice(0, 30);
+      if (v) subjects[v] = true;
+    });
+    (state.scraps || []).forEach(function (sc) {
+      var p = getPosting(sc && sc.id);
+      if (!p) return;
+      var lab = String(p.subjectGroupLabel || p.subjectGroupKey || '').trim().slice(0, 40);
+      if (lab) subjects[lab] = true;
+    });
+    return {
+      user_id: u.id,
+      signed_up_at: (u.created_at && toDate(u.created_at)) ? new Date(u.created_at).toISOString() : new Date().toISOString(),
+      school_count: Object.keys(schoolKeys).length,
+      scrap_count: (state.scraps || []).length,
+      applied_count: (state.scraps || []).filter(function (s) { return !!(s && s.applied); }).length,
+      regions: Object.keys(regions).slice(0, 20),
+      subject_groups: Object.keys(subjects).slice(0, 30),
+      updated_at: new Date().toISOString()
+    };
+  }
+
+  function scheduleUsageSync(delayMs) {
+    if (!authState.user || usageSync.disabled) return;
+    if (!getAuthConfig().configured) return;
+    if (usageSync.timer) clearTimeout(usageSync.timer);
+    var wait = (typeof delayMs === 'number' && delayMs > 0) ? delayMs : 2500;
+    usageSync.timer = setTimeout(function () { usageSync.timer = null; pushUsageStats(); }, wait);
+  }
+
+  function pushUsageStats() {
+    if (!authState.user || usageSync.disabled) return;
+    if (!getAuthConfig().configured) return;
+    if (usageSync.inFlight) { usageSync.pending = true; return; }
+    var payload = buildUsageStatsPayload();
+    if (!payload) return;
+    var hash = [payload.user_id, payload.school_count, payload.scrap_count, payload.applied_count,
+      payload.regions.join(','), payload.subject_groups.join(',')].join('|');
+    if (hash === usageSync.lastHash) return;
+    var now = Date.now();
+    var since = now - usageSync.lastAt;
+    if (usageSync.lastAt && since < 60000) {
+      scheduleUsageSync(60000 - since + 50);
+      return;
+    }
+    usageSync.inFlight = true;
+    ensureAuthClient().then(function (client) {
+      return Promise.resolve(client.from('user_usage_stats').upsert(payload, { onConflict: 'user_id' })).then(function (res) {
+        usageSync.inFlight = false;
+        if (res && res.error) { usageSync.disabled = true; return; } /* 테이블 미생성 등 → 조용히 스킵 */
+        usageSync.lastAt = Date.now();
+        usageSync.lastHash = hash;
+        if (usageSync.pending) { usageSync.pending = false; scheduleUsageSync(60000); }
+      });
+    }).catch(function () {
+      usageSync.inFlight = false;
+      usageSync.disabled = true;
+    });
+  }
+
+  /* ------------------------------------------------------------------ */
   /* v4.2.2 · 카카오 간편로그인 (Supabase Auth · 선택 기능)                 */
   /*   - 공개 URL·anon 키는 배포 시 window.SUUPMOA_SUPABASE_URL /          */
   /*     window.SUUPMOA_SUPABASE_ANON_KEY (또는 meta/config)로 주입된다.    */
@@ -8346,17 +9512,26 @@
   function handleAuthSession(session, event) {
     var user = session && session.user ? session.user : null;
     authState.user = user;
+    /* v4.3 · 사용자가 바뀌면 관리자 판별·익명 통계 동기화 상태를 새로 맞춘다 */
+    adminState.checkedFor = ''; adminState.checking = false; adminState.isAdmin = false;
+    usageSync.lastAt = 0; usageSync.lastHash = ''; usageSync.disabled = false; usageSync.pending = false;
+    if (usageSync.timer) { clearTimeout(usageSync.timer); usageSync.timer = null; }
     try {
       if (user) localStorage.setItem(AUTH_SESSION_HINT_KEY, '1');
       else if (event === 'SIGNED_OUT') localStorage.removeItem(AUTH_SESSION_HINT_KEY);
     } catch (e) {}
+    var closedPrompt = false;
     if (user) {
       cleanupAuthRedirectUrl();
       fetchAuthProfile(user.id);
+      scheduleUsageSync(600); /* v4.3 · 로그인 상태에서만 익명 통계 upsert */
+      if (state.ui.loginPrompt) { state.ui.loginPrompt = null; closedPrompt = true; } /* 로그인되면 안내 팝업 닫기 */
     } else {
       authState.profile = null;
+      if (state.ui.statsOpen) state.ui.statsOpen = false;
     }
     refreshAuthViews();
+    if (closedPrompt) renderModal();
   }
 
   function initAuth() {
@@ -8375,6 +9550,8 @@
     }).catch(function () {
       authState.loading = false;
       authState.error = '로그인 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
+      recordLastError(authState.error);
+      logAppError('auth_session_failed', '설정');
       refreshAuthViews();
     });
   }
@@ -8392,12 +9569,16 @@
         authState.loading = false;
         if (res && res.error) {
           authState.error = '카카오 로그인을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.';
+          recordLastError(res.error.message || res.error.code || authState.error);
+          logAppError('kakao_login_start_failed', '설정');
         }
         refreshAuthViews();
       });
     }).catch(function () {
       authState.loading = false;
       authState.error = '로그인을 준비하지 못했어요. 인터넷 연결을 확인해 주세요.';
+      recordLastError(authState.error);
+      logAppError('kakao_login_start_failed', '설정');
       refreshAuthViews();
     });
   }
@@ -8412,17 +9593,21 @@
       authState.loading = false;
       authState.user = null;
       authState.profile = null;
+      adminState.checkedFor = ''; adminState.isAdmin = false;
+      state.ui.statsOpen = false;
       try { localStorage.removeItem(AUTH_SESSION_HINT_KEY); } catch (e) {}
       refreshAuthViews();
       toast('로그아웃했어요');
     }).catch(function () {
       authState.loading = false;
+      logAppError('auth_logout_failed', '설정');
       refreshAuthViews();
     });
   }
 
   function refreshAuthViews() {
     try {
+      if (state.ui.loginPrompt) renderModal();
       if (state.tab === 'settings' && !state.ui.detailId && !state.ui.onboarding && !state.ui.confirm) {
         renderView();
       }
@@ -8460,7 +9645,7 @@
       body = '<div class="auth-actions"><button type="button" class="btn btn-primary btn-sm kakao-login-btn" data-action="auth-kakao-login">카카오로 로그인</button></div>'
         + '<p class="auth-sub">사진 자동 입력 같은 유료 기능을 쓸 때 필요해요. 지금도 공고 보기·달력·지원서 자동 점검은 로그인 없이 쓸 수 있어요.</p>';
     }
-    if (authState.error) body += '<p class="auth-err">' + esc(authState.error) + '</p>';
+    if (authState.error) body += '<p class="auth-err">' + esc(authState.error) + ' <button type="button" class="link-inline" data-action="open-error-report">오류 제보하기</button></p>';
     return '<section class="settings-card auth-card" aria-labelledby="setAuth" id="authCard">'
       + '<h2 class="set-title" id="setAuth">' + ICON.shield + '카카오 간편로그인</h2>'
       + body
