@@ -1373,6 +1373,7 @@ details.manual-details summary { cursor: pointer; font-size: 12.5px; font-weight
 .mail-apply-to b { font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
 .mail-apply-subject { width: 100%; font-size: 12.5px; font-weight: 600; color: var(--brand-dark); overflow-wrap: anywhere; }
 .mail-apply-btn { background: var(--brand-soft); color: var(--brand-dark); font-weight: 800; }
+.mail-copy-btn { margin-top: 8px; }
 
 
 
@@ -1414,6 +1415,15 @@ details.manual-details summary { cursor: pointer; font-size: 12.5px; font-weight
 .todo-clear { font-size: 11.5px; font-weight: 700; white-space: nowrap; }
 .todo-desc { margin: 0 0 10px; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
 .todo-list { display: flex; flex-direction: column; gap: 6px; }
+.todo-school-row { flex: 1 1 100%; display: flex; align-items: center; margin: -2px 0 0 30px; }
+.todo-school {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 8px;
+  border: none; border-radius: 999px; background: var(--surface-2); color: var(--ink);
+  font-size: 11.5px; font-weight: 700; line-height: 1.45; text-align: left; overflow-wrap: anywhere;
+}
+.todo-school svg { width: 12px; height: 12px; flex: none; }
+.todo-school.is-link { background: var(--brand-soft); color: var(--brand-dark); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.todo-school.is-unknown { color: var(--muted); font-weight: 600; }
 .todo-row {
   display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
   padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
@@ -1856,3 +1866,12 @@ input[type="date"].input.is-empty { color: transparent; }
   .onboard-sub { font-size: 12px; line-height: 1.45; }
   .onboard-sub br { display: none; }
 }
+
+/* v4.2.3 · 처음 방문 설정 안내 */
+.setup-guide {
+  display: flex; align-items: flex-start; gap: 8px;
+  margin: 0 0 10px; padding: 10px 12px; border-radius: 14px;
+  background: var(--brand-soft); color: var(--ink); font-size: 12.5px; line-height: 1.5;
+  word-break: keep-all;
+}
+.setup-guide svg { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--brand-dark); }

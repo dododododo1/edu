@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.2.2';
+  var APP_VERSION = '4.2.3';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -31,6 +31,8 @@
   var LS_TODOS = 'afterschool.todos.v1';
   var LS_WATCH = 'afterschool.watchlinks.v1';
   var LS_ONBOARD = 'suupmoa.onboarded.v1';
+  var LS_SETUP_DONE = 'suupmoa.setupDone.v1';
+  var LS_START_CHOSEN = 'suupmoa.startChosen.v1';
   var SUBJECT_GROUPS_URL = './data/subject-groups.json';
 
   /* 내 보유 서류 체크리스트 (민감 서류 원본은 저장하지 않음 — 체크 상태만 기기 보관) */
@@ -155,7 +157,7 @@
   var START_SCREEN_LABEL = { scraps: '스크랩', calendar: '내 캘린더', recommend: '맞춤 추천' };
 
   var DEFAULT_SETTINGS = {
-    startScreen: 'scraps',
+    startScreen: 'recommend',
     regions: [],
     subRegions: [],
     levels: [],
@@ -203,10 +205,10 @@
   };
 
   var TABS = [
-    { id: 'scraps', label: '스크랩', icon: ICON.bookmark },
     { id: 'recommend', label: '맞춤 추천', icon: ICON.star },
     { id: 'postings', label: '전체 공고', icon: ICON.list },
     { id: 'calendar', label: '내 캘린더', icon: ICON.calendar },
+    { id: 'scraps', label: '스크랩', icon: ICON.bookmark },
     { id: 'settings', label: '설정', icon: ICON.gear }
   ];
 
@@ -441,16 +443,21 @@
   }
 
   function loadSettings() {
+    var out = normalizeSettings(null);
     try {
       var raw = localStorage.getItem(LS_SETTINGS);
-      if (raw) return normalizeSettings(JSON.parse(raw));
+      if (raw) out = normalizeSettings(JSON.parse(raw));
+      /* v4.2.3 · 예전 기본값(스크랩)은 ‘첫 화면 선택’에서 직접 바꿔 둔 적이 없으면 새 기본값(맞춤 추천)으로 */
+      if (out.startScreen === 'scraps' && localStorage.getItem(LS_START_CHOSEN) !== '1') out.startScreen = 'recommend';
     } catch (e) {}
-    return normalizeSettings(null);
+    return out;
   }
 
   function saveSettings() {
     try {
       localStorage.setItem(LS_SETTINGS, JSON.stringify(state.settings));
+      /* v4.2.3 · 맞춤 조건을 하나라도 저장하면 ‘설정 마침’으로 보고 다음부터 맞춤 추천으로 연다 */
+      if (hasSetupPrefs(state.settings)) markSetupDone(true);
       return true;
     } catch (e) {
       toast('설정을 저장하지 못했어요 (저장 공간 확인)', 'error');
@@ -693,7 +700,30 @@
       addressQuery: ''
     }
   };
-  state.tab = state.settings.startScreen;
+  /* v4.2.3 · 처음 방문이면 설정부터, 설정을 마치면 맞춤 추천이 첫 화면 */
+  function hasSetupPrefs(s) {
+    s = s || (state && state.settings) || {};
+    return !!((s.regions && s.regions.length) || (s.subRegions && s.subRegions.length) ||
+      (s.levels && s.levels.length) || (s.types && s.types.length) ||
+      (s.subjects && s.subjects.length) || (s.days && s.days.length) ||
+      (s.keywords && s.keywords.length));
+  }
+  function isSetupDone() {
+    try {
+      var v = localStorage.getItem(LS_SETUP_DONE);
+      if (v === '1') return true;
+      if (v === '0') return false;
+    } catch (e) {}
+    return hasSetupPrefs(state && state.settings);
+  }
+  function markSetupDone(on) {
+    try { localStorage.setItem(LS_SETUP_DONE, on ? '1' : '0'); } catch (e) {}
+  }
+  function initialTab() {
+    if (!isSetupDone()) return 'settings';
+    return state.settings.startScreen || 'recommend';
+  }
+  state.tab = initialTab();
   if (state.settings.baseLocation && state.settings.baseLocation.mode) state.ui.baseMode = state.settings.baseLocation.mode;
   if (state.settings.baseLocation && state.settings.baseLocation.mode === 'sgg') {
     state.ui.baseSido = state.settings.baseLocation.sido || '서울';
@@ -766,6 +796,7 @@
       state.loading = false;
       state.loaded = !state.postingsError;
       syncRegionsFromData();
+      hydrateTodoSchools();
       render();
     });
   }
@@ -1459,11 +1490,11 @@
     var p = getPosting(id);
     if (!p) return;
     if (analyzePosting(p).ambiguousSchedule) {
-      toast('복합 공고라 자동 시간표가 불확실해 미리 올릴 수 없어요 · 원문에서 요일 확인 후 ‘내 캘린더에 추가’로 넣어 주세요', 'warn', 3600);
+      toast('복합 공고라 자동 시간표가 불확실해 겹치는지 미리 볼 수 없어요 · 원문에서 요일 확인 후 ‘내 캘린더에 추가’로 넣어 주세요', 'warn', 3600);
       return;
     }
     if (!postingPreviewSchedules(p).length) {
-      toast('시간표 미기재 — 이 공고는 수업 시간이 확인되지 않아 미리 올려볼 수 없어요', 'warn', 3200);
+      toast('시간표 미기재 — 이 공고는 수업 시간이 확인되지 않아 겹치는지 미리 볼 수 없어요', 'warn', 3200);
       return;
     }
     if (state.previewPostings.indexOf(id) === -1) state.previewPostings.push(id);
@@ -1471,7 +1502,7 @@
     state.ui.calWeekOffset = targetOff;
     switchTab('calendar');
     var jumpNote = (targetOff && targetOff > 0) ? (' · ' + fmtYmdShort(weekInfo(targetOff).monday) + ' 주부터') : '';
-    toast('내 시간표에 미리 올려봤어요 · ' + state.previewPostings.length + '건' + jumpNote, 'ok', 3000);
+    toast('겹치는지 미리 보기 · ' + state.previewPostings.length + '건' + jumpNote, 'ok', 3000);
   }
   function previewScrapAll() {
     var added = 0;
@@ -1479,7 +1510,7 @@
       if (!getScrap(p.id)) { state.scraps.push({ id: p.id, applied: false, savedAt: new Date().toISOString() }); added++; }
     });
     if (added) { saveScraps(); renderTabbar(); }
-    toast(added ? ('가상 공고 ' + added + '건을 스크랩에 담았어요') : '이미 모두 스크랩에 담겨 있어요', added ? 'ok' : 'warn');
+    toast(added ? ('미리 보기 공고 ' + added + '건을 스크랩에 담았어요') : '이미 모두 스크랩에 담겨 있어요', added ? 'ok' : 'warn');
   }
 
   /* 직선거리: 기준 위치(구·시·군 / 동 / 특정 주소지·학교) → 없으면 같은 요일 내 수업 중 가장 가까운 곳 */
@@ -1508,8 +1539,7 @@
   function hasPreferences() {
     var s = state.settings;
     return !!(s.regions.length || s.subRegions.length || s.levels.length || s.types.length ||
-      s.subjects.length || s.days.length || s.keywords.length ||
-      s.baseLocation || (s.maxDistanceKm !== null && s.maxDistanceKm !== undefined));
+      s.subjects.length || s.days.length || s.keywords.length);
   }
 
   function scorePosting(p, now) {
@@ -1591,12 +1621,8 @@
     else if (dl.status === 'soon') { score += 8; reasons.push('마감 임박(D-' + dl.daysLeft + ')'); }
     else if (dl.status === 'open' && dl.daysLeft <= 7) { score += 4; reasons.push('마감 D-' + dl.daysLeft); }
 
-    var dist = distanceInfo(p);
-    if (dist) {
-      if (dist.km <= 3) { score += 15; reasons.push('가까움'); }
-      else if (dist.km <= 6) { score += 10; reasons.push('가까움'); }
-      else if (dist.km <= 10) { score += 5; }
-    }
+    /* v4.2.3 · 거리/기준 위치 기능은 화면에서 숨겨 추천 점수·이유에도 쓰지 않는다 */
+    var dist = null;
 
     if (p.scheduleConfidence === 'high') score += 5;
     else if (p.scheduleConfidence === 'medium') score += 2;
@@ -1616,7 +1642,6 @@
       if (dl.status === 'closed') return; // 진행 중인 공고만
       if ((s.regions.length || s.subRegions.length) && !matchesArea(p, s.regions, s.subRegions)) return;
       var r = scorePosting(p, now);
-      if (s.maxDistanceKm && r.dist && r.dist.km > s.maxDistanceKm) return;
       if ((s.levels.length || s.types.length || s.keywords.length || s.subjects.length || s.days.length) && r.score < 0) return;
       list.push({ p: p, score: r.score, reasons: r.reasons, dist: r.dist, conflict: r.conflict, deadline: r.deadline });
     });
@@ -1958,7 +1983,7 @@
     return '<span class="status status-unknown"><span class="status-dot"></span>요일 확인 필요</span>';
   }
 
-  /* 추천 이유 등 캡션 한 줄: 시간 겹침 없음 · 오늘 마감 · 직선 5.1km */
+  /* 추천 이유 등 캡션 한 줄: 시간 겹침 없음 · 오늘 마감 (v4.2.3 · 거리 표시는 숨김) */
   function cardCaptionHTML(p, dl, reasons, dist) {
     var parts = [];
     if (reasons && reasons.length) {
@@ -1968,7 +1993,6 @@
     } else {
       parts.push(deadlineFootText(p));
     }
-    if (dist) parts.push((dist.ref ? dist.ref + ' ' : '') + fmtKm(dist.km));
     return '<div class="card-caption">' + parts.map(function (p) {
       var e = esc(p);
       if (/^비슷한 과목/.test(p)) return '<span class="reason-badge similar-reason">' + e + '</span>';
@@ -2130,7 +2154,7 @@
     var html = '<section class="section-head"><h1 class="page-title">스크랩</h1><p class="page-sub">저장한 공고를 마감 빠른 순으로</p></section>'
       + summaryCardHTML('스크랩', '전체 <b class="snum">' + total + '</b>건 · 미지원 <b class="snum">' + open + '</b>건 · 지원완료 <b class="snum mint">' + done + '</b>건')
       + '<div class="scrap-tools">'
-      +   '<button type="button" class="btn btn-ghost btn-sm" data-action="open-draft-helper">' + ICON.save + '초안 도우미(무료 템플릿)</button>'
+      +   '<button type="button" class="btn btn-ghost btn-sm" data-action="open-draft-helper">' + ICON.save + '초안 도우미</button>'
       +   '<button type="button" class="btn btn-ghost btn-sm" data-action="open-watchlinks">' + ICON.bookmark + '관심 게시판 링크</button>'
       + '</div>';
 
@@ -2208,8 +2232,6 @@
     if (s.levels.length) prefParts.push(s.levels.map(shortLevelLabel).join('·'));
     if (s.types.length) prefParts.push(s.types.join('·'));
     if (s.keywords.length) prefParts.push(s.keywords.join(', '));
-    if (s.baseLocation) prefParts.push('기준 ' + s.baseLocation.label);
-    if (s.maxDistanceKm) prefParts.push(s.maxDistanceKm + 'km 이내');
     prefParts.push('이동 여유 ' + s.travelBuffer + '분');
 
     var html = '<section class="section-head">'
@@ -2296,8 +2318,7 @@
     var sortOpts = [
       ['deadline', '마감임박순'],
       ['latest', '최신순'],
-      ['pay', '강사료 높은순'],
-      ['distance', '가까운순']
+      ['pay', '강사료 높은순']
     ].map(function (o) {
       return '<option value="' + o[0] + '"' + (f.sort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
     }).join('');
@@ -2329,11 +2350,11 @@
       +     '<button type="button" class="btn btn-primary search-go" data-action="run-search">검색</button>'
       +   '</div>'
       +   '<div class="filter-section">'
-      +     '<div class="filter-label-row"><span class="field-label">지역 (시·도 → 구·시·군 다중 선택)</span>'
+      +     '<div class="filter-label-row"><span class="field-label">지역 (복수 선택 가능)</span>'
       +       ((f.regions.length || f.sggs.length) ? '<button type="button" class="link-inline" data-action="clear-regions">지역 초기화</button>' : '')
       +     '</div>'
       +     '<div class="chip-row">' + regionChips + '</div>'
-      +     (subPanels ? '<div class="sub-panels">' + subPanels + '</div>' : '<p class="filter-hint">시·도를 고르면 구·시·군을 세부 선택할 수 있어요.</p>')
+      +     (subPanels ? '<div class="sub-panels">' + subPanels + '</div>' : '')
       +   '</div>'
       +   '<div class="filter-grid">'
       +     '<label class="field"><span class="field-label">학교급</span><select class="input" data-filter="level" aria-label="학교급 필터">' + levelOpts + '</select></label>'
@@ -2341,18 +2362,18 @@
       +     '<label class="field"><span class="field-label">정렬</span><select class="input" data-filter="sort" aria-label="정렬">' + sortOpts + '</select></label>'
       +   '</div>'
       +   '<div class="filter-section">'
-      +     '<div class="filter-label-row"><span class="field-label">요일 (다중 선택)</span><span class="filter-mode-hint" id="dayModeHint">선택한 요일 중 하루라도 포함 (OR)</span></div>'
+      +     '<div class="filter-label-row"><span class="field-label">요일 (복수 선택 가능)</span></div>'
       +     '<div class="chip-row">' + dayChips + '</div>'
       +   '</div>'
       +   '<div class="filter-section">'
-      +     '<div class="filter-label-row"><span class="field-label">방과후 과목 (다중 선택)</span><span class="filter-mode-hint" id="subjectModeHint">과목은 하나라도 포함 (OR) · 요일과 함께 (AND)</span></div>'
+      +     '<div class="filter-label-row"><span class="field-label">방과후 과목 (복수 선택 가능)</span></div>'
       +     '<div class="chip-row subject-chips">' + subjectChips + '</div>'
-      +     '<div class="kw-add-row"><input type="text" class="input" id="filterKwInput" placeholder="과목·키워드 직접 입력 후 Enter" autocomplete="off"><button type="button" class="btn btn-ghost btn-sm" data-action="filter-kw-add">추가</button></div>'
+      +     '<div class="kw-add-row"><input type="text" class="input" id="filterKwInput" placeholder="과목·검색어 직접 입력" autocomplete="off"><button type="button" class="btn btn-ghost btn-sm" data-action="filter-kw-add">추가</button></div>'
       +   '</div>'
       +   '<label class="switch-row"><input type="checkbox" class="switch-input" data-filter="includeClosed"' + (f.includeClosed ? ' checked' : '') + '>'
       +     '<span class="switch-ui" aria-hidden="true"></span><span>마감된 공고 포함</span></label>'
       +   '<label class="switch-row"><input type="checkbox" class="switch-input" data-filter="includeHidden"' + (f.includeHidden ? ' checked' : '') + '>'
-      +     '<span class="switch-ui" aria-hidden="true"></span><span>기간제교원 등 기본 숨김 포함</span></label>'
+      +     '<span class="switch-ui" aria-hidden="true"></span><span>기간제·기타 공고도 보기</span></label>'
       +   '<div class="filter-apply-row"><button type="button" class="btn btn-primary btn-block apply-btn" data-action="apply-filters">적용</button></div>'
       + '</section>'
       + '<div class="result-bar" id="postingsResults"><span class="result-count" id="postingsCount"></span><span class="result-hint" id="postingsHint"></span></div>'
@@ -2560,14 +2581,14 @@
       + '<p class="page-sub">이번 주 수업 시간표</p></section>'
       + (state.postingsError ? errorBannerHTML('공고 데이터를 불러오지 못했어요.', state.postingsError) : '');
 
-    /* v4.1 · 가상 매칭 미리보기 배너 (메모리 전용) */
+    /* v4.1 · 겹치는지 미리 보기 배너 (메모리 전용) */
     if (pvList.length) {
       var cf = matchSummary.conflicts;
       var cfItems = cf.slice(0, 2).map(function (c) {
-        return esc((c.posting.school || '공고')) + ' ↔ ' + esc(c.event ? (c.event.school || '내 수업') : (c.postingB ? (c.postingB.school || '가상 공고') : '가상 공고')) + (c.ymd ? ' (' + fmtYmdMdDow(c.ymd) + ')' : '');
+        return esc((c.posting.school || '공고')) + ' ↔ ' + esc(c.event ? (c.event.school || '내 수업') : (c.postingB ? (c.postingB.school || '미리 보기 공고') : '미리 보기 공고')) + (c.ymd ? ' (' + fmtYmdMdDow(c.ymd) + ')' : '');
       }).join('<br>');
       html += '<div class="preview-banner' + (cf.length ? ' has-conflict' : '') + '" id="previewBanner" role="status">'
-        + '<div class="preview-banner-head">' + ICON.info + '<b>미리 넣어 보기 ' + pvList.length + '건</b>'
+        + '<div class="preview-banner-head">' + ICON.info + '<b>겹치는지 미리 보기 ' + pvList.length + '건</b>'
         + '<span class="preview-overlap ' + (cf.length ? 'conflict' : 'free') + '">' + (cf.length ? '겹침 ' + cf.length + '건' : '겹침 없음') + '</span></div>'
         + (cf.length ? '<div class="preview-conflict-list">' + cfItems + (cf.length > 2 ? ' 외 ' + (cf.length - 2) + '건' : '') + '</div>' : '')
         + '<div class="preview-chips">' + pvList.map(function (p) {
@@ -2583,7 +2604,7 @@
     }
 
     html += summaryCardHTML('내 캘린더', weekLabel + ' 수업 <b class="snum">' + realOccs.length + '</b>개 · 오전 <b class="snum">' + amCount + '</b> · 오후 <b class="snum">' + pmCount + '</b>'
-      + (virtOccs.length ? ' · 가상 <b class="snum">' + virtOccs.length + '</b>' : ''))
+      + (virtOccs.length ? ' · 미리 보기 <b class="snum">' + virtOccs.length + '</b>' : ''))
       + '<div class="cal-weekbar">'
       +   '<button type="button" class="btn btn-ghost btn-sm cal-week-prev" data-action="cal-week" data-offset="' + (wk.offset - 1) + '" aria-label="이전 주">‹</button>'
       +   '<span class="cal-week-label">' + esc(wk.monday.slice(0, 4) + '.' + wk.monday.slice(5).replace('-', '.') + ' ~ ' + wk.sunday.slice(5).replace('-', '.')) + '</span>'
@@ -2619,7 +2640,7 @@
       + '<span class="legend-item"><span class="legend-dot am"></span>오전</span>'
       + '<span class="legend-item"><span class="legend-dot pm"></span>오후</span>'
       + '<span class="legend-item legend-today">수업 ' + realOccs.length + '개</span>'
-      + (virtOccs.length ? '<span class="legend-item legend-virtual"><span class="legend-dot virtual"></span>가상 ' + virtOccs.length + '개</span>' : '')
+      + (virtOccs.length ? '<span class="legend-item legend-virtual"><span class="legend-dot virtual"></span>미리 보기 ' + virtOccs.length + '개</span>' : '')
       + '</div>';
 
     if (!occs.length) {
@@ -2723,15 +2744,15 @@
           width = 'calc(100% - 6px)';
         }
         var vacTxt = e.vacation ? '방학 ' : '';
-        var virtTxt = e.virtual ? '가상 공고 ' : '';
-        var aria = (e.virtual ? '가상 ' : '') + fmtYmdMdDow(e.ymd) + ' ' + ampm + ' ' + e.start + '부터 ' + e.end + '까지, ' + virtTxt + vacTxt + (e.school || '수업') + (e.subject ? ', ' + e.subject : '') + (e.ev && e.ev.kind === 'single' ? ', 단발' : '');
+        var virtTxt = e.virtual ? '미리 보기 공고 ' : '';
+        var aria = (e.virtual ? '미리 보기 ' : '') + fmtYmdMdDow(e.ymd) + ' ' + ampm + ' ' + e.start + '부터 ' + e.end + '까지, ' + virtTxt + vacTxt + (e.school || '수업') + (e.subject ? ', ' + e.subject : '') + (e.ev && e.ev.kind === 'single' ? ', 단발' : '');
         var style = 'top:' + top.toFixed(1) + 'px;height:' + height.toFixed(1) + 'px;left:' + left + ';width:' + width;
         var action = e.virtual ? 'open-detail' : 'edit-event';
         var dataId = e.virtual ? e.postingId : e.id;
         return '<button type="button" class="' + cls + '" style="' + style + '" data-action="' + action + '" data-id="' + esc(dataId) + '" data-ymd="' + esc(e.ymd) + '" aria-label="' + esc(aria) + '" title="' + esc(aria) + '">'
           + '<span class="tt-ev-time">' + esc(e.start) + '~<wbr>' + esc(e.end) + '</span>'
           + '<span class="tt-ev-school">'
-          + (e.virtual ? '<span class="tt-ev-vtag">가상</span>' : '')
+          + (e.virtual ? '<span class="tt-ev-vtag">미리</span>' : '')
           + (e.vacation ? '<span class="tt-ev-term">[방학]</span>' : '')
           + '<span class="tt-ev-sname">' + esc(shortSchool(e.school)) + '</span></span>'
           + (e.subject ? '<span class="tt-ev-subject">' + esc(e.subject) + '</span>' : '')
@@ -2764,7 +2785,7 @@
           return '<button type="button" class="ev-row ' + kind + (e.virtual ? ' virtual' : '') + '" data-action="' + action + '" data-id="' + esc(dataId) + '">'
             + '<span class="day-pill">' + esc(DAY_NAMES[e.day] || '?') + '</span>'
             + '<span class="ev-main"><span class="ev-school">'
-            + (e.virtual ? '<span class="vac-badge virtual-badge">가상</span>' : '')
+            + (e.virtual ? '<span class="vac-badge virtual-badge">미리</span>' : '')
             + (e.vacation ? '<span class="vac-badge">[방학]</span>' : '')
             + esc(e.school || '학교 미입력') + '</span><span class="ev-sub">' + esc(fmtYmdShort(e.ymd) + ' · ' + (sub || '과목 미입력')) + '</span></span>'
             + '<span class="ev-time">' + esc(e.start) + ' ~ ' + esc(e.end) + '<small>' + ampm + '</small></span>'
@@ -2848,22 +2869,27 @@
     var levelOptions = getLevelOptions();
 
     var html = '<section class="section-head"><h1 class="page-title">설정</h1>'
-      + '<p class="page-sub">맞춤 추천 조건과 기준 위치</p></section>'
+      + '<p class="page-sub">맞춤 추천 조건</p></section>'
       + (state.postingsError ? errorBannerHTML('공고 데이터를 불러오지 못했어요.', state.postingsError) : '');
+
+    /* v4.2.3 · 처음 방문(설정 전)이면 설정부터 시작 안내 */
+    if (!isSetupDone()) {
+      html += '<div class="setup-guide" id="setupGuide">' + ICON.info + '<div>처음이시면 선호 지역·과목을 고른 뒤 아래 <b>조건 적용 · 맞춤 공고 보기</b>를 누르세요. 다음부터 <b>맞춤 추천</b>이 먼저 열려요.</div></div>';
+    }
 
     /* v4.2.2 · 카카오 간편로그인(선택) — 로그인하지 않아도 앱의 모든 기본 기능은 그대로 쓸 수 있다 */
     html += renderAuthCardHTML();
 
-    /* 첫 화면 선택 (스크랩 / 내 캘린더 / 맞춤 추천) */
+    /* 첫 화면 선택 (맞춤 추천 / 내 캘린더 / 스크랩) — 기본값은 맞춤 추천 */
     html += '<section class="settings-card" aria-labelledby="setStart">'
       + '<h2 class="set-title" id="setStart">' + ICON.home + '첫 화면 선택<span class="set-tag">다음 실행부터 적용</span></h2>'
       + '<p class="set-desc">앱을 열었을 때 가장 먼저 보여줄 화면이에요.</p>'
       + '<div class="radio-group three" role="radiogroup" aria-label="첫 화면 선택">'
-      +   startScreenCard('scraps', '스크랩', '저장한 공고부터')
-      +   startScreenCard('calendar', '내 캘린더', '주간 시간표부터')
       +   startScreenCard('recommend', '맞춤 추천', '조건 맞춤 공고부터')
+      +   startScreenCard('calendar', '내 캘린더', '주간 시간표부터')
+      +   startScreenCard('scraps', '스크랩', '저장한 공고부터')
       + '</div>'
-      + '<p class="hint" id="startHint">현재: 다음 실행 시 ‘' + esc(START_SCREEN_LABEL[s.startScreen] || '스크랩') + '’ 화면으로 열립니다.</p>'
+      + '<p class="hint" id="startHint">현재: 다음 실행 시 ‘' + esc(START_SCREEN_LABEL[s.startScreen] || '맞춤 추천') + '’ 화면으로 열립니다.</p>'
       + '</section>';
 
     /* 맞춤 추천 설정 */
@@ -2871,14 +2897,12 @@
       + '<h2 class="set-title" id="setPrefs">' + ICON.sliders + '맞춤 추천 설정</h2>'
       + '<p class="set-desc">고른 조건은 맞춤 추천에 바로 반영돼요. 바꾸면 자동 저장됩니다.</p>'
 
-      + '<div class="set-block"><span class="field-label">선호 지역 <small class="label-sub">시·도 → 구·시·군 다중 선택</small></span>'
+      + '<div class="set-block"><span class="field-label">선호 지역 <small class="label-sub">복수 선택 가능</small></span>'
       +   '<div class="chip-row">' + REGIONS.map(function (r) { return chipBtn('regions', r, s.regions.indexOf(r) !== -1); }).join('') + '</div>'
-      +   (s.regions.length
-            ? s.regions.map(function (sido) { return settingsSubPanelHTML(sido); }).join('')
-            : '<p class="hint" style="margin-top:8px">서울·경기·인천·부산·대구·대전·광주·세종 8개 시·도 중 고르면 구·시·군을 세부 선택할 수 있어요.</p>')
+      +   (s.regions.length ? s.regions.map(function (sido) { return settingsSubPanelHTML(sido); }).join('') : '')
       + '</div>'
 
-      + '<div class="set-block"><span class="field-label">선호 요일 <small class="label-sub">다중 선택</small></span>'
+      + '<div class="set-block"><span class="field-label">선호 요일 <small class="label-sub">복수 선택 가능</small></span>'
       +   '<div class="chip-row compact">' + [1, 2, 3, 4, 5, 6, 7].map(function (d) {
             var on = s.days.indexOf(d) !== -1;
             return '<button type="button" class="chip small' + (on ? ' on' : '') + '" data-action="toggle-pref" data-kind="days" data-value="' + d + '" aria-pressed="' + on + '">' + DAY_NAMES[d] + '</button>';
@@ -2893,38 +2917,18 @@
       + types.map(function (t) { return chipBtn('types', t, s.types.indexOf(t) !== -1); }).join('')
       + '</div></div>'
 
-      + '<div class="set-block"><span class="field-label">관심 방과후 과목 <small class="label-sub">다중 선택</small></span>'
+      + '<div class="set-block"><span class="field-label">관심 방과후 과목 <small class="label-sub">복수 선택 가능</small></span>'
       +   '<div class="chip-row compact">'
       +   SUBJECT_OPTIONS.map(function (sub) { return chipBtn('subjects', sub, s.subjects.indexOf(sub) !== -1); }).join('')
       +   '</div></div>'
 
       + '<div class="set-block"><label class="field-label" for="kwInput">관심 과목·키워드 직접 추가</label>'
-      +   '<div class="kw-add-row"><input type="text" class="input" id="kwInput" placeholder="예: 수학, 영어, 돌봄, 피아노 (Enter 또는 추가)" autocomplete="off">'
+      +   '<div class="kw-add-row"><input type="text" class="input" id="kwInput" placeholder="예: 수학, 영어, 돌봄, 피아노" autocomplete="off">'
       +   '<button type="button" class="btn btn-ghost btn-sm" data-action="kw-add">추가</button></div>'
       +   '<div class="kw-chips" id="kwChips">' + kwChipsHTML() + '</div>'
       + '</div>'
 
-      + '<div class="set-block"><span class="field-label">기준 위치 <small class="label-sub">3단계 중 선택</small></span>'
-      +   '<div class="seg seg-full base-mode-seg" role="tablist" aria-label="기준 위치 방식">'
-      +     baseModeBtn('sgg', '구·시·군') + baseModeBtn('dong', '동') + baseModeBtn('school', '특정 주소지·학교')
-      +   '</div>'
-      +   '<div id="baseModePanel" class="base-mode-panel">' + renderBaseModePanelHTML(state.ui.baseMode) + '</div>'
-      +   '<div id="baseLocBox" class="base-box" style="margin-top:8px">' + baseLocBoxHTML() + '</div>'
-      +   '<details class="manual-details"><summary>고급 · 위도·경도 직접 입력</summary>'
-      +     '<div class="manual-grid">'
-      +       '<label class="field"><span class="field-label">이름</span><input type="text" class="input" id="baseManName" placeholder="예: 우리 집" value="' + esc(s.baseLocation ? s.baseLocation.label : '') + '"></label>'
-      +       '<label class="field"><span class="field-label">위도 (lat)</span><input type="text" class="input" id="baseManLat" inputmode="decimal" placeholder="37.5665" value="' + esc(s.baseLocation ? s.baseLocation.lat : '') + '"></label>'
-      +       '<label class="field"><span class="field-label">경도 (lng)</span><input type="text" class="input" id="baseManLng" inputmode="decimal" placeholder="126.9780" value="' + esc(s.baseLocation ? s.baseLocation.lng : '') + '"></label>'
-      +     '</div>'
-      +     '<button type="button" class="btn btn-ghost btn-sm" data-action="save-manual-base">좌표로 기준 위치 저장</button>'
-      +   '</details>'
-      + '</div>'
-
-      + '<div class="set-block inline-2">'
-      +   '<label class="field"><span class="field-label">이동 시간 여유 (분)</span><input type="number" class="input" id="travelBuffer" data-setting="travelBuffer" inputmode="numeric" min="0" max="180" step="5" value="' + esc(s.travelBuffer) + '"></label>'
-      +   '<label class="field"><span class="field-label">최대 거리 (km, 선택)</span><input type="number" class="input" id="maxDistanceKm" data-setting="maxDistanceKm" inputmode="decimal" min="0" step="1" placeholder="제한 없음" value="' + esc(s.maxDistanceKm !== null && s.maxDistanceKm !== undefined ? s.maxDistanceKm : '') + '"></label>'
-      + '</div>'
-      + '<p class="hint">수업 사이에 이동할 시간을 넣어 겹침을 판단해요. (기본 15분)</p>'
+      + '<div class="set-block"><label class="field" for="travelBuffer"><span class="field-label">이동 시간 여유 (분)</span><input type="number" class="input" id="travelBuffer" data-setting="travelBuffer" inputmode="numeric" min="0" max="180" step="5" value="' + esc(s.travelBuffer) + '"></label></div>'
       + '</section>';
 
     /* 데이터 현황 — 단 2줄 */
@@ -3028,7 +3032,7 @@
     });
     hits = hits.slice(0, 20);
     if (!hits.length) {
-      box.innerHTML = '<div class="school-hit"><span class="no-hit">후보가 없어요. Enter를 누르면 학교 주소·이름에서 직접 검색해요.</span></div>';
+      box.innerHTML = '<div class="school-hit"><span class="no-hit">후보가 없어요. 검색을 누르면 학교 주소·이름에서 직접 찾아요.</span></div>';
       return;
     }
     box.innerHTML = hits.map(function (e) {
@@ -3099,12 +3103,28 @@
       + '</div>';
   }
 
+  var EMAIL_PATTERN = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/;
+
+  function findEmailInText(text) {
+    var m = EMAIL_PATTERN.exec(String(text || ''));
+    if (!m) return '';
+    return String(m[0]).replace(/^[.,;:]+|[.,;:]+$/g, '');
+  }
+
+  /* v4.2.3 · 이메일 칸(email/applyEmail)이 비어 있거나 형식이 조금 달라도
+     공고 요약·원문 발췌(docs)에서 주소를 찾아낸다. */
   function extractPostingEmail(p) {
     if (!p) return '';
-    if (typeof p.email === 'string' && /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(p.email.trim())) return p.email.trim();
-    var hay = [p.docs, p.descExcerpt, p.title, p.address].filter(Boolean).join(' ');
-    var m = /([A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/.exec(hay);
-    return m ? m[1] : '';
+    var directFields = [p.email, p.applyEmail, p.apply_email, p.contactEmail];
+    for (var i = 0; i < directFields.length; i++) {
+      var v = directFields[i];
+      if (typeof v === 'string') {
+        var found = findEmailInText(v);
+        if (found) return found;
+      }
+    }
+    var hay = [p.docs, p.descExcerpt, p.detailText, p.content, p.title, p.address].filter(Boolean).join(' ');
+    return findEmailInText(hay);
   }
 
   function docFitItems(docsText) {
@@ -3150,6 +3170,8 @@
     return head + body + '</div>';
   }
 
+  /* v4.2.3 · 인앱 브라우저(카톡·크롬 커스텀탭)에서 mailto가 막혀도 지원할 수 있게
+     이메일 지원 버튼은 (1) 메일 앱 열기 시도와 동시에 (2) 주소를 복사해 두고 안내한다. */
   function mailApplyBlockHTML(p, email) {
     if (!email) return '';
     var school = displaySchoolName(p) || '학교';
@@ -3160,11 +3182,47 @@
     var href = 'mailto:' + email + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
     return '<div class="block" id="mailApplyBlock"><h3 class="block-title">이메일 지원</h3>'
       + '<div class="mail-apply-card">'
-      + '<div class="mail-apply-to"><span class="mail-apply-label">받는 사람</span><b>' + esc(email) + '</b>'
+      + '<div class="mail-apply-to"><span class="mail-apply-label">받는 사람</span><b id="mailApplyAddr">' + esc(email) + '</b>'
       + '<span class="mail-apply-label">제목</span><span class="mail-apply-subject">' + esc(subject) + '</span></div>'
-      + '<a class="link-btn btn-block mail-apply-btn" href="' + esc(href) + '">' + ICON.mail + '이메일 지원 바로 열기</a>'
-      + '<p class="doc-fit-note">메일 앱이 열리며 수신처·제목·간단 인사 본문이 자동으로 채워져요. 첨부서류는 메일 앱에서 추가해 주세요.</p>'
+      + '<a class="link-btn btn-block mail-apply-btn" id="mailApplyBtn" href="' + esc(href) + '">' + ICON.mail + '이메일 지원 바로 열기</a>'
+      + '<button type="button" class="btn btn-ghost btn-sm btn-block mail-copy-btn" data-action="mail-copy-addr" data-email="' + esc(email) + '">이메일 주소 복사</button>'
+      + '<p class="doc-fit-note">누르면 메일 앱에 받는 사람·제목·인사말이 자동으로 채워져요. 메일 앱이 안 열리면 ‘이메일 주소 복사’를 눌러 메일 앱에 붙여넣어 보내세요. 첨부서류는 메일 앱에서 추가해 주세요.</p>'
       + '</div></div>';
+  }
+
+  function copyPlainText(text, cb) {
+    var finished = false;
+    function done(ok) { if (finished) return; finished = true; if (cb) cb(!!ok); }
+    var syncOk = false;
+    try { syncOk = copyTextFallback(text); } catch (e) { syncOk = false; }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { done(true); }).catch(function () { done(syncOk); });
+        if (syncOk) done(true);
+        return;
+      }
+    } catch (e) {}
+    done(syncOk);
+  }
+
+  function onMailApplyTap(link) {
+    var href = link && link.getAttribute ? (link.getAttribute('href') || '') : '';
+    var m = /^mailto:([^?]+)/i.exec(href);
+    var addr = m ? m[1] : '';
+    try { addr = decodeURIComponent(addr); } catch (e) {}
+    if (!addr) return;
+    copyPlainText(addr, function (ok) {
+      if (ok) toast('이메일 주소를 복사해 두었어요 · 메일 앱이 안 열리면 붙여넣어 보내세요', 'ok', 4000);
+      else toast('메일 앱을 여는 중이에요 · 안 열리면 받는 사람 주소를 길게 눌러 복사해 주세요', 'warn', 4000);
+    });
+  }
+
+  function onMailCopyAddr(el) {
+    var email = el && el.getAttribute ? (el.getAttribute('data-email') || '') : '';
+    if (!email) return;
+    copyPlainText(email, function (ok) {
+      toast(ok ? '이메일 주소를 복사했어요: ' + email : '복사하지 못했어요 — 받는 사람 주소를 길게 눌러 복사해 주세요', ok ? 'ok' : 'error', 3400);
+    });
   }
 
   function bundleNoticeHTML(p) {
@@ -3194,7 +3252,6 @@
     var now = new Date();
     var dl = deadlineInfo(p, now);
     var cs = postingConflictState(p);
-    var dist = distanceInfo(p);
     var analysis = analyzePosting(p);
     var scheds = displaySchedulesFor(p);
     var urlOk = safeHttpUrl(p.url);
@@ -3223,12 +3280,8 @@
       : '미기재';
     var kakaoUrl = buildKakaoRouteUrl(p);
     var kakaoLink = kakaoUrl
-      ? '<a class="kakao-route-link" href="' + esc(kakaoUrl) + '" target="_blank" rel="noopener noreferrer">' + ICON.external + '카카오 길찾기 열기</a>'
-        + '<span class="sub">직선거리 기준 · 실제 이동시간·경로는 카카오맵에서 확인하세요</span>'
+      ? '<a class="kakao-route-link" href="' + esc(kakaoUrl) + '" target="_blank" rel="noopener noreferrer">' + ICON.external + '카카오 길찾기</a>'
       : '';
-    var distText = dist
-      ? ('직선 약 ' + fmtKm(dist.km) + '<span class="sub">기준: ' + esc(dist.ref) + '</span>' + kakaoLink)
-      : '기준 위치 미설정<span class="sub">설정에서 기준 위치(구·시·군 · 동 · 학교)를 정하면 거리를 계산해요</span>' + kakaoLink;
 
     html += '<div class="info-grid">'
       + '<div class="info-row"><span class="info-label">마감</span><span class="info-value strong">' + esc(deadlineFullText(p)) + '</span></div>'
@@ -3240,7 +3293,7 @@
       + '<div class="info-row"><span class="info-label">과목</span><span class="info-value">' + detailSubjectValueHTML(p) + '</span></div>'
       + '<div class="info-row"><span class="info-label">지역</span><span class="info-value">' + esc([p.sido, p.sgg].filter(Boolean).join(' ') || '미기재') + '</span></div>'
       + '<div class="info-row"><span class="info-label">주소</span><span class="info-value">' + esc(p.address || '미기재') + '</span></div>'
-      + '<div class="info-row"><span class="info-label">거리</span><span class="info-value">' + distText + '</span></div>'
+      + (kakaoLink ? '<div class="info-row"><span class="info-label">길찾기</span><span class="info-value">' + kakaoLink + '</span></div>' : '')
       + '<div class="info-row"><span class="info-label">접수 시작</span><span class="info-value">' + esc(fmtDateTime(p.receiptStart) || '미기재') + '</span></div>'
       + '</div>';
 
@@ -3262,7 +3315,6 @@
           + '<span class="s-day">' + esc(dayTxt) + '</span>'
           + '<span class="s-time' + (timeKnown ? '' : ' is-unknown') + '">' + esc(timeTxt) + '</span>'
           + (timeKnown ? '<span class="ampm-badge ' + ampm + '">' + (ampm === 'am' ? '오전' : '오후') + '</span>' : '')
-          + '<span class="conf-badge conf-' + esc(s.confidence || 'none') + '">신뢰 ' + esc(CONF_LABEL[s.confidence] || '—') + '</span>'
           + (s.note ? '<span class="s-note">' + esc(s.note) + '</span>' : '')
           + '</div>';
       }).join('') + '</div>';
@@ -3282,8 +3334,8 @@
 
     /* 초안 도우미 진입 */
     html += '<div class="block" id="draftHelperEntry"><h3 class="block-title">지원 도구</h3>'
-      + '<button type="button" class="btn btn-ghost btn-block" data-action="open-draft-helper" data-id="' + esc(p.id) + '">' + ICON.save + '자소서·수업계획서 초안 도우미(무료 템플릿)</button>'
-      + '<p class="doc-fit-note">무료 기본 템플릿으로 초안을 만들고 복사·.txt/.html 내려받기·인쇄(PDF 저장)까지 할 수 있어요. AI 맞춤 작성·HWPX/DOCX 변환은 승인 후 확장 예정.</p></div>';
+      + '<button type="button" class="btn btn-ghost btn-block" data-action="open-draft-helper" data-id="' + esc(p.id) + '">' + ICON.save + '자소서·수업계획서 초안 도우미</button>'
+      + '<p class="doc-fit-note">기본 양식으로 초안 만들기</p></div>';
 
     /* 공고 요약 */
     if (p.descExcerpt) {
@@ -3296,6 +3348,8 @@
         + (phoneHref ? '<a class="contact-link" href="' + esc(phoneHref) + '">' + ICON.phone + esc(p.phone) + '</a>' : '')
         + (emailOk ? '<a class="contact-link" href="mailto:' + esc(emailAddr) + '">' + ICON.mail + esc(emailAddr) + '</a>' : '')
         + '</div></div>';
+    } else {
+      html += '<div class="block" id="contactEmpty"><h3 class="block-title">문의·지원 방법</h3><div class="fallback-box">공고에 전화번호나 이메일이 없어요. 아래 ‘원문 공고에서 확인하기’에서 지원 방법을 확인해 주세요.</div></div>';
     }
     html += mailApplyBlockHTML(p, emailAddr);
 
@@ -3433,7 +3487,7 @@
       + '</div>'
       + '<div class="sheet-body">' + renderDetailInfo(p) + '</div>'
       + '<div class="sheet-foot detail-foot">'
-      +   '<button type="button" class="btn btn-ghost detail-preview-btn" data-action="preview-posting" data-id="' + esc(p.id) + '">' + ICON.calendar + '내 시간표에 미리 올려 보기</button>'
+      +   '<button type="button" class="btn btn-ghost detail-preview-btn" data-action="preview-posting" data-id="' + esc(p.id) + '">' + ICON.calendar + '겹치는지 미리 보기</button>'
       +   '<button type="button" class="btn btn-primary detail-add-btn" data-action="detail-add-open">' + ICON.plus + '내 캘린더에 추가</button>'
       + '</div>'
       + '</div>';
@@ -3723,8 +3777,9 @@
   function dismissOnboarding(jumpIfEmpty) {
     saveOnboarded();
     state.ui.onboarding = false;
-    if (jumpIfEmpty && state.tab === 'scraps' && !state.scraps.length) {
-      switchTab('postings');
+    if (jumpIfEmpty) {
+      /* v4.2.3 · 바로 보기 → 설정 전이면 설정, 설정을 마쳤으면 맞춤 추천(직접 바꿔 둔 첫 화면이 있으면 그 화면) */
+      switchTab(isSetupDone() ? state.settings.startScreen : 'settings');
       return;
     }
     renderModal();
@@ -3737,7 +3792,7 @@
   }
   function renderOnboardingModal() {
     var features = [
-      { n: '1', title: '미리 넣어 보기', desc: '지원할 공고를 내 시간표에 미리 얹어 겹침 확인' },
+      { n: '1', title: '겹치는지 미리 보기', desc: '지원할 공고가 내 시간표와 겹치는지 미리 확인' },
       { n: '2', title: '지원서 자동 점검', desc: '빠진 서류·과목·날짜를 기기 안에서 바로 확인' },
       { n: '3', title: '안 겹치는 추가 공고', desc: '빈 요일·안 겹치는 공고만 보기' }
     ];
@@ -5043,7 +5098,7 @@
         });
         if (didSkip) appliedSkip++;
       } else {
-        addTodoItems([{ label: a.label, due: a.ymd }], null, 'notice');
+        addTodoItems([{ label: a.label, due: a.ymd, school: a.school || '' }], null, 'notice');
         appliedTodo++;
       }
     });
@@ -5233,12 +5288,13 @@
   function onResetSettings() {
     state.ui.confirm = {
       title: '설정 기본값으로',
-      message: '추천 조건·기준 위치·첫 화면 설정을 처음 상태로 되돌릴까요?\n내 캘린더 일정은 그대로 남아요.',
+      message: '추천 조건·첫 화면 설정을 처음 상태로 되돌릴까요?\n내 캘린더 일정은 그대로 남아요.',
       confirmLabel: '되돌리기',
       tone: 'danger',
       onConfirm: function () {
         state.settings = normalizeSettings(null);
-        state.tab = state.settings.startScreen;
+        markSetupDone(false);
+        state.tab = initialTab();
         state.ui.baseMode = 'sgg';
         state.ui.baseSido = '서울';
         state.ui.baseSgg = '';
@@ -5312,6 +5368,8 @@
 
   function applySettingsGo() {
     saveSettings();
+    /* v4.2.3 · 조건 적용을 누르면 설정 마침으로 기록하고 바로 맞춤 추천으로 */
+    markSetupDone(true);
     toast('조건이 적용됐어요', 'ok');
     switchTab('recommend');
   }
@@ -5558,7 +5616,7 @@
     });
     var hint = $('#startHint');
     if (hint) {
-      hint.textContent = '저장됨 · 다음 실행 시 ‘' + (START_SCREEN_LABEL[state.settings.startScreen] || '스크랩') + '’ 화면으로 열립니다.';
+      hint.textContent = '저장됨 · 다음 실행 시 ‘' + (START_SCREEN_LABEL[state.settings.startScreen] || '맞춤 추천') + '’ 화면으로 열립니다.';
     }
   }
 
@@ -5651,7 +5709,7 @@
 
     /* v4 · 안내문에서 제출서류·마감을 분리 추출 → todos(D-day 할 일)에 저장 */
     var noticeItems = extractNoticeTodos(text, new Date());
-    var addedTodos = noticeItems.length ? addTodoItems(noticeItems, f.postingId || null, 'notice') : [];
+    var addedTodos = noticeItems.length ? addTodoItems(noticeItems, f.postingId || null, 'notice', f.school || '') : [];
     if (addedTodos.length) {
       bits.push('할 일 ' + addedTodos.map(function (t) { return t.label + (t.due ? '(' + t.due.slice(5).replace('-', '/') + ')' : ''); }).join(', '));
     }
@@ -5864,6 +5922,7 @@
         label: label,
         due: isValidYmd(t.due) ? t.due : null,
         postingId: (typeof t.postingId === 'string' && t.postingId) ? t.postingId : null,
+        school: (typeof t.school === 'string') ? t.school.trim().slice(0, 80) : '',
         docId: (typeof t.docId === 'string' && t.docId) ? t.docId : null,
         source: (t.source === 'posting' || t.source === 'manual' || t.source === 'notice') ? t.source : 'notice',
         done: !!t.done,
@@ -5923,8 +5982,31 @@
     });
   }
 
-  function addTodoItems(items, postingId, source) {
+  /* v4.2.3 · 할 일마다 어느 학교(공고) 것인지 보이게 — school이 비어 있으면 postingId로 공고를 찾아 채운다 */
+  function todoSchoolName(t) {
+    if (!t) return '';
+    if (t.school) return t.school;
+    if (t.postingId) {
+      var p = getPosting(t.postingId);
+      if (p) return displaySchoolName(p) || '';
+    }
+    return '';
+  }
+
+  function hydrateTodoSchools() {
+    var changed = false;
+    (state.todos || []).forEach(function (t) {
+      if (t.school) return;
+      var nm = todoSchoolName(t);
+      if (nm) { t.school = nm; changed = true; }
+    });
+    if (changed) saveTodos();
+  }
+
+  function addTodoItems(items, postingId, source, fallbackSchool) {
     var added = [];
+    var post = (typeof postingId === 'string' && postingId) ? getPosting(postingId) : null;
+    var baseSchool = String(fallbackSchool || (post ? (displaySchoolName(post) || '') : '') || '').trim().slice(0, 80);
     (items || []).forEach(function (it) {
       if (!it) return;
       var label = String(it.label || '').trim().slice(0, 120);
@@ -5932,6 +6014,7 @@
       var due = isValidYmd(it.due) ? it.due : null;
       var pid = (typeof postingId === 'string' && postingId) ? postingId : (it.postingId || null);
       var pidNorm = pid || null;
+      var schoolName = String(it.school || baseSchool || '').trim().slice(0, 80);
       // 같은 이름·같은 공고의 할 일이 이미 있으면: 기한이 비어 있던 항목에 기한을 채워 넣는다
       var exact = null, loose = null;
       state.todos.forEach(function (t) {
@@ -5940,13 +6023,19 @@
         if ((t.due || null) === due) exact = exact || t;
         else if (!loose) loose = t;
       });
-      if (exact) return;
+      if (exact) {
+        if (!exact.school && schoolName) { exact.school = schoolName; saveTodos(); }
+        return;
+      }
       if (loose) {
-        if (!loose.due && due) { loose.due = due; saveTodos(); if (added.indexOf(loose) === -1) added.push(loose); }
+        var touched = false;
+        if (!loose.school && schoolName) { loose.school = schoolName; touched = true; }
+        if (!loose.due && due) { loose.due = due; touched = true; }
+        if (touched) { saveTodos(); if (added.indexOf(loose) === -1) added.push(loose); }
         return;
       }
       var t = {
-        id: newId('td'), label: label, due: due, postingId: pidNorm, docId: it.docId || null,
+        id: newId('td'), label: label, due: due, postingId: pidNorm, school: schoolName, docId: it.docId || null,
         source: source || 'manual', done: false, createdAt: new Date().toISOString()
       };
       state.todos.push(t);
@@ -5963,12 +6052,20 @@
     var done = list.filter(function (t) { return t.done; }).length;
     var rows = list.map(function (t) {
       var dd = todoDday(t);
+      var scName = todoSchoolName(t);
+      var postOk = !!(t.postingId && getPosting(t.postingId));
+      var scHTML = scName
+        ? (postOk
+            ? '<button type="button" class="todo-school is-link" data-action="open-detail" data-id="' + esc(t.postingId) + '" aria-label="' + esc(scName) + ' 공고 상세 보기">' + ICON.school + esc(scName) + '</button>'
+            : '<span class="todo-school">' + ICON.school + esc(scName) + '</span>')
+        : '<span class="todo-school is-unknown">' + ICON.school + '공고 확인</span>';
       return '<div class="todo-row' + (t.done ? ' is-done' : '') + '" data-todo-id="' + esc(t.id) + '">'
         + '<label class="applied-check todo-check' + (t.done ? ' is-on' : '') + '">'
         +   '<input type="checkbox" data-todo-check="' + esc(t.id) + '"' + (t.done ? ' checked' : '') + '>'
         +   '<span class="applied-box" aria-hidden="true">' + ICON.check + '</span>'
         +   '<span class="todo-label">' + esc(t.label) + '</span>'
         + '</label>'
+        + '<div class="todo-school-row">' + scHTML + '</div>'
         + '<span class="ddl todo-dday ' + dd.cls + '">' + esc(dd.short) + '</span>'
         + (t.due ? '<span class="todo-due">' + esc(fmtTodoDue(t.due)) + '</span>' : '')
         + '<button type="button" class="todo-del" data-action="todo-delete" data-id="' + esc(t.id) + '" aria-label="' + esc(t.label) + ' 할 일 삭제">' + ICON.x + '</button>'
@@ -5978,7 +6075,7 @@
       + '<div class="todo-head"><h2 class="todo-title" id="todoTitle-' + esc(ctx) + '">' + ICON.checkCircle + '서류·기한 할 일<span class="todo-count">' + done + '/' + total + ' 완료</span></h2>'
       + (done ? '<button type="button" class="link-inline todo-clear" data-action="todo-clear-done">완료 지우기</button>' : '')
       + '</div>'
-      + '<p class="todo-desc">안내문·공고에서 뽑아낸 제출서류·마감 기한이에요. 체크하면 완료로 이 기기에 저장돼요.</p>'
+      + '<p class="todo-desc">공고에서 뽑은 제출서류·마감이에요 · 체크하면 완료 저장</p>'
       + '<div class="todo-list">' + rows + '</div>'
       + '</section>';
   }
@@ -6018,7 +6115,7 @@
     var dl = resolveDeadline(p);
     var due = dl ? kstInfo(dl).ymd : null;
     var items = docs.map(function (it) { return { label: it.label + ' 제출', due: due, docId: it.id }; });
-    var added = addTodoItems(items, p.id, 'posting');
+    var added = addTodoItems(items, p.id, 'posting', displaySchoolName(p) || '');
     if (!added.length) { toast('이미 할 일로 담겨 있어요'); return; }
     renderView();
     renderModal();
@@ -6236,11 +6333,11 @@
     var inputId = 'blankFile_' + key;
     return '<div class="blank-check-card" data-blank-card="' + esc(key) + '">'
       + '<div class="blank-head"><span class="blank-title">내 지원서류 빈칸 점검</span><span class="pid-tag">' + ICON.shield + '기기 전용 · 서버 미전송</span></div>'
-      + '<p class="blank-desc">이력서·자기소개서·수업계획서 본문을 붙여넣거나 .txt/.md/.html 파일을 고르면 [성명], (서명), ____, OOO, 연락처:, 미기재 같은 빈칸 패턴을 이 기기에서 바로 찾아 드려요.</p>'
+      + '<p class="blank-desc">이력서·자기소개서·수업계획서 본문을 붙여넣거나 글 파일을 고르면 [성명], (서명), ____, OOO, 연락처:, 미기재 같은 빈칸을 이 기기에서 바로 찾아 드려요.</p>'
       + '<textarea class="input blank-text" rows="3" placeholder="예) 성명: [성명]\n연락처:\n(서명)" aria-label="빈칸 점검할 서류 본문">' + esc(bc.text || '') + '</textarea>'
       + '<div class="blank-actions">'
       +   '<button type="button" class="btn btn-primary btn-sm" data-action="blank-check">빈칸 점검</button>'
-      +   '<label class="btn btn-ghost btn-sm upload-inline">파일 선택(.txt·.md·.html)<input type="file" id="' + esc(inputId) + '" class="file-input-hidden blank-file" accept=".txt,.md,.markdown,.html,.htm,text/plain,text/markdown,text/html"></label>'
+      +   '<label class="btn btn-ghost btn-sm upload-inline">파일 선택(텍스트)<input type="file" id="' + esc(inputId) + '" class="file-input-hidden blank-file" accept=".txt,.md,.markdown,.html,.htm,text/plain,text/markdown,text/html"></label>'
       +   '<button type="button" class="btn btn-ghost btn-sm" data-action="blank-sample">예시로 보기</button>'
       + '</div>'
       + '<div class="blank-result" data-blank-result>' + blankResultInnerHTML() + '</div>'
@@ -6285,9 +6382,9 @@
     var name = String(file.name || '');
     var isText = /text\//i.test(file.type || '') || /\.(txt|md|markdown|html|htm|csv|json)$/i.test(name);
     if (!isText) {
-      state.ui.blankCheck.note = '문서 파일은 기기에서 바로 읽지 못해요 · 텍스트를 복사해 붙여넣어 주세요';
+      state.ui.blankCheck.note = '문서 파일은 기기에서 바로 읽지 못해요 · 글자를 복사해 붙여넣어 주세요';
       updateBlankResultUI();
-      toast('PDF·이미지는 텍스트를 복사해 붙여넣어 주세요', 'warn', 3000);
+      toast('문서 파일은 글자를 복사해 붙여넣어 주세요', 'warn', 3000);
       input.value = '';
       return;
     }
@@ -7082,7 +7179,7 @@
       + '</button>'
       + '<p class="appcheck-privacy">' + ICON.shield + '<span>선택한 파일은 서버에 전송·저장되지 않고 이 기기 안에서만 검사됩니다.</span></p>'
       + '<div class="appcheck-body" id="appCheckBody"' + (open ? '' : ' hidden') + '>'
-      +   '<p class="appcheck-honest"><b>무료 기기 내 규칙 점검:</b> 학교명·과목·제출서류·빈칸·연락처·연도·강사료/요일을 확인해요. <b>스캔 이미지·필기 판독, 문장 첨삭</b>은 추후 AI 심층 첨삭(별도 승인)으로 지원 예정이에요.</p>'
+      +   '<p class="appcheck-honest"><b>무료 기기 내 자동 점검:</b> 학교명·과목·제출서류·빈칸·연락처·연도·강사료/요일을 확인해요. <b>사진으로 찍은 서류 읽기와 문장 다듬기</b>는 준비 중이에요.</p>'
       +   '<div class="seg seg-full seg-appcheck" role="tablist" aria-label="지원서 입력 방법">'
       +     '<button type="button" class="seg-btn' + (tab === 'file' ? ' is-active' : '') + '" data-action="appcheck-tab" data-tab="file" role="tab" aria-selected="' + (tab === 'file') + '">파일 올리기</button>'
       +     '<button type="button" class="seg-btn' + (tab === 'paste' ? ' is-active' : '') + '" data-action="appcheck-tab" data-tab="paste" role="tab" aria-selected="' + (tab === 'paste') + '">지원서 내용 직접 붙여넣기</button>'
@@ -7090,13 +7187,13 @@
       +   '<div class="appcheck-pane" data-appcheck-pane="file"' + (tab === 'file' ? '' : ' hidden') + '>'
       +     '<div class="appcheck-dropzone" data-appcheck-dropzone>'
       +       '<div class="appcheck-drop-text">' + ICON.upload + '<span>지원서 파일을 여기로 끌어다 놓거나</span></div>'
-      +       '<label class="btn btn-primary btn-sm upload-inline">' + ICON.upload + '파일 선택 (.txt · .md · .pdf · .docx)<input type="file" class="file-input-hidden appcheck-file" accept=".txt,.md,.markdown,.pdf,.docx,.hwp,.hwpx,text/plain,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label>'
+      +       '<label class="btn btn-primary btn-sm upload-inline">' + ICON.upload + '파일 선택(텍스트·PDF·워드)<input type="file" class="file-input-hidden appcheck-file" accept=".txt,.md,.markdown,.pdf,.docx,.hwp,.hwpx,text/plain,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label>'
       +     '</div>'
-      +     '<p class="appcheck-hint">HWP/HWPX는 브라우저에서 직접 읽기에 한계가 있어 PDF·DOCX·TXT로 저장하거나 아래 텍스트 붙여넣기를 이용해 주세요.</p>'
+      +     '<p class="appcheck-hint">한글 파일은 여기서 바로 읽기 어려워요. PDF·워드·텍스트 파일로 저장하거나 아래에 글자를 붙여넣어 주세요.</p>'
       +     '<div class="appcheck-status" data-appcheck-status>' + appCheckStatusHTML(ac) + '</div>'
       +   '</div>'
       +   '<div class="appcheck-pane" data-appcheck-pane="paste"' + (tab === 'paste' ? '' : ' hidden') + '>'
-      +     '<textarea class="input appcheck-text" rows="5" placeholder="이력서·자기소개서·수업계획서 내용을 붙여넣으세요. HWP/HWPX도 전체 선택·복사해서 붙여넣으면 점검할 수 있어요." aria-label="자동 점검할 지원서 본문">' + esc(ac.text || '') + '</textarea>'
+      +     '<textarea class="input appcheck-text" rows="5" placeholder="이력서·자기소개서·수업계획서 내용을 붙여넣으세요. 한글 파일도 전체를 복사해 붙여넣으면 점검할 수 있어요." aria-label="자동 점검할 지원서 본문">' + esc(ac.text || '') + '</textarea>'
       +     '<div class="appcheck-actions">'
       +       '<button type="button" class="btn btn-primary btn-sm" data-action="appcheck-run">' + ICON.check + '자동 점검하기</button>'
       +       '<button type="button" class="btn btn-ghost btn-sm" data-action="appcheck-clear">지우기</button>'
@@ -7104,7 +7201,7 @@
       +     '<div class="appcheck-status" data-appcheck-status>' + appCheckStatusHTML(ac) + '</div>'
       +   '</div>'
       +   '<div class="appcheck-result" data-appcheck-result>' + appCheckResultHTML(ac.result) + '</div>'
-      +   '<p class="appcheck-disclaimer">※ 기기 내 규칙 기반 점검(무료)입니다. 문장 완성도·스캔본 판독은 추후 AI 심층 첨삭(별도 승인)으로 지원 예정</p>'
+      +   '<p class="appcheck-disclaimer">※ 무료로 이 기기 안에서만 점검해요. 문장 다듬기와 사진으로 찍은 서류 읽기는 준비 중이에요.</p>'
       + '</div>'
       + '</div>';
   }
@@ -7207,13 +7304,13 @@
       return;
     }
     if (ext === 'hwp' || ext === 'hwpx') {
-      ac.error = 'HWP/HWPX는 여기서 바로 읽지 못해요. PDF·DOCX·TXT로 저장하거나 텍스트를 붙여넣어 주세요.';
+      ac.error = '한글 파일은 여기서 바로 읽지 못해요. PDF·워드·텍스트 파일로 저장하거나 글자를 붙여넣어 주세요.';
       updateAppCheckCardUI();
-      toast('HWP/HWPX는 바로 읽지 못해요 — PDF·DOCX·TXT로 저장하거나 붙여넣어 주세요', 'warn', 3200);
+      toast('한글 파일은 바로 읽지 못해요 — PDF·워드·텍스트 파일로 저장하거나 붙여넣어 주세요', 'warn', 3200);
       return;
     }
     if (ext === 'doc') {
-      ac.error = '옛 워드(DOC) 파일은 읽지 못해요. DOCX·PDF·TXT로 저장하거나 텍스트를 붙여넣어 주세요.';
+      ac.error = '예전 워드 파일은 읽지 못해요. PDF·워드·텍스트 파일로 저장하거나 글자를 붙여넣어 주세요.';
       updateAppCheckCardUI();
       return;
     }
@@ -7221,7 +7318,7 @@
     var isPdf = ext === 'pdf' || file.type === 'application/pdf';
     var isDocx = ext === 'docx' || file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
     if (!isText && !isPdf && !isDocx) {
-      ac.error = 'TXT·PDF·DOCX 파일을 골라 주세요. 다른 문서는 텍스트를 복사해 붙여넣으면 돼요.';
+      ac.error = '텍스트·PDF·워드 파일을 골라 주세요. 다른 문서는 글자를 복사해 붙여넣으면 돼요.';
       updateAppCheckCardUI();
       return;
     }
@@ -7240,9 +7337,9 @@
       ac.busy = false;
       var text = String(res.text || '').replace(/^\uFEFF/, '').trim();
       if (!text || text.replace(/\s+/g, '').length < 5) {
-        if (res.kind === 'pdf') ac.error = 'PDF에서 글자를 찾지 못했어요. 사진으로 찍은 PDF는 읽을 수 없어요. 글자를 복사해 붙여넣어 주세요.';
-        else if (res.kind === 'docx') ac.error = 'DOCX에서 텍스트를 찾지 못했어요. 내용을 복사해 붙여넣어 주세요.';
-        else ac.error = '파일이 비어 있거나 텍스트를 찾지 못했어요.';
+        if (res.kind === 'pdf') ac.error = '문서에서 글자를 찾지 못했어요. 사진으로 찍은 문서는 읽을 수 없어요. 글자를 복사해 붙여넣어 주세요.';
+        else if (res.kind === 'docx') ac.error = '워드 파일에서 글자를 찾지 못했어요. 내용을 복사해 붙여넣어 주세요.';
+        else ac.error = '파일이 비어 있거나 글자를 찾지 못했어요.';
         ac.text = '';
         ac.result = null;
         updateAppCheckCardUI();
@@ -7265,12 +7362,12 @@
       ac.busy = false;
       var msg = String((err && err.message) || '');
       if (isPdf) {
-        if (msg === 'script-load-failed' || msg === 'pdfjs-unavailable') ac.error = 'PDF를 읽을 준비를 못 했어요. 인터넷 연결을 확인한 뒤 다시 시도하거나 글자를 복사해 붙여넣어 주세요.';
-        else ac.error = 'PDF를 읽지 못했어요. 잠긴 파일이거나 손상된 파일이에요. 글자를 복사해 붙여넣어 주세요.';
+        if (msg === 'script-load-failed' || msg === 'pdfjs-unavailable') ac.error = '문서를 읽을 준비를 못 했어요. 인터넷 연결을 확인한 뒤 다시 시도하거나 글자를 복사해 붙여넣어 주세요.';
+        else ac.error = '문서를 읽지 못했어요. 잠긴 파일이거나 손상된 파일이에요. 글자를 복사해 붙여넣어 주세요.';
       } else if (isDocx) {
-        ac.error = 'DOCX를 읽지 못했어요. 다시 저장하거나 TXT·PDF로 바꿔 보세요.';
+        ac.error = '워드 파일을 읽지 못했어요. 다시 저장하거나 다른 형식으로 바꿔 보세요.';
       } else {
-        ac.error = '파일을 읽지 못했어요. 텍스트를 복사해 붙여넣어 주세요.';
+        ac.error = '파일을 읽지 못했어요. 글자를 복사해 붙여넣어 주세요.';
       }
       updateAppCheckCardUI();
       toast(ac.error, 'warn', 3200);
@@ -7364,7 +7461,7 @@
       lines.push('- 참여도·활동 결과물·성장 기록을 함께 확인합니다.');
       lines.push('- 학기 말에는 결과물 전시·발표로 성장을 공유합니다.');
       lines.push('');
-      lines.push('※ 이 초안은 무료 기본 템플릿으로 만든 초안입니다. 학교와 공고에 맞게 다듬어 제출하세요.');
+      lines.push('※ 이 초안은 기본 양식으로 만든 초안입니다. 학교와 공고에 맞게 다듬어 제출하세요.');
       return lines.join('\n');
     }
     lines.push('[자기소개서 초안]');
@@ -7391,7 +7488,7 @@
     lines.push('4. 마무리');
     lines.push('성실함과 책임감으로 한 학기 수업을 꾸준히 이어 가겠습니다. 기회를 주신다면 아이들의 성장을 함께하는 강사가 되겠습니다. 감사합니다.');
     lines.push('');
-    lines.push('※ 이 초안은 무료 기본 템플릿으로 만든 초안입니다. 학교와 공고에 맞게 다듬어 제출하세요.');
+    lines.push('※ 이 초안은 기본 양식으로 만든 초안입니다. 학교와 공고에 맞게 다듬어 제출하세요.');
     return lines.join('\n');
   }
 
@@ -7417,20 +7514,20 @@
         + '<div class="draft-result-head"><span class="draft-result-title">' + (dh.resultKind === 'plan' ? '수업계획서 초안' : '자기소개서 초안') + '</span>'
         + '<div class="draft-result-actions">'
         +   '<button type="button" class="btn btn-ghost btn-sm" data-action="dh-copy">복사</button>'
-        +   '<button type="button" class="btn btn-ghost btn-sm" data-action="dh-download-txt">.txt</button>'
-        +   '<button type="button" class="btn btn-ghost btn-sm" data-action="dh-download-html">.html</button>'
-        +   '<button type="button" class="btn btn-ghost btn-sm" data-action="dh-print">인쇄/PDF</button>'
+        +   '<button type="button" class="btn btn-ghost btn-sm" data-action="dh-download-txt">텍스트로 저장</button>'
+        +   '<button type="button" class="btn btn-ghost btn-sm" data-action="dh-download-html">문서로 저장</button>'
+        +   '<button type="button" class="btn btn-ghost btn-sm" data-action="dh-print">인쇄</button>'
         + '</div></div>'
         + '<pre class="draft-output" id="draftPrintArea" tabindex="0">' + esc(dh.result) + '</pre>'
-        + '<p class="doc-fit-note">템플릿으로 만든 초안이에요. 학교·공고에 맞게 내용을 다듬어 제출하세요.</p>'
+        + '<p class="doc-fit-note">기본 양식으로 만든 초안이에요. 학교·공고에 맞게 내용을 다듬어 제출하세요.</p>'
         + '</div>'
       : '';
     return '<div class="modal-backdrop" data-action="close-draft-helper"></div>'
       + '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="draftHelperTitle">'
-      + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">초안 도우미 · 무료 템플릿</span><button type="button" class="icon-btn" data-action="close-draft-helper" aria-label="닫기">' + ICON.x + '</button></div>'
+      + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">초안 도우미</span><button type="button" class="icon-btn" data-action="close-draft-helper" aria-label="닫기">' + ICON.x + '</button></div>'
       + '<div class="sheet-body">'
       +   '<h2 class="sheet-title" id="draftHelperTitle">자소서·수업계획서 초안 도우미</h2>'
-      +   '<div class="draft-notice">' + ICON.info + '<span><b>무료 기본 템플릿 생성</b> · AI 맞춤 자동 작성 및 HWPX/DOCX 정식 파일 변환은 승인 후 확장 예정</span></div>'
+      +   '<div class="draft-notice">' + ICON.info + '<span>기본 양식으로 초안을 만들어요. 학교·공고에 맞게 다듬어 제출하세요.</span></div>'
       +   '<div class="seg seg-full seg-kind" role="tablist" aria-label="초안 종류">'
       +     '<button type="button" class="seg-btn' + (kind === 'cover' ? ' is-active' : '') + '" data-action="dh-kind" data-kind="cover" role="tab" aria-selected="' + (kind === 'cover') + '">자기소개서</button>'
       +     '<button type="button" class="seg-btn' + (kind === 'plan' ? ' is-active' : '') + '" data-action="dh-kind" data-kind="plan" role="tab" aria-selected="' + (kind === 'plan') + '">수업계획서</button>'
@@ -7441,9 +7538,9 @@
       +     '<label class="field"><span class="field-label">과목·프로그램</span><input type="text" class="input" id="dh-subject" value="' + esc(dh.subject) + '" placeholder="예: 코딩" autocomplete="off"></label>'
       +   '</div>'
       +   '<label class="field"><span class="field-label">내 보유 강점·경력 메모 (2~3줄) <small class="label-sub">초안에 그대로 반영돼요</small></span><textarea class="input dh-strengths" id="dh-strengths" rows="3" placeholder="예) 초등 방과후 코딩 지도 3년&#10;정보처리기사·GTQ 자격증&#10;스크래치·엔트리 프로젝트 수업 경험">' + esc(dh.strengths) + '</textarea></label>'
-      +   '<button type="button" class="btn btn-primary btn-block" data-action="dh-generate">' + ICON.save + '초안 생성 (무료 템플릿)</button>'
+      +   '<button type="button" class="btn btn-primary btn-block" data-action="dh-generate">' + ICON.save + '초안 만들기</button>'
       +   result
-      +   '<p class="hint">입력한 내용은 서버로 보내지 않고 이 기기에서만 초안 텍스트를 만들어요. 복사하거나 .txt·.html로 내려받고, 인쇄 버튼으로 PDF 저장도 할 수 있어요.</p>'
+      +   '<p class="hint">입력한 내용은 서버로 보내지 않고 이 기기에서만 초안을 만들어요. 복사하거나 파일로 저장·인쇄할 수 있어요.</p>'
       + '</div>'
       + '<div class="sheet-foot"><button type="button" class="btn btn-ghost btn-block" data-action="close-draft-helper">닫기</button></div>'
       + '</div>';
@@ -7485,10 +7582,10 @@
     var base = draftFileBase(dh);
     if (kind === 'html') {
       downloadBlob(new Blob([buildDraftHtmlFile(dh)], { type: 'text/html;charset=utf-8' }), base + '.html');
-      toast(base + '.html 파일을 내려받았어요');
+      toast('문서 파일을 내려받았어요');
     } else {
       downloadBlob(new Blob([dh.result], { type: 'text/plain;charset=utf-8' }), base + '.txt');
-      toast(base + '.txt 파일을 내려받았어요');
+      toast('텍스트 파일을 내려받았어요');
     }
   }
 
@@ -7612,7 +7709,7 @@
       +   '<div class="watch-list" id="watchList">' + rows + '</div>'
       +   '<div class="watch-add">'
       +     '<label class="field"><span class="field-label">별칭</span><input type="text" class="input" id="wlName" placeholder="예: 서울연희초 공지사항" autocomplete="off"></label>'
-      +     '<label class="field"><span class="field-label">주소 (URL)</span><input type="url" class="input" id="wlUrl" placeholder="https://..." inputmode="url" autocomplete="off"></label>'
+      +     '<label class="field"><span class="field-label">주소</span><input type="url" class="input" id="wlUrl" placeholder="예: https://blog.naver.com/..." inputmode="url" autocomplete="off"></label>'
       +     '<button type="button" class="btn btn-primary btn-block" data-action="watchlink-add">' + ICON.plus + '관심 링크 추가</button>'
       +   '</div>'
       +   '<p class="doc-fit-note">입력한 링크는 이 기기의 브라우저 저장소에만 저장돼요. 열기를 누르면 새 탭에서 해당 사이트로 이동해요.</p>'
@@ -7686,7 +7783,7 @@
       renderView();
       toast('미리보기에서 뺐어요');
     },
-    'preview-close': function () { state.previewPostings = []; renderView(); toast('미리 넣어 보기를 닫았어요'); },
+    'preview-close': function () { state.previewPostings = []; renderView(); toast('겹치는지 미리 보기를 닫았어요'); },
     'preview-scrap-all': function () { previewScrapAll(); },
     'share-ics': function () { onShareIcs(); },
     'cal-week': function (el) { state.ui.calWeekOffset = Number(el.getAttribute('data-offset')) || 0; renderView(); },
@@ -7841,6 +7938,7 @@
     'apply-address': function () { applyAddressQuery(); },
     /* v4 동작 */
     'detail-doc-todos': function () { onDetailDocTodos(); },
+    'mail-copy-addr': function (el) { onMailCopyAddr(el); },
     'open-draft-helper': function (el) { openDraftHelper(el && el.getAttribute ? (el.getAttribute('data-id') || null) : null); },
     'close-draft-helper': function () { state.ui.draftHelper = null; renderModal(); },
     'dh-kind': function (el) {
@@ -7859,7 +7957,7 @@
       dh.resultKind = dh.kind === 'plan' ? 'plan' : 'cover';
       dh.result = buildDraftText(dh);
       renderModal();
-      toast('초안을 만들었어요 — 복사·내려받기·인쇄(PDF)까지 할 수 있어요', 'ok');
+      toast('초안을 만들었어요 — 복사·저장·인쇄까지 할 수 있어요', 'ok');
       var rb = document.getElementById('draftResultBlock');
       if (rb && rb.scrollIntoView) { try { rb.scrollIntoView({ block: 'start' }); } catch (e) {} }
     },
@@ -7884,6 +7982,9 @@
 
   document.addEventListener('click', function (ev) {
     var target = ev.target;
+    /* v4.2.3 · 이메일 지원(mailto) 링크는 기본 동작(메일 앱 열기)을 막지 않고 주소 복사·안내만 함께 처리 */
+    var mailLink = target && target.closest ? target.closest('a[href^="mailto:"]') : null;
+    if (mailLink) onMailApplyTap(mailLink);
     if (target && target.closest && target.closest('.scrap-ui')) return; // 체크박스/라벨은 change가 처리
     var el = target && target.closest ? target.closest('[data-action]') : null;
     if (!el) return;
@@ -8021,6 +8122,7 @@
     /* 첫 화면 라디오 */
     if (t.getAttribute && t.getAttribute('data-start-screen') !== null && t.name === 'startScreen') {
       state.settings.startScreen = (t.value === 'calendar') ? 'calendar' : (t.value === 'recommend' ? 'recommend' : 'scraps');
+      try { localStorage.setItem(LS_START_CHOSEN, '1'); } catch (e) {}
       saveSettings();
       updateStartScreenUI();
       return;
@@ -8046,10 +8148,10 @@
     }
     if (t.id === 'ef-file') {
       var efFile = t.files && t.files[0];
-      if (efFile) toast('사진·PDF 자동 입력은 준비 중이에요 · 안내문 텍스트를 복사해 붙여넣어 주세요', 'warn', 3200);
+      if (efFile) toast('사진·문서 자동 입력은 준비 중이에요 · 안내문 글을 복사해 붙여넣어 주세요', 'warn', 3200);
       var fEl = state.ui.eventForm;
       if (fEl) {
-        fEl.parseNote = '이미지·PDF 자동 분석은 추후 연동 예정 · 텍스트를 복사해 붙여넣어 주세요';
+        fEl.parseNote = '사진·문서 자동 분석은 추후 연동 예정 · 글을 복사해 붙여넣어 주세요';
         var resEl = $('#ef-parse-result');
         if (!resEl) {
           var card = document.querySelector('.auto-parse-card');
@@ -8279,7 +8381,7 @@
 
   function onAuthKakaoLogin() {
     var cfg = getAuthConfig();
-    if (!cfg.configured) { toast('로그인 준비 중이에요 (키 설정 필요)', 'warn', 2600); return; }
+    if (!cfg.configured) { toast('로그인 준비 중이에요', 'warn', 2600); return; }
     if (authState.loading) return;
     authState.loading = true;
     authState.error = '';
@@ -8334,7 +8436,7 @@
   /* 사진 자동 입력 안내 영역용 — 한 줄 로그인 상태/버튼 */
   function authInlineHTML() {
     var cfg = getAuthConfig();
-    if (!cfg.configured) return '<span class="auth-note">로그인 준비 중(키 설정 필요)</span>';
+    if (!cfg.configured) return '<span class="auth-note">로그인 준비 중이에요</span>';
     if (authState.loading) return '<span class="auth-note">로그인 확인 중…</span>';
     if (authState.user) {
       return '<span class="auth-who">' + esc(authNickname()) + ' · ' + esc(authPlanText()) + '</span>'
@@ -8347,7 +8449,7 @@
     var cfg = getAuthConfig();
     var body = '';
     if (!cfg.configured) {
-      body = '<p class="auth-note">로그인 준비 중(키 설정 필요)</p>'
+      body = '<p class="auth-note">로그인 준비 중이에요</p>'
         + '<p class="auth-sub">지금도 공고 보기·달력·지원서 자동 점검은 로그인 없이 쓸 수 있어요.</p>';
     } else if (authState.loading) {
       body = '<p class="auth-note">로그인 확인 중…</p>';
