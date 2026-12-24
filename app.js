@@ -1,5 +1,5 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.4.2)
+   수업모아 — 일당백하자! · app.js (v4.4.3)
    초·중·고 외부강사 공고(스크랩 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.4.2';
+  var APP_VERSION = '4.4.3';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -707,6 +707,7 @@
       detailAdd: false,
       detailDraft: null,
       eventForm: null,
+      efMoreOpen: false, /* v4.4.3 · 일정 입력 모달 '세부 설정 더 보기' 펼침 상태 */
       confirm: null,
       draftHelper: null,
       watchlinksOpen: false,
@@ -1620,7 +1621,7 @@
         var simScore = 0;
         simHits.forEach(function (m) { simScore += m.related ? 5 : 8; });
         score += Math.min(16, simScore);
-        reasons.push('비슷한 과목: ' + simHits.slice(0, 2).map(function (m) { return m.term; }).join(', '));
+        /* v4.4.3 · ‘비슷한 과목: …’ 배지는 공고 카드·상세에서 제거(점수 반영만 유지) */
       }
       if (!subHits.length && !simHits.length) score -= 10;
     }
@@ -2083,9 +2084,7 @@
       parts.push(deadlineFootText(p));
     }
     return '<div class="card-caption">' + parts.map(function (p) {
-      var e = esc(p);
-      if (/^비슷한 과목/.test(p)) return '<span class="reason-badge similar-reason">' + e + '</span>';
-      return e;
+      return esc(p);
     }).join(' · ') + '</div>';
   }
 
@@ -2412,10 +2411,6 @@
     var p = r.p;
     var dl = r.deadline || deadlineInfo(p, now);
     var payInfo = payTextInfo(p);
-    var similarReason = '';
-    (r.reasons || []).forEach(function (x) {
-      if (!similarReason && /^비슷한 과목/.test(String(x || ''))) similarReason = x;
-    });
     return '<article class="card posting-card rec-card" role="button" tabindex="0" data-action="open-detail" data-id="' + esc(p.id) + '" aria-label="' + esc(String(p.title || '')) + ' 상세 보기">'
       + '<div class="card-top"><div class="card-meta">' + esc(cardMetaText(p)) + '</div>'
       + '<div class="card-top-right"><span class="ddl ddl-' + dl.status + '">' + esc(dl.short) + '</span>' + bookmarkBtnHTML(p) + '</div></div>'
@@ -2424,7 +2419,6 @@
       + '<div class="rec-facts">' + compactSubjectChipsHTML(p)
       +   '<span class="rec-sched">' + esc(cardSchedText(p)) + '</span>'
       + '</div>'
-      + (similarReason ? '<div class="rec-similar"><span class="reason-badge similar-reason">' + esc(similarReason) + '</span></div>' : '')
       + '<div class="rec-foot"><span class="rec-pay">' + esc(payInfo.text) + '</span>'
       +   '<span class="rec-deadline">' + esc(deadlineFootText(p)) + '</span></div>'
       + '</article>';
@@ -3368,143 +3362,103 @@
     return out;
   }
 
+  /* v4.4.3 · 주간 시간표 — 왼쪽 시간 눈금 그리드를 없애고 5열 카드 스택형으로 교체
+     - 요일 열 안에서 그날 수업(면접·발표 포함)을 시간순으로 위에서 아래로 촘촘히 쌓는다(빈 시간대 공간 0).
+     - 카드에는 `시작-종료` 시간 범위(예: 9:30-10:30 · 13:30-14:30) + 학교명 + 과목만 표시.
+     - 겹치는 수업 카드는 붉은 점·강조 테두리(.split)로 바로 눈에 띄게 표시한다.
+     - 넓게 보기(.tt-wide)는 같은 카드 스택을 더 큰 글씨·여유 패딩·상세 태그로 보여 준다. */
   function renderTimetableHTML(occs, showWeekend, wk, opts) {
     opts = opts || {};
     var days = showWeekend ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5];
     var visibleAll = occs.filter(function (e) { return days.indexOf(e.day) !== -1; });
 
-    /* v4.3 · 면접·합격자 발표 중 시간이 없는 종일 일정은 시간표 맨 위 배지 줄에 표시 */
-    var allday = visibleAll.filter(function (e) {
-      return e.evType && e.evType !== 'class' && (parseTimeToMin(e.start) === null || parseTimeToMin(e.end) === null);
-    });
-    var visible = visibleAll.filter(function (e) { return allday.indexOf(e) === -1; });
-    /* v4.4.2 · 기본 5요일 컴팩트 뷰는 56px/시간, 넓게 보기 모달은 80px/시간으로 글자 여유 확보 */
-    var HOUR_H = opts.wide ? 80 : 56;
-    var BODY_PAD_B = opts.wide ? 28 : 20; /* 마지막 시간 라벨(예: 15:00)과 마지막 블록 하단이 잘리지 않도록 아래 여유 */
-
-    var minStart = 8 * 60;
-    var maxEnd = 15 * 60;
-    visible.forEach(function (e) {
+    /* 카드 1줄 시간 범위: 9:30-10:30 · 13:30-14:30 (시간이 없으면 '종일') */
+    function evTimeTxt(e) {
       var s = parseTimeToMin(e.start), en = parseTimeToMin(e.end);
-      if (s !== null) minStart = Math.min(minStart, s);
-      if (en !== null) maxEnd = Math.max(maxEnd, en);
-    });
-    var minH = Math.max(6, Math.floor(minStart / 60));
-    var maxH = Math.min(22, Math.max(minH + 3, Math.ceil(maxEnd / 60)));
-    var hours = maxH - minH;
-    var bodyH = hours * HOUR_H;
-    var bodyTotalH = bodyH + BODY_PAD_B;
+      if (s === null) return en !== null ? compactHm(e.end) : '';
+      if (en !== null && en > s) return compactHm(e.start) + '-' + compactHm(e.end);
+      return compactHm(e.start);
+    }
+    function evStackSortVal(e) {
+      var s = parseTimeToMin(e.start);
+      if (s !== null) return s;
+      var en = parseTimeToMin(e.end);
+      return en !== null ? en : -1;
+    }
+    function stackSort(a, b) {
+      var av = evStackSortVal(a), bv = evStackSortVal(b);
+      if (av !== bv) return av - bv; /* 종일(면접·발표) 먼저 → 시작 시각 순 */
+      var ae = parseTimeToMin(a.end), be = parseTimeToMin(b.end);
+      if (ae !== null && be !== null && ae !== be) return ae - be;
+      return String(a.school || '').localeCompare(String(b.school || ''));
+    }
 
-    var head = '<div class="tt-head"><div class="tt-corner"></div>' + days.map(function (d) {
+    var head = '<div class="tt-head">' + days.map(function (d) {
       var isToday = wk.offset === 0 && wk.todayDow === d;
       return '<div class="tt-day' + (isToday ? ' is-today' : '') + '">' + DAY_NAMES[d] + '<span>' + wk.map[d].d + '</span></div>';
     }).join('') + '</div>';
 
-    var alldayRow = '';
-    if (allday.length) {
-      alldayRow = '<div class="tt-allday-row"><div class="tt-corner tt-ad-corner">종일</div>' + days.map(function (d) {
-        var items = allday.filter(function (e) { return e.day === d; });
-        return '<div class="tt-ad-col">' + items.map(function (e) {
-          var t = e.evType === 'interview' ? '면접' : '발표';
-          var label = shortSchool(e.school || '');
-          var fullLabel = label + (e.subject ? ' · ' + e.subject : '');
-          return '<span class="tt-ad-pill ' + esc(e.evType) + (e.example ? ' ex' : '') + '" title="' + esc(t + ' · ' + fullLabel) + '">'
-            + '<b>' + t + '</b> ' + esc(label) + '</span>';
-        }).join('') + '</div>';
-      }).join('') + '</div>';
-    }
-
-    var gutter = '<div class="tt-gutter">';
-    for (var h = 0; h <= hours; h++) {
-      var hour = minH + h;
-      var cls = hour < 12 ? ' is-am' : (hour === 12 ? ' is-noon' : ' is-pm');
-      gutter += '<div class="tt-hour' + cls + '" style="top:' + (h * HOUR_H) + 'px">' + pad2(hour) + ':00</div>';
-    }
-    gutter += '</div>';
-
     var cols = days.map(function (d) {
       var isToday = wk.offset === 0 && wk.todayDow === d;
-      var dayEvents = visible.filter(function (e) { return e.day === d; });
-      var valid = [];
-      var layoutItems = [];
+      var dayEvents = visibleAll.filter(function (e) { return e.day === d; }).slice().sort(stackSort);
+      /* 겹치는 수업: 같은 요일 안에서 실제 시간이 겹치는 카드 모두 표시(붉은 점 + 강조 테두리) */
+      var timed = [];
       dayEvents.forEach(function (e) {
         var s = parseTimeToMin(e.start), en = parseTimeToMin(e.end);
-        if (s === null || en === null || en <= s) return;
-        valid.push({ e: e, s: s, en: en, idx: valid.length });
-        layoutItems.push({ idx: valid.length - 1, s: s, en: en });
+        if (s !== null && en !== null && en > s) timed.push({ e: e, s: s, en: en });
       });
-      var layout = computeDayLayout(layoutItems);
-      var blocks = valid.map(function (v) {
-        var e = v.e, s = v.s, en = v.en;
-        var pos = layout[v.idx] || { col: 0, total: 1 };
-        var top = ((s - minH * 60) / 60) * HOUR_H;
-        var height = Math.max(28, ((en - s) / 60) * HOUR_H - 2);
-        var am = s < 720;
-        var ampm = am ? '오전' : '오후';
+      var overlap = [];
+      timed.forEach(function (a) {
+        var hit = timed.some(function (b) { return b !== a && a.s < b.en && b.s < a.en; });
+        if (hit) overlap.push(a.e);
+      });
+
+      var cards = dayEvents.map(function (e) {
+        var timeTxt = evTimeTxt(e);
+        var hasTime = !!timeTxt;
+        var s = parseTimeToMin(e.start);
+        var am = hasTime ? (s !== null ? s < 720 : false) : true;
         var evType = (e.evType && e.evType !== 'class') ? e.evType : 'class';
-        /* v4.4.2 · 블록 높이에 따라 글자 단계 결정 — 40분 수업도 학교명은 보이게(과목만 접음) */
-        var cls = 'tt-ev ' + (am ? 'am' : 'pm') + (e.virtual ? ' virtual' : '');
-        if (opts.wide) {
-          if (height < 44) cls += ' tiny';
-          else if (height < 62) cls += ' short-h';
-        } else {
-          if (height < 33) cls += ' xs';
-          else if (height < 44) cls += ' short-h';
-        }
+        var cls = 'tt-ev ' + (hasTime ? (am ? 'am' : 'pm') : 'allday') + (e.virtual ? ' virtual' : '');
         cls += (evType !== 'class' ? ' type-' + evType : '')
           + (e.vacation && evType === 'class' && !e.example ? ' vac' : '')
-          + (pos.total > 1 ? ' split' : '')
+          + (overlap.indexOf(e) !== -1 ? ' split' : '')
           + (e.example ? ' ex-ev ex-' + esc(e.tone || 'regular') : '');
-        var left, width;
-        if (pos.total > 1) {
-          var pct = 100 / pos.total;
-          if (opts.wide) {
-            left = 'calc(' + (pos.col * pct) + '% + 1px)';
-            width = 'calc(' + pct + '% - 2px)';
-          } else {
-            /* v4.4.2 · 컴팩트 5요일 칸 안에서 겹침 2열도 최대한 넓게 쓰도록 좌우 여백 최소화 */
-            left = 'calc(' + (pos.col * pct) + '% + 0.5px)';
-            width = 'calc(' + pct + '% - 1px)';
-          }
-        } else {
-          left = '3px';
-          width = 'calc(100% - 6px)';
-        }
         var tagHTML = '';
         if (evType !== 'class') tagHTML = '<span class="tt-ev-type-badge ' + evType + '">' + (evType === 'interview' ? '면접' : '발표') + '</span>';
         if (e.example) tagHTML += '<span class="tt-ev-tag ex-' + esc(e.tone || 'regular') + '">' + esc(e.tag || '') + '</span>';
         else if (e.virtual) tagHTML += '<span class="tt-ev-vtag">미리</span>';
         else if (e.vacation) tagHTML += '<span class="tt-ev-term" title="방학 수업" aria-label="방학 수업">방</span>';
-        var style = 'top:' + top.toFixed(1) + 'px;height:' + height.toFixed(1) + 'px;left:' + left + ';width:' + width;
         /* v4.4 · 2열 분할 칸에서도 ‘초’를 빼지 않고 풀네임(나라초·모아초·수업초)을 보여 준다 */
         var schoolLabel = shortSchool(e.school);
-        /* v4.4.2 · 기본 컴팩트 뷰는 시간을 시작 시각 1줄(9:30)로 축약, 넓게 보기 모달은 상세 시간 범위(09:30~10:30) 표기 */
-        var timeHTML = opts.wide
-          ? ('<span class="tt-ev-time">' + esc(e.start) + '~<wbr>' + esc(e.end) + '</span>')
-          : ('<span class="tt-ev-time">' + esc(compactHm(e.start)) + '</span>');
-        var inner = timeHTML
+        var inner = '<span class="tt-ev-time">' + esc(hasTime ? timeTxt : '종일') + '</span>'
           + '<span class="tt-ev-school">' + tagHTML + '<span class="tt-ev-sname">' + esc(schoolLabel) + '</span></span>'
           + (e.subject ? '<span class="tt-ev-subject">' + esc(e.subject) + '</span>' : '');
+        var ampm = am ? '오전' : '오후';
         if (e.example) {
-          var exAria = (e.tag ? e.tag + ' ' : '') + fmtYmdMdDow(e.ymd) + ' ' + ampm + ' ' + e.start + '부터 ' + e.end + '까지, ' + (e.school || '수업') + (e.subject ? ', ' + e.subject : '') + ' (예시)';
-          return '<div class="' + cls + '" role="img" style="' + style + '" aria-label="' + esc(exAria) + '" title="' + esc(exAria) + '">' + inner + '</div>';
+          var exAria = (e.tag ? e.tag + ' ' : '') + fmtYmdMdDow(e.ymd) + ' '
+            + (hasTime ? (ampm + ' ' + (e.start && e.end ? (e.start + '부터 ' + e.end + '까지') : timeTxt)) : '종일')
+            + ', ' + (e.school || '수업') + (e.subject ? ', ' + e.subject : '') + ' (예시)';
+          return '<div class="' + cls + '" role="img" aria-label="' + esc(exAria) + '" title="' + esc(exAria) + '">' + inner + '</div>';
         }
         var virtTxt = e.virtual ? '미리 보기 공고 ' : '';
         var vacTxt = e.vacation ? '방학 ' : '';
-        var aria = (e.virtual ? '미리 보기 ' : '') + fmtYmdMdDow(e.ymd) + ' ' + ampm + ' ' + e.start + '부터 ' + e.end + '까지, ' + virtTxt + vacTxt + (e.school || '수업') + (e.subject ? ', ' + e.subject : '') + (e.ev && e.ev.kind === 'single' ? ', 단발' : '');
+        var aria = (e.virtual ? '미리 보기 ' : '') + fmtYmdMdDow(e.ymd) + ' '
+          + (hasTime ? ((e.start && e.end ? (ampm + ' ' + e.start + '부터 ' + e.end + '까지') : timeTxt)) : '종일')
+          + ', ' + virtTxt + vacTxt + (e.school || '수업') + (e.subject ? ', ' + e.subject : '') + (e.ev && e.ev.kind === 'single' ? ', 단발' : '');
         var action = e.virtual ? 'open-detail' : 'edit-event';
         var dataId = e.virtual ? e.postingId : e.id;
-        return '<button type="button" class="' + cls + '" style="' + style + '" data-action="' + action + '" data-id="' + esc(dataId) + '" data-ymd="' + esc(e.ymd) + '" aria-label="' + esc(aria) + '" title="' + esc(aria) + '">' + inner + '</button>';
+        return '<button type="button" class="' + cls + '" data-action="' + action + '" data-id="' + esc(dataId) + '" data-ymd="' + esc(e.ymd) + '" aria-label="' + esc(aria) + '" title="' + esc(aria) + '">' + inner + '</button>';
       }).join('');
-      return '<div class="tt-col' + (isToday ? ' is-today' : '') + '" data-day="' + d + '">' + blocks + '</div>';
+      return '<div class="tt-col' + (isToday ? ' is-today' : '') + '" data-day="' + d + '">' + cards + '</div>';
     }).join('');
 
-    /* v4.4.2 · 기본 5요일은 390px 한 화면에 다 들어가고(가로 스크롤 없음), 7일·넓게 보기만 가로 스크롤 */
+    /* v4.4.3 · 기본 5요일은 390px 한 화면에 다 들어가고(가로 스크롤 없음), 7일·넓게 보기만 가로 스크롤 */
     var canScrollX = !!opts.wide || days.length === 7;
     return '<div class="tt-scroll"' + (canScrollX ? ' tabindex="0" role="group" aria-label="시간표 옆으로 넘겨 보기"' : ' role="group" aria-label="주간 시간표"') + '>'
-      + '<div class="tt' + (days.length === 7 ? ' tt-7day' : '') + (opts.example ? ' tt-example' : '') + (opts.wide ? ' tt-wide' : '') + '" style="--days:' + days.length + ';--hour-h:' + HOUR_H + 'px">'
-      + head + alldayRow
-      + '<div class="tt-body" style="height:' + bodyTotalH + 'px">' + gutter + cols + '</div>'
+      + '<div class="tt tt-stack' + (days.length === 7 ? ' tt-7day' : '') + (opts.example ? ' tt-example' : '') + (opts.wide ? ' tt-wide' : '') + '" style="--days:' + days.length + '">'
+      + head
+      + '<div class="tt-stack-body">' + cols + '</div>'
       + '</div>'
       + '</div>';
   }
@@ -3842,7 +3796,7 @@
       + '<span class="b-sub">공고에 요일 정보가 없어 겹침을 확인하지 못했어요. 원문에서 시간표를 확인해 주세요.</span></div></div>';
   }
 
-  /* v4.4 · 상세 첫 화면 상단 경고(시간 겹침·복합 공고·비슷한 과목)를 1줄 요약 접힘으로 정리 */
+  /* v4.4 · 상세 첫 화면 상단 경고(시간 겹침·복합 공고)를 1줄 요약 접힘으로 정리 */
   function detailNoticesHTML(p, cs) {
     var parts = [];
     var tone = 'ok';
@@ -3856,9 +3810,8 @@
     else add('warn', '요일 확인 필요');
     var a = analyzePosting(p);
     if (a.bundle) add('warn', '복합 공고 · 원문 요일 확인');
-    var similarHTML = similarSubjectNoteHTML(p);
-    if (similarHTML) add('info', '비슷한 과목 추천');
-    var detail = bundleNoticeHTML(p) + similarHTML + conflictBannerHTML(cs);
+    /* v4.4.3 · ‘비슷한 과목’ 배너/요약줄 제거 */
+    var detail = bundleNoticeHTML(p) + conflictBannerHTML(cs);
     if (!parts.length) return '';
     var icon = tone === 'ok' ? ICON.checkCircle : (tone === 'info' ? ICON.star : ICON.alert);
     var open = !!state.ui.detailNoticeOpen;
@@ -4362,6 +4315,10 @@
     /* v4.3 · 일정 종류: 수업 / 면접 / 합격자 발표 */
     var evType = (f.evType === 'interview' || f.evType === 'announce') ? f.evType : 'class';
     var isSpecial = evType !== 'class';
+    /* v4.4.3 · '세부 설정 더 보기' 펼침 상태(다시 그려도 유지) */
+    var moreOpen = !!state.ui.efMoreOpen;
+
+    /* --- 세부 설정(접이식) 안으로 옮긴 선택 항목 --- */
     var typeSeg = '<div class="field"><span class="field-label">일정 종류</span>'
       + '<div class="seg seg-full seg-evtype" role="group" aria-label="일정 종류 선택">'
       +   '<button type="button" class="seg-btn' + (evType === 'class' ? ' is-active' : '') + '" data-action="ef-evtype" data-evtype="class" aria-pressed="' + (evType === 'class') + '">수업</button>'
@@ -4375,30 +4332,30 @@
       +   '<button type="button" class="seg-btn' + (kind === 'single' ? ' is-active' : '') + '" data-action="ef-kind" data-kind="single" aria-pressed="' + (kind === 'single') + '">단발 일정</button>'
       + '</div></div>';
 
-    var dateBlock;
-    if (kind === 'single') {
-      var extra = Array.isArray(f.extraDates) ? f.extraDates : [];
-      dateBlock = dateFieldHTML('단발 날짜', 'ef-singleDate', f.singleDate || '', '예: 2027-01-08')
-        + (extra.length ? '<p class="hint ef-extra-dates">같이 추가할 날짜: ' + esc(extra.map(fmtYmdMdDow).join(', ')) + '</p>' : '');
-    } else {
-      dateBlock = '<div class="field"><span class="field-label">요일 ' + (editing ? '' : '<small class="label-sub">여러 개 선택 가능</small>') + '</span>'
-        + '<div class="chip-row compact" role="group" aria-label="요일 선택">' + [1, 2, 3, 4, 5, 6, 7].map(function (d) {
-            var on = days.indexOf(d) !== -1;
-            return '<button type="button" class="chip small day-chip' + (on ? ' on' : '') + '" data-action="ef-day" data-day="' + d + '" aria-pressed="' + on + '">' + DAY_NAMES[d] + '</button>';
-          }).join('') + '</div></div>'
-        + '<div class="form-grid two">'
-        +   dateFieldHTML('시작일 (선택)', 'ef-startDate', f.startDate || '', '예: 2027-03-02')
-        +   dateFieldHTML('종료일 (선택)', 'ef-endDate', f.endDate || '', '예: 2027-12-31')
-        + '</div>';
-    }
+    /* v4.4.3 · 첫 화면엔 필수 항목만: 학교명 · 과목 · 요일(단발은 날짜) · 시작·종료 시간 · 학기·방학 구분 */
+    var schoolField = '<label class="field"><span class="field-label">학교명</span><input type="text" class="input" id="ef-school" value="' + esc(f.school || '') + '" placeholder="예: 서울연희초등학교" autocomplete="off"></label>';
+    var subjectField = '<label class="field"><span class="field-label">과목·프로그램</span><input type="text" class="input" id="ef-subject" value="' + esc(f.subject || '') + '" placeholder="예: 코딩, 방과후" autocomplete="off"></label>';
+    var timeGrid = '<div class="form-grid two ef-time-grid">'
+      +   '<label class="field"><span class="field-label">시작</span><input type="time" class="input" id="ef-start" value="' + esc(f.start) + '" step="300"></label>'
+      +   '<label class="field"><span class="field-label">종료</span><input type="time" class="input" id="ef-end" value="' + esc(f.end) + '" step="300"></label>'
+      + '</div>';
+    var termSeg = '<div class="field ef-term-field"><span class="field-label">학기·방학 구분</span>'
+      + '<div class="seg seg-full seg-term" role="group" aria-label="학기 구분 선택">'
+      +   '<button type="button" class="seg-btn' + (term === 'semester' ? ' is-active' : '') + '" data-action="ef-term" data-term="semester" aria-pressed="' + (term === 'semester') + '">학기중</button>'
+      +   '<button type="button" class="seg-btn' + (term === 'vacation' ? ' is-active' : '') + '" data-action="ef-term" data-term="vacation" aria-pressed="' + (term === 'vacation') + '">방학중</button>'
+      + '</div></div>';
 
-    /* v4.2.2 · 방학·휴강은 접어 두고, 펼치면 ‘방학 기간 → 그 기간의 수업 시간’을 한 묶음으로 바로 입력 */
+    var ampmToggle = '<div class="toggle-field"><span class="field-label">오전 / 오후</span><div class="seg seg-ampm" role="group" aria-label="오전 오후 선택">'
+      +   '<button type="button" class="seg-btn' + (am ? ' is-active' : '') + '" data-action="ef-ampm" data-ampm="am" aria-pressed="' + am + '">오전</button>'
+      +   '<button type="button" class="seg-btn' + (!am ? ' is-active' : '') + '" data-action="ef-ampm" data-ampm="pm" aria-pressed="' + (!am) + '">오후</button>'
+      + '</div></div>';
+
+    var autoBlock = editing ? '' : autoParseBlockHTML(f);
+
+    /* 방학·휴강: '세부 설정 더 보기' 안 섹션 (기존 입력 100% 그대로) */
     var vacBlock = '';
     if (kind === 'recurring') {
-      var hasVacInput = vps.length || vss.length || String(f.skipDatesText || '').trim();
-      vacBlock = '<details class="ef-more" id="efMore"' + (hasVacInput ? ' open' : '') + '>'
-        + '<summary class="ef-more-sum">방학 기간·시간 따로 입력</summary>'
-        + '<div class="ef-more-body">'
+      vacBlock = '<div class="ef-subblock-title">방학 기간·시간 따로 입력</div>'
         + '<div class="vac-block"><span class="field-label">1) 방학 기간 <small class="label-sub">예: 겨울방학 시작일 ~ 종료일</small></span>'
         +   '<div class="vac-rows" id="ef-vacation-periods">' + vps.map(function (p, i) {
               return '<div class="vac-row ef-vp-row" data-idx="' + i + '">'
@@ -4426,47 +4383,69 @@
         +   '<button type="button" class="btn btn-ghost btn-sm" data-action="ef-vac-add" data-kind="schedule">' + ICON.plus + '방학 수업 시간 추가</button>'
         + '</div>'
         + '<label class="field"><span class="field-label">휴강일 (선택) <small class="label-sub">쉼표로 여러 날</small></span>'
-        +   '<input type="text" class="input" id="ef-skipDates" value="' + esc(f.skipDatesText || '') + '" placeholder="예: 2026-12-25, 2027-01-01" autocomplete="off"></label>'
-        + '</div></details>';
+        +   '<input type="text" class="input" id="ef-skipDates" value="' + esc(f.skipDatesText || '') + '" placeholder="예: 2026-12-25, 2027-01-01" autocomplete="off"></label>';
     }
 
     if (isSpecial) {
       var spDateLabel = evType === 'interview' ? '면접 날짜' : '합격자 발표 날짜';
       var spSubject = evType === 'interview' ? '면접' : '합격자 발표';
-      return typeSeg
-        + dateFieldHTML(spDateLabel, 'ef-singleDate', f.singleDate || '', evType === 'interview' ? '면접 보는 날' : '발표 나는 날')
+      var spNote = '<label class="field"><span class="field-label">메모 (선택)</span><input type="text" class="input" id="ef-note" value="' + esc(f.note || '') + '" placeholder="예: 2층 면접실, 신분증 지참" autocomplete="off"></label>';
+      return dateFieldHTML(spDateLabel, 'ef-singleDate', f.singleDate || '', evType === 'interview' ? '면접 보는 날' : '발표 나는 날')
         + '<div class="form-grid two ef-time-grid">'
         +   '<label class="field"><span class="field-label">시작 <small class="label-sub">선택</small></span><input type="time" class="input" id="ef-start" value="' + esc(f.start) + '" step="300"></label>'
         +   '<label class="field"><span class="field-label">종료 <small class="label-sub">선택</small></span><input type="time" class="input" id="ef-end" value="' + esc(f.end) + '" step="300"></label>'
         + '</div>'
-        + '<p class="hint">시간을 비워 두면 하루 종일 배지로 표시돼요.</p>'
+        + '<p class="hint ef-special-hint">시간을 비워 두면 하루 종일 배지로 표시돼요.</p>'
         + '<input type="hidden" id="ef-subject" value="' + esc(spSubject) + '">'
-        + '<label class="field"><span class="field-label">학교명</span><input type="text" class="input" id="ef-school" value="' + esc(f.school || '') + '" placeholder="예: 서울연희초등학교" autocomplete="off"></label>'
-        + '<label class="field"><span class="field-label">메모 (선택)</span><input type="text" class="input" id="ef-note" value="' + esc(f.note || '') + '" placeholder="예: 2층 면접실, 신분증 지참" autocomplete="off"></label>'
+        + schoolField
+        + '<details class="ef-more ef-advanced" id="efMore"' + (moreOpen ? ' open' : '') + '>'
+        +   '<summary class="ef-more-sum">세부 설정 더 보기</summary>'
+        +   '<div class="ef-more-body">' + autoBlock + typeSeg + spNote + '</div>'
+        + '</details>'
         + '<div class="form-error" id="ef-error" hidden></div>';
     }
 
-    return typeSeg + kindSeg
-      + dateBlock
-      + '<div class="form-grid two ef-time-grid">'
-      +   '<label class="field"><span class="field-label">시작</span><input type="time" class="input" id="ef-start" value="' + esc(f.start) + '" step="300"></label>'
-      +   '<label class="field"><span class="field-label">종료</span><input type="time" class="input" id="ef-end" value="' + esc(f.end) + '" step="300"></label>'
-      + '</div>'
-      + '<div class="ef-toggles">'
-      +   '<div class="toggle-field"><span class="field-label">오전 / 오후</span><div class="seg seg-ampm" role="group" aria-label="오전 오후 선택">'
-      +     '<button type="button" class="seg-btn' + (am ? ' is-active' : '') + '" data-action="ef-ampm" data-ampm="am" aria-pressed="' + am + '">오전</button>'
-      +     '<button type="button" class="seg-btn' + (!am ? ' is-active' : '') + '" data-action="ef-ampm" data-ampm="pm" aria-pressed="' + (!am) + '">오후</button>'
-      +   '</div></div>'
-      +   '<div class="toggle-field"><span class="field-label">기본 구분</span><div class="seg seg-term" role="group" aria-label="학기 구분 선택">'
-      +     '<button type="button" class="seg-btn' + (term === 'semester' ? ' is-active' : '') + '" data-action="ef-term" data-term="semester" aria-pressed="' + (term === 'semester') + '">학기중</button>'
-      +     '<button type="button" class="seg-btn' + (term === 'vacation' ? ' is-active' : '') + '" data-action="ef-term" data-term="vacation" aria-pressed="' + (term === 'vacation') + '">방학중</button>'
-      +   '</div></div>'
-      + '</div>'
-      + '<div class="ampm-preview none" id="ef-ampm">요일과 시간을 입력해 주세요</div>'
-      + vacBlock
-      + '<label class="field"><span class="field-label">학교명</span><input type="text" class="input" id="ef-school" value="' + esc(f.school || '') + '" placeholder="예: 서울연희초등학교" autocomplete="off"></label>'
-      + '<label class="field"><span class="field-label">과목·프로그램</span><input type="text" class="input" id="ef-subject" value="' + esc(f.subject || '') + '" placeholder="예: 코딩, 방과후" autocomplete="off"></label>'
-      + '<label class="field"><span class="field-label">메모 (선택)</span><input type="text" class="input" id="ef-note" value="' + esc(f.note || '') + '" placeholder="예: 3층 교무실, 준비물" autocomplete="off"></label>'
+    /* --- 세부 설정 더 보기 (기본 접힘) --- */
+    var dateRangeBlock = '';
+    if (kind === 'recurring') {
+      dateRangeBlock = '<div class="form-grid two ef-daterange">'
+        +   dateFieldHTML('시작일 (선택)', 'ef-startDate', f.startDate || '', '예: 2027-03-02')
+        +   dateFieldHTML('종료일 (선택)', 'ef-endDate', f.endDate || '', '예: 2027-12-31')
+        + '</div>';
+    }
+    var noteField = '<label class="field"><span class="field-label">메모 (선택)</span><input type="text" class="input" id="ef-note" value="' + esc(f.note || '') + '" placeholder="예: 3층 교무실, 준비물" autocomplete="off"></label>';
+    var moreDetails = '<details class="ef-more ef-advanced" id="efMore"' + (moreOpen ? ' open' : '') + '>'
+      + '<summary class="ef-more-sum">세부 설정 더 보기</summary>'
+      + '<div class="ef-more-body">'
+      +   autoBlock
+      +   typeSeg + kindSeg
+      +   dateRangeBlock
+      +   '<div class="ef-toggles">' + ampmToggle + '</div>'
+      +   '<div class="ampm-preview none" id="ef-ampm">요일과 시간을 입력해 주세요</div>'
+      +   vacBlock
+      +   noteField
+      + '</div></details>';
+
+    /* --- 첫 화면 필수 항목 --- */
+    var requiredBlock;
+    if (kind === 'single') {
+      var extra = Array.isArray(f.extraDates) ? f.extraDates : [];
+      requiredBlock = subjectField
+        + dateFieldHTML('단발 날짜', 'ef-singleDate', f.singleDate || '', '예: 2027-01-08')
+        + (extra.length ? '<p class="hint ef-extra-dates">같이 추가할 날짜: ' + esc(extra.map(fmtYmdMdDow).join(', ')) + '</p>' : '');
+      requiredBlock = schoolField + requiredBlock + timeGrid + termSeg;
+    } else {
+      requiredBlock = schoolField + subjectField
+        + '<div class="field"><span class="field-label">요일 ' + (editing ? '' : '<small class="label-sub">여러 개 선택 가능</small>') + '</span>'
+        + '<div class="chip-row compact" role="group" aria-label="요일 선택">' + [1, 2, 3, 4, 5, 6, 7].map(function (d) {
+            var on = days.indexOf(d) !== -1;
+            return '<button type="button" class="chip small day-chip' + (on ? ' on' : '') + '" data-action="ef-day" data-day="' + d + '" aria-pressed="' + on + '">' + DAY_NAMES[d] + '</button>';
+          }).join('') + '</div></div>'
+        + timeGrid + termSeg;
+    }
+
+    return requiredBlock
+      + moreDetails
       + '<div class="form-error" id="ef-error" hidden></div>'
       + '<div class="overlap-warn" id="ef-overlap" hidden></div>';
   }
@@ -4611,7 +4590,6 @@
       + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">' + (editing ? '수업 수정' : '수업 추가') + '</span><button type="button" class="icon-btn" data-action="close-modal" aria-label="닫기">' + ICON.x + '</button></div>'
       + '<div class="sheet-body">'
       +   '<h2 class="sheet-title" id="efTitle">' + (editing ? '수업 수정' : '새 수업 추가') + '</h2>'
-      +   (editing ? '' : autoParseBlockHTML(f))
       +   '<div id="eventFormBody">' + efFieldsHTML(f, editing) + '</div>'
       +   '<div class="form-actions">'
       +     (editing ? '<button type="button" class="btn btn-danger" data-action="event-delete">' + ICON.trash + '삭제</button>' : '')
@@ -5145,6 +5123,7 @@
   function openEventFormForAdd() {
     state.ui.detailId = null;
     state.ui.detailAdd = false;
+    state.ui.efMoreOpen = false; /* v4.4.3 · 새 수업 추가 화면은 항상 필수 항목만(세부 설정 접힘) */
     state.ui.eventForm = {
       id: null, postingId: null, kind: 'recurring', evType: 'class', days: [], day: '', start: '09:00', end: '10:00', term: 'semester',
       singleDate: '', startDate: '', endDate: '', skipDatesText: '', vacationPeriods: [], vacationSchedules: [], extraDates: [],
@@ -5158,6 +5137,7 @@
     var ev = getEvent(id);
     if (!ev) return;
     state.ui.detailId = null;
+    state.ui.efMoreOpen = false; /* v4.4.3 · 수업 수정 화면도 필수 항목만(세부 설정 접힘)으로 시작 */
     var kind = eventKind(ev);
     state.ui.eventForm = {
       id: ev.id, postingId: ev.postingId || null, kind: kind,
@@ -6738,21 +6718,9 @@
     return null;
   }
 
+  /* v4.4.3 · 유사 과목 추천 배너 제거 — 정확 일치(✓ 요리 등)만 표시한다 */
   function similarSubjectNoteHTML(p) {
-    var s = state.settings;
-    if (!p || !s.subjects || !s.subjects.length) return '';
-    var rows = [];
-    s.subjects.forEach(function (sub) {
-      if (postingMatchesSubject(p, sub)) return;
-      var sm = similarSubjectMatch(p, sub);
-      if (sm) rows.push({ interest: sub, term: sm.term, related: sm.related });
-    });
-    if (!rows.length) return '';
-    var txt = rows.slice(0, 2).map(function (r) {
-      return '‘' + r.interest + '’ 관심 → 비슷한 과목: ' + r.term + (r.related ? ' (관련 그룹)' : '');
-    }).join(' · ');
-    return '<div class="detail-banner similar" id="similarSubjectNote">' + ICON.star + '<div><strong>비슷한 과목으로 추천</strong>'
-      + '<span class="b-sub">' + esc(txt) + ' — 맞춤 추천 점수에 반영돼요.</span></div></div>';
+    return '';
   }
 
   /* 선택 파일(./data/subject-groups.json)을 Worker에서 조용히 확인:
@@ -8879,6 +8847,14 @@
     'todo-clear-done': function () { onTodoClearDone(); }
   };
 
+  /* v4.4.3 · 일정 입력 모달 '세부 설정 더 보기' 펼침 상태를 다시 그려도 유지 */
+  document.addEventListener('toggle', function (ev) {
+    var t = ev.target;
+    if (t && t.id === 'efMore' && state.ui && state.ui.eventForm) {
+      state.ui.efMoreOpen = !!t.open;
+    }
+  }, true);
+
   document.addEventListener('click', function (ev) {
     var target = ev.target;
     /* v4.2.3 · 이메일 지원(mailto) 링크는 기본 동작(메일 앱 열기)을 막지 않고 주소 복사·안내만 함께 처리 */
@@ -9647,13 +9623,38 @@
     return { url: url.replace(/\/+$/, ''), anon: anon, configured: true };
   }
 
+  /* v4.4.3 · Supabase 가 localStorage(또는 sessionStorage)에 저장한 세션 토큰(sb-*-auth-token)이 있으면
+     AUTH_SESSION_HINT_KEY 값과 무관하게 세션을 복구한다. */
+  function hasSupabaseStoredToken() {
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && /^sb-.*-auth-token/i.test(k)) return true;
+      }
+    } catch (e) {}
+    try {
+      for (var j = 0; j < sessionStorage.length; j++) {
+        var sk = sessionStorage.key(j);
+        if (sk && /^sb-.*-auth-token/i.test(sk)) return true;
+      }
+    } catch (e2) {}
+    return false;
+  }
+
   function hasStoredAuthSession() {
     try {
       if (localStorage.getItem(AUTH_SESSION_HINT_KEY) === '1') return true;
-      for (var i = 0; i < localStorage.length; i++) {
-        var k = localStorage.key(i);
-        if (k && /^sb-.*-auth-token/.test(k)) return true;
-      }
+    } catch (e) {}
+    return hasSupabaseStoredToken();
+  }
+
+  /* v4.4.3 · OAuth(PKCE·implicit) 리다이렉트로 돌아온 직후인지 — 이때는 자동 새로고침·URL 정리를 보류한다 */
+  function hasAuthRedirectParams() {
+    try {
+      var q = window.location.search || '';
+      if (/[?&](code|state|access_token|refresh_token|error_description|error_code)=/.test(q)) return true;
+      var h = window.location.hash || '';
+      if (/[#&](access_token|refresh_token|provider_token|state|code)=/.test(h)) return true;
     } catch (e) {}
     return false;
   }
@@ -9704,6 +9705,8 @@
     try {
       var u = new URL(window.location.href);
       if (!/[?&](code|state)=/.test(u.search)) return;
+      /* v4.4.3 · 세션 교환(getSession)이 끝나 사용자가 확인되기 전에는 URL의 인증 파라미터를 지우지 않는다 */
+      if (!authState.user && !hasSupabaseStoredToken()) return;
       u.searchParams.delete('code');
       u.searchParams.delete('state');
       var q = u.searchParams.toString();
@@ -9752,7 +9755,7 @@
   function initAuth() {
     var cfg = getAuthConfig();
     if (!cfg.configured) return; /* 키가 없으면 라이브러리도 내려받지 않는다 */
-    var hasRedirect = /[?&](code|state|access_token|error_description)=/.test(window.location.search || '');
+    var hasRedirect = hasAuthRedirectParams();
     if (!hasRedirect && !hasStoredAuthSession()) return; /* 로그인한 적 없으면 지연 로드 */
     authState.loading = true;
     refreshAuthViews();
@@ -9878,6 +9881,9 @@
     var hadController = !!navigator.serviceWorker.controller;
     var RELOAD_KEY = 'suupmoa.swReloaded.v1';
     function reloadForNewVersion() {
+      /* v4.4.3 · OAuth 코드 교환·세션 복구 중이거나 인증 파라미터가 URL에 남아 있으면 절대 새로고침하지 않는다 */
+      if (authState.loading) return;
+      if (hasAuthRedirectParams()) return;
       try {
         if (sessionStorage.getItem(RELOAD_KEY) === '1') return;
         sessionStorage.setItem(RELOAD_KEY, '1');

@@ -4,7 +4,7 @@
  * 버전을 올리면 이전 캐시는 activate 단계에서 자동 정리됩니다.
  * v1.5.3 · 새 버전이 설치되면 열려 있던 탭도 새 화면으로 한 번만 바꿔 구버전 고착을 없앱니다.
  */
-const VERSION = 'v1.7.2';
+const VERSION = 'v1.7.3';
 const SHELL_CACHE = 'afterschool-shell-' + VERSION;
 const DATA_CACHE = 'afterschool-data-' + VERSION;
 
@@ -101,7 +101,8 @@ async function reloadOpenTabs() {
       try {
         const url = new URL(client.url);
         if (url.origin !== self.location.origin) return;
-        if (/[?&](code|state|access_token|refresh_token)=/.test(url.search)) return;
+        if (/[?&](code|state|access_token|refresh_token|error_description|error_code)=/.test(url.search)) return;
+        if (/[#&](access_token|refresh_token|provider_token|state|code)=/.test(url.hash)) return;
         if (typeof client.navigate !== 'function') return;
         Promise.resolve(client.navigate(client.url)).catch(() => {});
       } catch (err) { /* ignore */ }

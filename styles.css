@@ -2507,3 +2507,127 @@ input[type="date"].input.is-empty { color: transparent; }
   .ex-warn-list { font-size: 11.5px; }
 }
 
+
+/* ==========================================================================
+   v4.4.3 · 주간 시간표 = 5열 카드 스택형 (시간 눈금 그리드 제거)
+   - 기본(월~금 5요일) · 7일 · 넓게 보기(.tt-wide): 요일 열 안에 수업 카드를 시간순으로 촘촘히 쌓는다
+   - 카드: `9:30-10:30` 시간 범위 + 학교명 + 과목 / 겹침 카드는 붉은 점 · 강조 테두리
+   ========================================================================== */
+
+/* --- 그리드: 왼쪽 시간 눈금 없이 요일 열만 --- */
+.tt.tt-stack .tt-head { grid-template-columns: repeat(var(--days, 5), minmax(0, 1fr)); }
+.tt.tt-stack .tt-day:first-child { border-left: none; }
+.tt.tt-stack .tt-stack-body {
+  display: grid;
+  grid-template-columns: repeat(var(--days, 5), minmax(0, 1fr));
+  align-items: stretch;
+}
+.tt.tt-stack .tt-col {
+  display: flex; flex-direction: column; gap: 4px;
+  min-width: 0; min-height: 42px;
+  padding: 4px 2px 6px;
+  background-image: none;
+  border-left: 1px solid #F1F3F5;
+}
+.tt.tt-stack .tt-col:first-child { border-left: none; }
+.tt.tt-stack .tt-col.is-today { background-color: #F6FAFF; }
+
+/* --- 카드: 절대 위치 그리드 → 일반 흐름 스택(빈 시간 공간 0) --- */
+.tt.tt-stack .tt-ev {
+  position: relative; left: auto; right: auto; top: auto;
+  width: 100%; height: auto; min-height: 0; z-index: 1;
+  display: flex; flex-direction: column; gap: 0;
+  padding: 4px 3px; border-radius: 6px;
+  overflow: hidden; flex: none;
+}
+/* 종일(면접·합격자 발표) 카드 기본색 — 면접·발표 색(type-*)·예시 색(ex-*)은 그쪽이 우선 */
+.tt.tt-stack .tt-ev.allday:not(.type-interview):not(.type-announce):not(.ex-ev) { background: #F1F4F8; color: #4B5B6E; }
+
+/* --- 기본(컴팩트) 카드 타이포그래피: 시간 범위 1줄 + 학교명 + 과목 --- */
+.tt.tt-stack:not(.tt-wide) .tt-ev .tt-ev-time {
+  font-size: clamp(7px, 2.0vw, 8.4px);
+  line-height: 1.25;
+  letter-spacing: -.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  opacity: .82;
+}
+.tt.tt-stack:not(.tt-wide) .tt-ev .tt-ev-school {
+  font-size: clamp(9.4px, 2.7vw, 11px);
+  line-height: 1.32;
+  letter-spacing: -.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tt.tt-stack:not(.tt-wide) .tt-ev .tt-ev-subject {
+  font-size: clamp(8.4px, 2.4vw, 9.5px);
+  line-height: 1.28;
+  letter-spacing: -.03em;
+  /* 긴 과목(예: 최종 합격자 발표)은 카드 높이를 늘려 최대 2줄까지 보여 준다 */
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+/* 겹침 카드는 글씨를 줄이지 않고(카드가 한 줄 전체 폭) 붉은 점 + 강조 테두리로만 표시 */
+.tt.tt-stack:not(.tt-wide) .tt-ev.split { padding: 4px 3px; }
+.tt.tt-stack .tt-ev.split { box-shadow: inset 0 0 0 1.6px #E5484D; }
+.tt.tt-stack .tt-ev.split::after {
+  content: ''; position: absolute; top: 3px; right: 3px;
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #E5484D; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .92);
+}
+/* 컴팩트 뷰에서는 색·점선으로 구분되는 태그(정규·방학·돌봄·미리·면접/발표)를 접어 핵심만 보여 준다 */
+.tt.tt-stack:not(.tt-wide) .tt-ev .tt-ev-tag,
+.tt.tt-stack:not(.tt-wide) .tt-ev .tt-ev-type-badge,
+.tt.tt-stack:not(.tt-wide) .tt-ev .tt-ev-vtag,
+.tt.tt-stack:not(.tt-wide) .tt-ev .tt-ev-term { display: none; }
+
+/* --- 넓게 보기(.tt-wide): 더 큰 글씨 · 여유 패딩 · 상세 태그 --- */
+.tt.tt-stack.tt-wide .tt-stack-body { align-items: start; }
+.tt.tt-stack.tt-wide .tt-col { padding: 6px 5px 8px; gap: 7px; }
+.tt.tt-stack.tt-wide .tt-ev { padding: 7px 9px; border-radius: 8px; gap: 1px; }
+.tt.tt-stack.tt-wide .tt-ev.split { padding: 7px 9px; }
+.tt.tt-stack.tt-wide .tt-ev .tt-ev-time {
+  font-size: 12px; line-height: 1.3; letter-spacing: -.03em;
+  white-space: nowrap; overflow: hidden; text-overflow: clip; opacity: .85;
+}
+.tt.tt-stack.tt-wide .tt-ev .tt-ev-school { font-size: 15px; line-height: 1.4; letter-spacing: -.02em; }
+.tt.tt-stack.tt-wide .tt-ev .tt-ev-subject { font-size: 13px; line-height: 1.35; letter-spacing: -.02em; }
+.tt.tt-stack.tt-wide .tt-ev .tt-ev-tag {
+  display: inline-block; width: auto; margin: 0 3px 0 0; padding: 0 4px;
+  line-height: 1.35; vertical-align: 1px; background: rgba(255, 255, 255, .8);
+}
+.tt.tt-stack.tt-wide .tt-ev .tt-ev-type-badge { font-size: 9.5px; padding: 0 4px; line-height: 1.4; }
+.tt.tt-stack.tt-wide .tt-ev .tt-ev-vtag { font-size: 9px; }
+
+/* --- 좁은 화면(≤360px): 카드 좌우 여백만 살짝 줄임(글씨는 clamp로 자동 축소) --- */
+@media (max-width: 360px) {
+  .tt.tt-stack:not(.tt-wide) .tt-col { padding: 4px 1px 6px; }
+  .tt.tt-stack:not(.tt-wide) .tt-ev { padding: 4px 2px; }
+  .tt.tt-stack:not(.tt-wide) .tt-ev.split { padding: 4px 2px; }
+}
+
+/* ==========================================================================
+   v4.4.3 · 일정 입력 모달 단순화 — 첫 화면 필수 항목 + '세부 설정 더 보기' 접기
+   ========================================================================== */
+.ef-term-field { margin-bottom: 10px; }
+.ef-term-field .seg-btn { min-height: 40px; }
+.ef-advanced { margin-top: 12px; }
+.ef-advanced .ef-more-sum { font-size: 13px; padding: 12px; }
+.ef-advanced .ef-more-body > .field:first-child { margin-top: 4px; }
+.ef-advanced .auto-parse-card { margin-top: 4px; }
+.ef-advanced .seg-ekind { margin-bottom: 8px; }
+.ef-advanced .ef-daterange { margin-bottom: 2px; }
+.ef-subblock-title {
+  display: block; margin: 12px 0 2px; font-size: 12px; font-weight: 700; color: var(--ink-2);
+  letter-spacing: -.01em;
+}
+.ef-advanced .vac-block { margin-top: 6px; background: #fff; }
+.ef-advanced .ef-toggles { margin-top: 8px; }
+.ef-special-hint { margin: 2px 0 10px; }
