@@ -1665,3 +1665,44 @@ details.manual-details summary { cursor: pointer; font-size: 12.5px; font-weight
 .tt-ev.virtual.tiny .tt-ev-school { display: flex; align-items: center; gap: 2px; }
 .tt-ev.virtual.tiny .tt-ev-sname { display: none; }
 .tt-ev.virtual.tiny .tt-ev-vtag { font-size: 7.5px; line-height: 1.25; padding: 0 3px; margin-right: 0; }
+
+/* ---------- v4.1.2 · 과목 칩 · 복합 공고 · 시간표 가드 ---------- */
+.filter-label-row { flex-wrap: wrap; }
+.filter-mode-hint {
+  font-size: 11px; font-weight: 500; color: var(--muted-2); line-height: 1.4;
+  text-align: right; margin-left: auto;
+}
+.subject-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
+  margin: 0 0 8px;
+}
+.subject-chip {
+  display: inline-flex; align-items: center; max-width: 100%;
+  padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line);
+  background: #F2F4F6; color: var(--ink-2);
+  font-size: 11.5px; font-weight: 700; line-height: 1.5; letter-spacing: -.01em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.subject-chip.is-hit { background: var(--mint-soft); border-color: var(--mint-line); color: var(--mint-dark); }
+.subject-chip.is-derived { background: #fff; border-style: dashed; color: var(--muted); font-weight: 600; }
+.subject-chip.is-more { background: transparent; color: var(--muted-2); font-weight: 600; }
+.subject-chip.is-none { background: transparent; border-color: transparent; color: var(--muted-2); padding-left: 0; font-weight: 500; }
+.bundle-tag {
+  display: inline-flex; align-items: center;
+  padding: 2px 8px; border-radius: 999px;
+  background: var(--warn-soft); border: 1px solid var(--warn-line); color: var(--warn);
+  font-size: 11px; font-weight: 700; line-height: 1.5; letter-spacing: -.01em;
+  white-space: nowrap;
+}
+.detail-banner.bundle { background: var(--warn-soft); color: var(--warn); }
+.schedule-guard {
+  display: flex; gap: 8px; align-items: flex-start;
+  margin: 0 0 8px; padding: 10px 12px; border-radius: 12px;
+  background: var(--warn-soft); border: 1px solid var(--warn-line); color: var(--warn);
+  font-size: 12.5px; font-weight: 500; line-height: 1.5;
+}
+.schedule-guard svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+.schedule-guard b { display: block; font-weight: 700; margin-bottom: 1px; }
+.schedule-guard span { display: block; font-weight: 400; font-size: 12px; opacity: .9; }
+.subject-derived { font-weight: 600; color: var(--ink); }
+.card-pay.is-muted { font-weight: 600; color: var(--muted); font-size: 13.5px; }

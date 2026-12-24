@@ -3,7 +3,7 @@
  * - ./data/*.json: network-first (온라인이면 항상 최신 데이터, 오프라인이면 마지막 캐시로 폴백)
  * 버전을 올리면 이전 캐시는 activate 단계에서 자동 정리됩니다.
  */
-const VERSION = 'v1.4.1';
+const VERSION = 'v1.4.2';
 const SHELL_CACHE = 'afterschool-shell-' + VERSION;
 const DATA_CACHE = 'afterschool-data-' + VERSION;
 
