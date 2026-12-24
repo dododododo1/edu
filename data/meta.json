@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-24T19:45:11+09:00",
+ "generatedAt": "2026-12-24T21:14:29+09:00",
  "totalPostings": 1062,
  "byRegion": {
   "서울": 361,
@@ -24,10 +24,10 @@
   "기타": 6
  },
  "byScheduleConfidence": {
-  "none": 682,
-  "low": 226,
-  "medium": 102,
-  "high": 52
+  "none": 636,
+  "low": 223,
+  "medium": 140,
+  "high": 63
  },
  "detailParsed": 679,
  "schoolMetrics": {
