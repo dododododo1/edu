@@ -1,5 +1,5 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.3)
+   수업모아 — 일당백하자! · app.js (v4.3.2)
    초·중·고 외부강사 공고(스크랩 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.3.0';
+  var APP_VERSION = '4.3.2';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -32,7 +32,6 @@
   var LS_WATCH = 'afterschool.watchlinks.v1';
   var LS_ONBOARD = 'suupmoa.onboarded.v1';
   var LS_SETUP_DONE = 'suupmoa.setupDone.v1';
-  var LS_START_CHOSEN = 'suupmoa.startChosen.v1';
   var SUBJECT_GROUPS_URL = './data/subject-groups.json';
 
   /* 내 보유 서류 체크리스트 (민감 서류 원본은 저장하지 않음 — 체크 상태만 기기 보관) */
@@ -154,8 +153,6 @@
     ]
   };
 
-  var START_SCREEN_LABEL = { scraps: '스크랩', calendar: '내 캘린더', recommend: '맞춤 추천' };
-
   var DEFAULT_SETTINGS = {
     startScreen: 'recommend',
     regions: [],
@@ -201,6 +198,7 @@
     save: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4"/><path d="M8 20v-6h8v6"/></svg>',
     chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
     bookmark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 4h11a1 1 0 0 1 1 1v15l-6.5-4-6.5 4V5a1 1 0 0 1 1-1z"/></svg>',
+    more: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>',
     bookmarkFill: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 4h11a1 1 0 0 1 1 1v15l-6.5-4-6.5 4V5a1 1 0 0 1 1-1z"/></svg>'
   };
 
@@ -418,7 +416,8 @@
     var out = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
     if (!raw || typeof raw !== 'object') return out;
 
-    if (raw.startScreen === 'calendar' || raw.startScreen === 'recommend' || raw.startScreen === 'scraps') out.startScreen = raw.startScreen;
+    /* v4.3.1 · 첫 화면은 ‘맞춤 추천’으로 고정 (예전에 저장된 첫 화면 선택값은 무시) */
+    out.startScreen = 'recommend';
     if (Array.isArray(raw.regions)) out.regions = raw.regions.filter(function (x) { return isAllowedRegion(x); });
     if (Array.isArray(raw.subRegions)) {
       out.subRegions = raw.subRegions.filter(function (x) {
@@ -447,8 +446,6 @@
     try {
       var raw = localStorage.getItem(LS_SETTINGS);
       if (raw) out = normalizeSettings(JSON.parse(raw));
-      /* v4.2.3 · 예전 기본값(스크랩)은 ‘첫 화면 선택’에서 직접 바꿔 둔 적이 없으면 새 기본값(맞춤 추천)으로 */
-      if (out.startScreen === 'scraps' && localStorage.getItem(LS_START_CHOSEN) !== '1') out.startScreen = 'recommend';
     } catch (e) {}
     return out;
   }
@@ -687,6 +684,10 @@
     ui: {
       filters: { q: '', regions: [], sggs: [], level: '', type: '', subjects: [], days: [], sort: 'deadline', includeHidden: false, includeClosed: false },
       scrapFilter: 'all',
+      /* v4.3.1 · 전체 공고 ‘더 찾기’ 펼침 / 내 캘린더 ⋮ 메뉴 열림 */
+      filtersMoreOpen: false,
+      subjectsMoreOpen: false,
+      calMenuOpen: false,
       calView: 'grid',
       calWeekOffset: 0,
       onboarding: false,
@@ -734,8 +735,9 @@
     try { localStorage.setItem(LS_SETUP_DONE, on ? '1' : '0'); } catch (e) {}
   }
   function initialTab() {
+    /* v4.3.1 · 첫 방문(설정 전)이면 설정부터, 그 외에는 항상 ‘맞춤 추천’ */
     if (!isSetupDone()) return 'settings';
-    return state.settings.startScreen || 'recommend';
+    return 'recommend';
   }
   state.tab = initialTab();
   if (state.settings.baseLocation && state.settings.baseLocation.mode) state.ui.baseMode = state.settings.baseLocation.mode;
@@ -1194,16 +1196,18 @@
     return { school: sc, year: year, items: items, hasMetrics: items.length > 0 };
   }
 
-  /* 공고 카드용 학교 한 줄 메타: 학교명 · 전교생 650명 · 방과후 참여율 48% (값이 있을 때만) */
+  /* 공고 카드용 학교 한 줄 메타: 학교명(크게) + 전교생 650명 · 방과후 참여율 48%(작게, 값이 있을 때만) */
   function cardSchoolLineHTML(p) {
     var sc = getSchoolForPosting(p);
     var name = displaySchoolName(p) || '학교명 미상';
-    var parts = [esc(name)];
+    var meta = [];
     if (sc) {
-      if (isFiniteNum(sc.students)) parts.push('전교생 ' + esc(fmtMetricNum(sc.students)) + '명');
-      if (isFiniteNum(sc.aslParticipationRate)) parts.push('방과후 참여율 ' + esc(rateToPercentText(sc.aslParticipationRate)));
+      if (isFiniteNum(sc.students)) meta.push('전교생 ' + esc(fmtMetricNum(sc.students)) + '명');
+      if (isFiniteNum(sc.aslParticipationRate)) meta.push('방과후 참여율 ' + esc(rateToPercentText(sc.aslParticipationRate)));
     }
-    return '<div class="card-school">' + parts.join('<span class="dot-sep">·</span>') + '</div>';
+    return '<div class="card-school"><span class="card-school-name">' + esc(name) + '</span>'
+      + (meta.length ? '<span class="card-school-meta">' + meta.join('<span class="dot-sep">·</span>') + '</span>' : '')
+      + '</div>';
   }
 
   /* ------------------------------------------------------------------ */
@@ -2346,17 +2350,27 @@
 
     var subjList = SUBJECT_OPTIONS.slice();
     f.subjects.forEach(function (sub) { if (subjList.indexOf(sub) === -1) subjList.push(sub); });
-    var subjectChips = subjList.map(function (sub) {
+    /* v4.3.1 · 첫 화면은 과목 칩을 2줄까지만 미리 보여 주고 나머지는 ‘+N개’로 펼침 */
+    var SUBJ_LIMIT = 11;
+    var subjMoreOpen = !!state.ui.subjectsMoreOpen;
+    var subjShowAll = subjMoreOpen || f.subjects.length > 0 || subjList.length <= SUBJ_LIMIT;
+    var subjVisible = subjShowAll ? subjList : subjList.slice(0, SUBJ_LIMIT);
+    var subjectChips = subjVisible.map(function (sub) {
       var on = f.subjects.indexOf(sub) !== -1;
       return '<button type="button" class="chip small subject-chip' + (on ? ' on' : '') + '" data-action="filter-subject" data-value="' + esc(sub) + '" aria-pressed="' + on + '">' + esc(sub) + '</button>';
     }).join('');
+    if (subjList.length > SUBJ_LIMIT && f.subjects.length === 0) {
+      subjectChips += '<button type="button" class="chip small subject-more-chip' + (subjMoreOpen ? ' on' : '') + '" data-action="toggle-subjects-more" aria-expanded="' + (subjMoreOpen ? 'true' : 'false') + '">' + (subjMoreOpen ? '접기' : '+' + (subjList.length - SUBJ_LIMIT) + '개') + '</button>';
+    }
+
+    /* v4.3.1 · 첫 화면은 검색·지역·과목만, 나머지 조건은 ‘더 찾기’ 접힘 안에 */
+    var moreOpen = !!state.ui.filtersMoreOpen;
+    var extraCount = (f.level ? 1 : 0) + (f.type ? 1 : 0) + ((f.sort && f.sort !== 'deadline') ? 1 : 0) + (f.days.length ? 1 : 0) + (f.includeClosed ? 1 : 0) + (f.includeHidden ? 1 : 0);
+    /* v4.3.1 · 필터 접힘을 닫아도 적용 중인 조건이 숨지 않도록 버튼에 표시 */
+    var moreBtnLabel = moreOpen ? '접기' : '더 찾기';
 
     return '<section class="section-head"><h1 class="page-title">전체 공고</h1>'
       + '<p class="page-sub">검색과 조건으로 원하는 수업 찾기</p></section>'
-      + '<div class="postings-tools">'
-      +   '<button type="button" class="btn btn-ghost btn-sm" data-action="open-watchlinks">' + ICON.bookmark + '관심 게시판 링크' + (state.watchlinks.length ? '<span class="tool-count">' + state.watchlinks.length + '</span>' : '') + '</button>'
-      +   '<button type="button" class="btn btn-ghost btn-sm" data-action="open-draft-helper">' + ICON.save + '초안 도우미</button>'
-      + '</div>'
       + '<section class="filter-card" aria-label="공고 검색·필터">'
       +   '<div class="search-row">'
       +     '<div class="search-box">' + ICON.search
@@ -2372,6 +2386,17 @@
       +     '<div class="chip-row">' + regionChips + '</div>'
       +     (subPanels ? '<div class="sub-panels">' + subPanels + '</div>' : '')
       +   '</div>'
+      +   '<div class="filter-section">'
+      +     '<div class="filter-label-row"><span class="field-label">방과후 과목 (복수 선택 가능)</span></div>'
+      +     '<div class="chip-row subject-chips">' + subjectChips + '</div>'
+      +     '<div class="kw-add-row"><input type="text" class="input" id="filterKwInput" placeholder="과목·검색어 직접 입력" autocomplete="off"><button type="button" class="btn btn-ghost btn-sm" data-action="filter-kw-add">추가</button></div>'
+      +   '</div>'
+      +   '<button type="button" class="more-filters-btn' + (moreOpen ? ' is-open' : '') + '" id="moreFiltersBtn" data-action="toggle-more-filters" aria-expanded="' + (moreOpen ? 'true' : 'false') + '" aria-controls="filterMore">'
+      +     '<span class="more-filters-label">' + moreBtnLabel + '</span>'
+      +     (extraCount ? '<span class="more-filters-count">' + extraCount + '개 적용</span>' : '')
+      +     '<span class="more-filters-chev" aria-hidden="true">' + ICON.chevron + '</span>'
+      +   '</button>'
+      +   '<div class="filter-more" id="filterMore"' + (moreOpen ? '' : ' hidden') + '>'
       +   '<div class="filter-grid">'
       +     '<label class="field"><span class="field-label">학교급</span><select class="input" data-filter="level" aria-label="학교급 필터">' + levelOpts + '</select></label>'
       +     '<label class="field"><span class="field-label">모집 유형</span><select class="input" data-filter="type" aria-label="모집 유형 필터">' + typeOpts + '</select></label>'
@@ -2381,16 +2406,12 @@
       +     '<div class="filter-label-row"><span class="field-label">요일 (복수 선택 가능)</span></div>'
       +     '<div class="chip-row">' + dayChips + '</div>'
       +   '</div>'
-      +   '<div class="filter-section">'
-      +     '<div class="filter-label-row"><span class="field-label">방과후 과목 (복수 선택 가능)</span></div>'
-      +     '<div class="chip-row subject-chips">' + subjectChips + '</div>'
-      +     '<div class="kw-add-row"><input type="text" class="input" id="filterKwInput" placeholder="과목·검색어 직접 입력" autocomplete="off"><button type="button" class="btn btn-ghost btn-sm" data-action="filter-kw-add">추가</button></div>'
-      +   '</div>'
       +   '<label class="switch-row"><input type="checkbox" class="switch-input" data-filter="includeClosed"' + (f.includeClosed ? ' checked' : '') + '>'
       +     '<span class="switch-ui" aria-hidden="true"></span><span>마감된 공고 포함</span></label>'
       +   '<label class="switch-row"><input type="checkbox" class="switch-input" data-filter="includeHidden"' + (f.includeHidden ? ' checked' : '') + '>'
       +     '<span class="switch-ui" aria-hidden="true"></span><span>기간제·기타 공고도 보기</span></label>'
       +   '<div class="filter-apply-row"><button type="button" class="btn btn-primary btn-block apply-btn" data-action="apply-filters">적용</button></div>'
+      +   '</div>'
       + '</section>'
       + '<div class="result-bar" id="postingsResults"><span class="result-count" id="postingsCount"></span><span class="result-hint" id="postingsHint"></span></div>'
       + '<div id="postingsList" class="card-list"></div>';
@@ -2764,7 +2785,6 @@
       + '<button type="button" class="btn btn-primary btn-block ex-cta" data-action="add-event-open">' + ICON.plus + '나의 스케줄 완성하기</button>'
       + '<div class="example-sub-actions">'
       +   '<button type="button" class="btn btn-ghost btn-sm" data-action="nav-tab" data-tab="postings">전체 공고 보기</button>'
-      +   '<button type="button" class="btn btn-ghost btn-sm" data-action="import-ics">' + ICON.upload + '달력 가져오기</button>'
       + '</div>'
       + '<p class="example-foot">위 예시는 화면에서만 보여 주는 가상 일정이에요. 내 캘린더에는 저장되지 않아요.</p>'
       + '</div>'
@@ -2991,6 +3011,7 @@
       return a.ymd.localeCompare(b.ymd) || parseTimeToMin(a.start) - parseTimeToMin(b.start) || String(a.school).localeCompare(String(b.school));
     });
     var view = state.ui.calView;
+    var calMenuOpen = !!state.ui.calMenuOpen;
     var isEmptyCal = !state.events.length && !virtOccs.length;
     var showWeekend = state.settings.showWeekend || occs.some(function (e) { return e.day >= 6; });
     /* v4.3 · 면접·합격자 발표(evType)는 오전/오후 수업 개수에서 빼고 따로 센다 */
@@ -3055,14 +3076,20 @@
       +     '<button type="button" class="seg-btn' + (view === 'grid' ? ' is-active' : '') + '" data-action="cal-view" data-view="grid" role="tab" aria-selected="' + (view === 'grid') + '">' + ICON.calendar + '시간표</button>'
       +     '<button type="button" class="seg-btn' + (view === 'list' ? ' is-active' : '') + '" data-action="cal-view" data-view="list" role="tab" aria-selected="' + (view === 'list') + '">' + ICON.list + '목록</button>'
       +   '</div>'
-      +   '<label class="switch-inline"><input type="checkbox" class="switch-input" data-setting="showWeekend"' + (showWeekend ? ' checked' : '') + '><span class="switch-ui" aria-hidden="true"></span><span>토·일 포함</span></label>'
       + '</div>'
       + '<div class="cal-actions">'
-      +   '<button type="button" class="btn btn-primary" data-action="add-event-open">' + ICON.plus + '일정 추가</button>'
-      +   '<button type="button" class="btn btn-ghost" data-action="import-ics" title="구글·삼성·아이폰 달력에서 일정을 가져와요">' + ICON.upload + '달력 가져오기</button>'
-      +   '<button type="button" class="btn btn-ghost export-ics-btn" data-action="export-ics" title="달력 앱에 넣으면 홈화면 달력 위젯으로 바로 보여요">' + ICON.download + '달력으로 내보내기</button>'
-      +   (hasShare ? '<button type="button" class="btn btn-ghost share-ics-btn" data-action="share-ics">' + ICON.upload + '일정 공유하기</button>' : '')
+      +   '<button type="button" class="btn btn-primary cal-add-btn" data-action="add-event-open">' + ICON.plus + '일정 추가</button>'
+      +   '<button type="button" class="btn btn-ghost cal-menu-btn' + (calMenuOpen ? ' is-open' : '') + '" data-action="toggle-cal-menu" aria-haspopup="true" aria-expanded="' + (calMenuOpen ? 'true' : 'false') + '" aria-controls="calMenu" aria-label="달력 메뉴 (가져오기·내보내기·토·일 포함)">' + ICON.more + '</button>'
       +   '<input type="file" id="icsFile" class="file-input-hidden" accept=".ics,.zip,text/calendar,application/zip,application/x-zip-compressed" aria-label="달력 파일 선택">'
+      +   (calMenuOpen
+            ? '<div class="cal-menu-backdrop" data-action="close-cal-menu"></div>'
+              + '<div class="cal-menu" id="calMenu" role="menu" aria-label="달력 도구">'
+              +   '<label class="switch-row cal-menu-switch"><input type="checkbox" class="switch-input" data-setting="showWeekend"' + (showWeekend ? ' checked' : '') + '><span class="switch-ui" aria-hidden="true"></span><span>토·일 포함</span></label>'
+              +   '<button type="button" class="cal-menu-item" data-action="import-ics" role="menuitem" title="구글·삼성·아이폰 달력에서 일정을 가져와요">' + ICON.upload + '달력 가져오기</button>'
+              +   '<button type="button" class="cal-menu-item export-ics-btn" data-action="export-ics" role="menuitem" title="달력 앱에 넣으면 홈화면 달력 위젯으로 바로 보여요">' + ICON.download + '달력으로 내보내기</button>'
+              +   (hasShare ? '<button type="button" class="cal-menu-item share-ics-btn" data-action="share-ics" role="menuitem">' + ICON.upload + '일정 공유하기</button>' : '')
+              + '</div>'
+            : '')
       + '</div>';
 
     if (isEmptyCal) {
@@ -3214,8 +3241,11 @@
         else if (e.virtual) tagHTML += '<span class="tt-ev-vtag">미리</span>';
         else if (e.vacation) tagHTML += '<span class="tt-ev-term" title="방학 수업" aria-label="방학 수업">방</span>';
         var style = 'top:' + top.toFixed(1) + 'px;height:' + height.toFixed(1) + 'px;left:' + left + ';width:' + width;
+        /* v4.3.1 · 2열 겹침 칸은 학교명을 ‘대한·나라·수업·모아’처럼 접미사 없이 짧게 */
+        var schoolLabel = shortSchool(e.school);
+        if (pos.total > 1) schoolLabel = schoolLabel.replace(/(초|중|고|유)$/, '') || schoolLabel;
         var inner = '<span class="tt-ev-time">' + esc(e.start) + '~<wbr>' + esc(e.end) + '</span>'
-          + '<span class="tt-ev-school">' + tagHTML + '<span class="tt-ev-sname">' + esc(shortSchool(e.school)) + '</span></span>'
+          + '<span class="tt-ev-school">' + tagHTML + '<span class="tt-ev-sname">' + esc(schoolLabel) + '</span></span>'
           + (e.subject ? '<span class="tt-ev-subject">' + esc(e.subject) + '</span>' : '');
         if (e.example) {
           var exAria = (e.tag ? e.tag + ' ' : '') + fmtYmdMdDow(e.ymd) + ' ' + ampm + ' ' + e.start + '부터 ' + e.end + '까지, ' + (e.school || '수업') + (e.subject ? ', ' + e.subject : '') + ' (예시)';
@@ -3296,11 +3326,6 @@
     return '<button type="button" class="chip' + (active ? ' on' : '') + '" data-action="toggle-pref" data-kind="' + kind + '" data-value="' + esc(value) + '" aria-pressed="' + (active ? 'true' : 'false') + '">' + esc(value) + '</button>';
   }
 
-  function startScreenCard(value, title, desc) {
-    var on = state.settings.startScreen === value;
-    return '<label class="radio-card' + (on ? ' is-on' : '') + '"><input type="radio" name="startScreen" value="' + value + '"' + (on ? ' checked' : '') + ' data-start-screen><span class="radio-title">' + esc(title) + '</span><span class="radio-desc">' + esc(desc) + '</span></label>';
-  }
-
   function settingsSubPanelHTML(sido) {
     var subs = getAllSubRegions(sido);
     var sel = selectedSubsForSido(state.settings.subRegions, sido);
@@ -3371,19 +3396,7 @@
     }
 
     /* v4.3 · 설정 상단의 큰 로그인 카드 제거 — 계정/로그아웃은 맨 하단에 1줄로만 */
-
-    /* 첫 화면 선택 (맞춤 추천 / 내 캘린더 / 스크랩) — 기본값은 맞춤 추천 */
-    html += '<section class="settings-card" aria-labelledby="setStart">'
-      + '<h2 class="set-title" id="setStart">' + ICON.home + '첫 화면 선택<span class="set-tag">다음 실행부터 적용</span></h2>'
-      + '<p class="set-desc">앱을 열었을 때 가장 먼저 보여줄 화면이에요.</p>'
-      + '<div class="radio-group three" role="radiogroup" aria-label="첫 화면 선택">'
-      +   startScreenCard('recommend', '맞춤 추천', '조건 맞춤 공고부터')
-      +   startScreenCard('calendar', '내 캘린더', '주간 시간표부터')
-      +   startScreenCard('scraps', '스크랩', '저장한 공고부터')
-      + '</div>'
-      + '<p class="hint" id="startHint">현재: 다음 실행 시 ‘' + esc(START_SCREEN_LABEL[s.startScreen] || '맞춤 추천') + '’ 화면으로 열립니다.</p>'
-      + '</section>';
-
+    /* v4.3.1 · ‘첫 화면 선택’ 카드 삭제 — 재방문 첫 화면은 항상 ‘맞춤 추천’ */
     /* 맞춤 추천 설정 */
     html += '<section class="settings-card" aria-labelledby="setPrefs">'
       + '<h2 class="set-title" id="setPrefs">' + ICON.sliders + '맞춤 추천 설정</h2>'
@@ -3928,9 +3941,7 @@
 
     if (!info.hasMetrics) {
       return '<div class="block"><div class="school-info-card">'
-        + '<div class="school-info-head"><span class="school-info-name">학교알리미 지표</span>'
-        + (p.schoolId ? '<span class="school-info-id">' + esc(p.schoolId) + '</span>' : '')
-        + '</div>'
+        + '<div class="school-info-head"><span class="school-info-name">학교알리미 지표</span></div>'
         + '<div class="school-info-slot">' + ICON.info + '학교알리미 지표 수집 중 / 미연동</div>'
         + '<div class="school-info-sub">' + esc(displaySchoolName(p) || '학교') + '의 전교생 수·방과후 참여율 등 지표가 수집되면 여기에 표시돼요.</div>'
         + '</div></div>';
@@ -3946,7 +3957,7 @@
 
     return '<div class="block"><div class="school-info-card">'
       + '<div class="school-info-head"><span class="school-info-name">학교알리미 지표</span>'
-      + '<span class="school-info-id">' + (p.schoolId ? esc(p.schoolId) + ' · ' : '') + caption + '</span></div>'
+      + '<span class="school-info-id">' + caption + '</span></div>'
       + '<div class="metric-grid">' + grid + '</div>'
       + '<div class="school-info-sub">출처: 학교알리미 공시자료' + (sc && sc.name ? ' · ' + esc(sc.name) : '') + '</div>'
       + '</div></div>';
@@ -4196,13 +4207,6 @@
       + '<div class="auto-parse-actions">'
       +   '<button type="button" class="btn btn-primary btn-sm" data-action="ef-auto-parse">자동 채우기</button>'
       + '</div>'
-      + '<div class="photo-policy-card slim" id="efPhotoPolicy">'
-      +   '<div class="photo-policy-head"><span class="pp-badge">준비 중</span><span class="pp-title">사진 자동 입력</span><span class="pp-meta">1인 1회 무료</span></div>'
-      +   '<div class="pp-actions">'
-      +     '<button type="button" class="btn btn-ghost btn-sm pp-btn" data-action="ef-photo-notice">사진으로 자동 입력</button>'
-      +     authInlineHTML()
-      +   '</div>'
-      + '</div>'
       + (f.parseNote ? '<div class="parse-result" id="ef-parse-result">' + esc(f.parseNote) + '</div>' : '')
       + '</div>';
   }
@@ -4358,8 +4362,8 @@
     saveOnboarded();
     state.ui.onboarding = false;
     if (jumpIfEmpty) {
-      /* v4.2.3 · 바로 보기 → 설정 전이면 설정, 설정을 마쳤으면 맞춤 추천(직접 바꿔 둔 첫 화면이 있으면 그 화면) */
-      switchTab(isSetupDone() ? state.settings.startScreen : 'settings');
+      /* v4.3.1 · 바로 보기 → 설정 전이면 설정, 설정을 마쳤으면 항상 맞춤 추천 */
+      switchTab(isSetupDone() ? 'recommend' : 'settings');
       return;
     }
     renderModal();
@@ -4382,7 +4386,7 @@
       + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">수업모아 안내</span><button type="button" class="icon-btn" data-action="onboarding-close" aria-label="닫기">' + ICON.x + '</button></div>'
       + '<div class="sheet-body onboard-body">'
       +   '<div class="onboard-brand"><img class="onboard-logo" src="./icon.svg" alt="" width="52" height="52"><h2 class="onboard-title" id="onboardTitle">수업모아</h2></div>'
-      +   '<p class="onboard-sub">방과후 공고 찾고 기존 수업이랑 안 겹치나 확인하려고 만들었어요.<br>주변 선생님들이 쓰기 좋다고 해서 공고 기간 동안만 열어 둬요.</p>'
+      +   '<p class="onboard-sub">제가 쓰려고 만들고 친한 선생님들끼리만 공유했는데,<br>쓰기 좋다고 해서 여기에도 함께 공유해요.</p>'
       +   '<div class="onboard-features">' + features.map(function (f) {
             return '<div class="onboard-feature"><span class="onboard-num">' + f.n + '</span><div class="onboard-ftext"><b>' + esc(f.title) + '</b><span>' + esc(f.desc) + '</span></div></div>';
           }).join('') + '</div>'
@@ -4554,6 +4558,7 @@
     state.ui.errorReport = null;
     state.ui.resultDates = null;
     state.ui.loginPrompt = null;
+    state.ui.calMenuOpen = false;
     render();
     try { window.scrollTo(0, 0); } catch (e) {}
   }
@@ -6247,17 +6252,6 @@
         : ('주소와 일치하는 단일 학교가 없어 유사 주소 학교 ' + hits.length + '곳 좌표로 근사했어요')));
   }
 
-  function updateStartScreenUI() {
-    $all('.radio-card').forEach(function (card) {
-      var input = card.querySelector('input[name="startScreen"]');
-      card.classList.toggle('is-on', !!(input && input.checked));
-    });
-    var hint = $('#startHint');
-    if (hint) {
-      hint.textContent = '저장됨 · 다음 실행 시 ‘' + (START_SCREEN_LABEL[state.settings.startScreen] || '맞춤 추천') + '’ 화면으로 열립니다.';
-    }
-  }
-
   /* ------------------------------------------------------------------ */
   /* 스크랩 동작                                                          */
   /* ------------------------------------------------------------------ */
@@ -7821,7 +7815,7 @@
       + '</button>'
       + '<p class="appcheck-privacy">' + ICON.shield + '<span>선택한 파일은 서버에 전송·저장되지 않고 이 기기 안에서만 검사됩니다.</span></p>'
       + '<div class="appcheck-body" id="appCheckBody"' + (open ? '' : ' hidden') + '>'
-      +   '<p class="appcheck-honest"><b>무료 기기 내 자동 점검:</b> 학교명·과목·제출서류·빈칸·연락처·연도·강사료/요일을 확인해요. <b>사진으로 찍은 서류 읽기와 문장 다듬기</b>는 준비 중이에요.</p>'
+      +   '<p class="appcheck-honest"><b>무료 기기 내 자동 점검:</b> 학교명·과목·제출서류·빈칸·연락처·연도·강사료/요일을 확인해요.</p>'
       +   '<div class="seg seg-full seg-appcheck" role="tablist" aria-label="지원서 입력 방법">'
       +     '<button type="button" class="seg-btn' + (tab === 'file' ? ' is-active' : '') + '" data-action="appcheck-tab" data-tab="file" role="tab" aria-selected="' + (tab === 'file') + '">파일 올리기</button>'
       +     '<button type="button" class="seg-btn' + (tab === 'paste' ? ' is-active' : '') + '" data-action="appcheck-tab" data-tab="paste" role="tab" aria-selected="' + (tab === 'paste') + '">지원서 내용 직접 붙여넣기</button>'
@@ -7843,7 +7837,7 @@
       +     '<div class="appcheck-status" data-appcheck-status>' + appCheckStatusHTML(ac) + '</div>'
       +   '</div>'
       +   '<div class="appcheck-result" data-appcheck-result>' + appCheckResultHTML(ac.result) + '</div>'
-      +   '<p class="appcheck-disclaimer">※ 무료로 이 기기 안에서만 점검해요. 문장 다듬기와 사진으로 찍은 서류 읽기는 준비 중이에요.</p>'
+      +   '<p class="appcheck-disclaimer">※ 무료로 이 기기 안에서만 점검해요.</p>'
       + '</div>'
       + '</div>';
   }
@@ -8438,7 +8432,7 @@
     },
     'preview-close': function () { state.previewPostings = []; renderView(); toast('겹치는지 미리 보기를 닫았어요'); },
     'preview-scrap-all': function () { if (!requireLogin()) return; previewScrapAll(); },
-    'share-ics': function () { if (!requireLogin()) return; onShareIcs(); },
+    'share-ics': function () { if (!requireLogin()) return; state.ui.calMenuOpen = false; renderView(); onShareIcs(); },
     'cal-week': function (el) { state.ui.calWeekOffset = Number(el.getAttribute('data-offset')) || 0; renderView(); },
     'ics-pick-file': function () { state.ui.icsGuide = false; renderModal(); var fi = $('#icsFile'); if (fi) fi.click(); },
     'close-ics-guide': function () { state.ui.icsGuide = false; renderModal(); },
@@ -8538,10 +8532,29 @@
     'ef-auto-parse': function () { parseAndFillEf(); },
     'cal-view': function (el) {
       state.ui.calView = el.getAttribute('data-view') === 'list' ? 'list' : 'grid';
+      state.ui.calMenuOpen = false;
       renderView();
     },
-    'export-ics': function () { if (!requireLogin()) return; onExportIcs(); },
-    'import-ics': function () { if (!requireLogin()) return; state.ui.icsGuide = true; renderModal(); },
+    /* v4.3.1 · 내 캘린더 상단 ⋮ 메뉴 (가져오기·내보내기·토·일 포함) / 전체 공고 ‘더 찾기’ 접힘 */
+    'toggle-cal-menu': function () {
+      state.ui.calMenuOpen = !state.ui.calMenuOpen;
+      refreshViewPreservingPosition();
+    },
+    'close-cal-menu': function () {
+      if (!state.ui.calMenuOpen) return;
+      state.ui.calMenuOpen = false;
+      refreshViewPreservingPosition('[data-action="toggle-cal-menu"]');
+    },
+    'toggle-subjects-more': function () {
+      state.ui.subjectsMoreOpen = !state.ui.subjectsMoreOpen;
+      refreshPostingsView('[data-action="toggle-subjects-more"]');
+    },
+    'toggle-more-filters': function () {
+      state.ui.filtersMoreOpen = !state.ui.filtersMoreOpen;
+      refreshPostingsView('#moreFiltersBtn');
+    },
+    'export-ics': function () { if (!requireLogin()) return; state.ui.calMenuOpen = false; renderView(); onExportIcs(); },
+    'import-ics': function () { if (!requireLogin()) return; state.ui.calMenuOpen = false; renderView(); state.ui.icsGuide = true; renderModal(); },
     'export-json': function () { onExportJson(); },
     'import-json': function () {
       var fi = $('#importFile');
@@ -8791,15 +8804,6 @@
       return;
     }
 
-    /* 첫 화면 라디오 */
-    if (t.getAttribute && t.getAttribute('data-start-screen') !== null && t.name === 'startScreen') {
-      state.settings.startScreen = (t.value === 'calendar') ? 'calendar' : (t.value === 'recommend' ? 'recommend' : 'scraps');
-      try { localStorage.setItem(LS_START_CHOSEN, '1'); } catch (e) {}
-      saveSettings();
-      updateStartScreenUI();
-      return;
-    }
-
     /* 기준 위치 구·시·군 셀렉트 */
     if (t.id === 'baseSido') {
       state.ui.baseSido = t.value;
@@ -8840,6 +8844,7 @@
     if (setting === 'showWeekend') {
       state.settings.showWeekend = !!t.checked;
       saveSettings();
+      state.ui.calMenuOpen = false;
       renderView();
       return;
     }

@@ -310,14 +310,14 @@ a { color: var(--brand-dark); }
 
 .card-meta {
   flex: 1 1 auto; min-width: 0;
-  font-size: 12.5px; font-weight: 500; color: var(--muted); letter-spacing: -.01em;
+  font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: -.01em;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
 .ddl {
   display: inline-flex; align-items: center;
-  padding: 4px 8px; border-radius: 8px;
-  font-size: 12px; font-weight: 700; line-height: 1.2; white-space: nowrap; flex: none;
+  padding: 4px 9px; border-radius: 8px;
+  font-size: 13px; font-weight: 800; line-height: 1.2; white-space: nowrap; flex: none;
   font-variant-numeric: tabular-nums; letter-spacing: -.01em;
   background: transparent; color: var(--muted-2);
 }
@@ -329,20 +329,29 @@ a { color: var(--brand-dark); }
 
 .card-title {
   margin: 0 0 6px;
-  font-size: 16.5px; font-weight: 700; line-height: 1.4; letter-spacing: -.02em; color: var(--ink);
+  font-size: 17px; font-weight: 700; line-height: 1.4; letter-spacing: -.02em; color: var(--ink);
   overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 
+/* v4.3.1 · 학교명은 크고 진하게, 전교생·참여율 같은 부수 메타는 작고 차분하게 */
 .card-school {
-  font-size: 12.5px; color: var(--muted); font-weight: 500; letter-spacing: -.01em;
-  margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px;
+  margin-bottom: 8px;
+}
+.card-school-name {
+  font-size: 15.5px; font-weight: 800; color: var(--ink); letter-spacing: -.02em;
+  line-height: 1.35; overflow-wrap: anywhere;
+}
+.card-school-meta {
+  font-size: 11.5px; font-weight: 500; color: var(--muted); letter-spacing: -.01em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
 }
 .dot-sep { margin: 0 5px; color: #C9CFD6; }
 
 /* 강사료: payText 긴 문장은 2줄 말줄임(전문은 title 툴팁·상세 모달), "시급" 같은 단답은 payAmount와 합쳐 표시 */
 .card-pay {
-  font-size: 15px; font-weight: 700; color: var(--ink); letter-spacing: -.015em; line-height: 1.4;
+  font-size: 16.5px; font-weight: 800; color: var(--ink); letter-spacing: -.015em; line-height: 1.4;
   margin-bottom: 10px;
   display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical;
   overflow: hidden; overflow-wrap: anywhere; word-break: keep-all;
@@ -351,10 +360,14 @@ a { color: var(--brand-dark); }
 .card-sched {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding-top: 10px; border-top: 1px solid var(--line);
-  font-size: 13px; font-weight: 500; color: var(--ink-2); letter-spacing: -.01em;
+  font-size: 15px; font-weight: 700; color: var(--ink); letter-spacing: -.015em; line-height: 1.4;
   font-variant-numeric: tabular-nums;
 }
-.card-sched-text { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-sched-text {
+  flex: 1 1 auto; min-width: 0;
+  display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; overflow-wrap: anywhere; word-break: keep-all;
+}
 
 .status {
   display: inline-flex; align-items: center; gap: 5px; flex: none;
@@ -2150,3 +2163,73 @@ input[type="date"].input.is-empty { color: transparent; }
 }
 .settings-account .sa-name { font-size: 11px; }
 .settings-account .sa-logout { font-size: 11px; min-height: 0; padding: 2px 4px; }
+
+/* ==========================================================================
+   v4.3.1 · 전체 공고 ‘더 찾기’ 접힘 · 내 캘린더 ⋮ 메뉴 · 카드 글씨 대비
+   ========================================================================== */
+.filter-more[hidden] { display: none; }
+.more-filters-btn {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  width: 100%; min-height: 44px; margin-top: 12px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2);
+  color: var(--ink-2); font-family: inherit; font-size: 13.5px; font-weight: 700;
+  letter-spacing: -.02em; cursor: pointer;
+}
+.more-filters-btn.is-open { background: var(--tint); border-color: var(--brand-line); color: var(--brand-dark); }
+.more-filters-count {
+  display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px;
+  background: var(--brand); color: #fff; font-size: 11px; font-weight: 800;
+}
+.more-filters-chev { display: inline-flex; width: 16px; height: 16px; align-items: center; justify-content: center; transition: transform .15s ease; }
+.more-filters-chev svg { width: 14px; height: 14px; }
+.more-filters-btn.is-open .more-filters-chev { transform: rotate(90deg); }
+
+.cal-actions {
+  position: relative; display: flex; align-items: stretch; gap: 8px;
+  grid-template-columns: none; margin-bottom: 14px;
+}
+.cal-actions .cal-add-btn { flex: 1 1 auto; min-height: 50px; font-size: 15px; font-weight: 800; gap: 5px; }
+.cal-actions .cal-add-btn svg { width: 18px; height: 18px; }
+.cal-actions .cal-menu-btn { flex: none; width: 50px; min-height: 50px; padding: 0; border-radius: 14px; }
+.cal-actions .cal-menu-btn svg { width: 22px; height: 22px; }
+.cal-actions .cal-menu-btn.is-open { background: var(--tint); border-color: var(--brand-line); color: var(--brand-dark); }
+.cal-menu-backdrop { position: fixed; inset: 0; z-index: 40; background: transparent; }
+.cal-menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 45;
+  min-width: 224px; padding: 6px; border-radius: 16px;
+  background: var(--surface); border: 1px solid var(--line);
+  box-shadow: 0 10px 28px rgba(25, 31, 40, .16);
+}
+.cal-menu-switch {
+  margin: 0; padding: 4px 8px; min-height: 46px; border-radius: 12px;
+  font-size: 13.5px; font-weight: 600; color: var(--ink);
+}
+.cal-menu-item {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  min-height: 44px; padding: 0 8px; border: none; border-radius: 12px;
+  background: transparent; color: var(--ink); font-family: inherit;
+  font-size: 13.5px; font-weight: 600; text-align: left; cursor: pointer;
+}
+.cal-menu-item:hover, .cal-menu-item:active { background: var(--surface-2); }
+.cal-menu-item svg { width: 17px; height: 17px; color: var(--muted); flex: none; }
+@media (max-width: 360px) {
+  .cal-actions { grid-template-columns: none; }
+  .cal-actions .cal-add-btn { font-size: 14px; }
+}
+
+/* v4.3.1 · 첫 화면 필터를 더 낮게: 과목 칩 촘촘하게, 도구 버튼은 더 찾기 안으로 */
+.filter-card .filter-section { margin-top: 10px; }
+.subject-chips { gap: 6px; }
+.subject-chips .chip.small { min-height: 34px; padding: 0 9px; font-size: 12px; border-radius: 10px; }
+.subject-chips .kw-add-row { margin-top: 8px; }
+.filter-more .postings-tools { margin: 4px 0 2px; }
+.region-chip { min-height: 34px; padding: 0 10px; font-size: 12px; border-radius: 10px; }
+
+/* v4.3.1 · 2열 겹침 칸: 배지·태그를 접고 학교명(약칭)이 잘리지 않게 조금 조밀하게 */
+.tt-ev.split { padding: 4px 2px; }
+.tt-ev.split .tt-ev-tag,
+.tt-ev.split .tt-ev-vtag { display: none; }
+.tt-ev.split .tt-ev-school { font-size: 10.5px; letter-spacing: -.05em; }
+.tt-ev.split .tt-ev-subject { font-size: 9px; letter-spacing: -.03em; }
+.tt-example .tt-ev.split .tt-ev-school { font-size: 10px; }
+.tt-example .tt-ev.split .tt-ev-subject { font-size: 8.5px; }
