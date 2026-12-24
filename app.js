@@ -1,5 +1,5 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.4.1)
+   수업모아 — 일당백하자! · app.js (v4.4.2)
    초·중·고 외부강사 공고(스크랩 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.4.1';
+  var APP_VERSION = '4.4.2';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -2740,7 +2740,7 @@
 
   var EXAMPLE_BADGE = '예시 · 모아의 스케줄';
   var EXAMPLE_HINT = '지원할 수업을 내 시간표에 미리 넣어 겹치는지 확인해 보세요';
-  var EXAMPLE_WARN_TITLE = '주의사항: 이동 시간 30분';
+  var EXAMPLE_WARN_TITLE = '겹치는 수업';
 
   /* v4.4 · 예시 스케줄 과목은 ‘미술·공예’ 두 과목으로 통일 (대한초=미술, 나라초=공예) */
   var EXAMPLE_LESSONS = [
@@ -2940,17 +2940,20 @@
     if (view === 'list') html += renderExampleListHTML(occs);
     else html += renderTimetableHTML(occs, false, wk, { example: true });
 
-    /* v4.4 · 실제 겹침 분수를 정확히 계산해 표시(기존 문구의 사실 오류 수정 → ‘N분 겹쳐요’) */
+    /* v4.4.2 · 겹침 경고 정리 — 제목 1줄(건수 연동) + 겹침 쌍마다 1줄 리스트, 중복 배지·장문 설명 제거 */
     var exPairs = exampleOverlapPairs(30);
-    var exWarnSentences = exPairs.slice(0, 4).map(function (c, i) {
-      var joinTxt = (i === 0) ? '가 ' : '도 ';
-      var tail = c.overlap > 0 ? (c.overlap + '분 겹쳐요.') : ('이동 시간이 ' + c.shortBy + '분 부족해요.');
-      return '<strong class="ex-il">' + esc(exampleLessonLabel(c.a)) + '</strong>와 <strong class="ex-il">' + esc(exampleLessonLabel(c.b)) + '</strong>' + joinTxt + tail;
-    }).join(' ');
-    if (!exWarnSentences) exWarnSentences = '겹치는 수업이 없어요.';
+    var exWarnHead = exPairs.length
+      ? (EXAMPLE_WARN_TITLE + ' ' + exPairs.length + '건 (이동 30분 포함)')
+      : (EXAMPLE_WARN_TITLE + ' 없음 (이동 30분 포함)');
+    var exWarnRows = exPairs.slice(0, 4).map(function (c) {
+      var tail = c.overlap > 0 ? (c.overlap + '분 겹침') : ('이동 ' + c.shortBy + '분 부족');
+      return '<li>' + esc(DAY_NAMES[c.a.day]) + ' · ' + esc(c.a.school) + ' ' + esc(c.a.start)
+        + ' ↔ ' + esc(c.b.school) + ' ' + esc(c.b.start) + ' (' + esc(tail) + ')</li>';
+    }).join('');
+    if (!exWarnRows) exWarnRows = '<li>겹치는 수업이 없어요.</li>';
     html += '<div class="example-warn" id="exampleWarn" role="note">' + ICON.alert + '<div>'
-      + '<b>' + esc(EXAMPLE_WARN_TITLE) + ' <span class="ex-reflect">이동 시간 30분 반영</span></b>'
-      + '<span>' + exWarnSentences + ' 점선 블록은 지원 전에 겹침을 미리 보는 자리예요.</span>'
+      + '<b>' + esc(exWarnHead) + '</b>'
+      + '<ul class="ex-warn-list">' + exWarnRows + '</ul>'
       + '</div></div>';
 
     html += '<div class="example-pick" id="examplePick">'
@@ -3335,6 +3338,13 @@
     return s || '학교';
   }
 
+  /* v4.4.2 · 기본(컴팩트) 시간표용 시각 표기 — 앞자리 0을 빼고 시작 시각만 짧게(예: 09:30 → 9:30) */
+  function compactHm(t) {
+    var s = String(t || '').trim();
+    var m = s.match(/^0?(\d{1,2}):(\d{2})$/);
+    return m ? (m[1] + ':' + m[2]) : s;
+  }
+
   /* 겹치는 시간표 블록을 열(column)로 나눠 배치 — 2열 이상 나란히 */
   function computeDayLayout(items) {
     var out = {};
@@ -3368,7 +3378,9 @@
       return e.evType && e.evType !== 'class' && (parseTimeToMin(e.start) === null || parseTimeToMin(e.end) === null);
     });
     var visible = visibleAll.filter(function (e) { return allday.indexOf(e) === -1; });
-    var HOUR_H = 56;
+    /* v4.4.2 · 기본 5요일 컴팩트 뷰는 56px/시간, 넓게 보기 모달은 80px/시간으로 글자 여유 확보 */
+    var HOUR_H = opts.wide ? 80 : 56;
+    var BODY_PAD_B = opts.wide ? 28 : 20; /* 마지막 시간 라벨(예: 15:00)과 마지막 블록 하단이 잘리지 않도록 아래 여유 */
 
     var minStart = 8 * 60;
     var maxEnd = 15 * 60;
@@ -3381,6 +3393,7 @@
     var maxH = Math.min(22, Math.max(minH + 3, Math.ceil(maxEnd / 60)));
     var hours = maxH - minH;
     var bodyH = hours * HOUR_H;
+    var bodyTotalH = bodyH + BODY_PAD_B;
 
     var head = '<div class="tt-head"><div class="tt-corner"></div>' + days.map(function (d) {
       var isToday = wk.offset === 0 && wk.todayDow === d;
@@ -3429,16 +3442,30 @@
         var am = s < 720;
         var ampm = am ? '오전' : '오후';
         var evType = (e.evType && e.evType !== 'class') ? e.evType : 'class';
-        var cls = 'tt-ev ' + (am ? 'am' : 'pm') + (e.virtual ? ' virtual' : '') + (height < 44 ? ' tiny' : '')
-          + (evType !== 'class' ? ' type-' + evType : '')
+        /* v4.4.2 · 블록 높이에 따라 글자 단계 결정 — 40분 수업도 학교명은 보이게(과목만 접음) */
+        var cls = 'tt-ev ' + (am ? 'am' : 'pm') + (e.virtual ? ' virtual' : '');
+        if (opts.wide) {
+          if (height < 44) cls += ' tiny';
+          else if (height < 62) cls += ' short-h';
+        } else {
+          if (height < 33) cls += ' xs';
+          else if (height < 44) cls += ' short-h';
+        }
+        cls += (evType !== 'class' ? ' type-' + evType : '')
           + (e.vacation && evType === 'class' && !e.example ? ' vac' : '')
           + (pos.total > 1 ? ' split' : '')
           + (e.example ? ' ex-ev ex-' + esc(e.tone || 'regular') : '');
         var left, width;
         if (pos.total > 1) {
           var pct = 100 / pos.total;
-          left = 'calc(' + (pos.col * pct) + '% + 1px)';
-          width = 'calc(' + pct + '% - 2px)';
+          if (opts.wide) {
+            left = 'calc(' + (pos.col * pct) + '% + 1px)';
+            width = 'calc(' + pct + '% - 2px)';
+          } else {
+            /* v4.4.2 · 컴팩트 5요일 칸 안에서 겹침 2열도 최대한 넓게 쓰도록 좌우 여백 최소화 */
+            left = 'calc(' + (pos.col * pct) + '% + 0.5px)';
+            width = 'calc(' + pct + '% - 1px)';
+          }
         } else {
           left = '3px';
           width = 'calc(100% - 6px)';
@@ -3451,7 +3478,11 @@
         var style = 'top:' + top.toFixed(1) + 'px;height:' + height.toFixed(1) + 'px;left:' + left + ';width:' + width;
         /* v4.4 · 2열 분할 칸에서도 ‘초’를 빼지 않고 풀네임(나라초·모아초·수업초)을 보여 준다 */
         var schoolLabel = shortSchool(e.school);
-        var inner = '<span class="tt-ev-time">' + esc(e.start) + '~<wbr>' + esc(e.end) + '</span>'
+        /* v4.4.2 · 기본 컴팩트 뷰는 시간을 시작 시각 1줄(9:30)로 축약, 넓게 보기 모달은 상세 시간 범위(09:30~10:30) 표기 */
+        var timeHTML = opts.wide
+          ? ('<span class="tt-ev-time">' + esc(e.start) + '~<wbr>' + esc(e.end) + '</span>')
+          : ('<span class="tt-ev-time">' + esc(compactHm(e.start)) + '</span>');
+        var inner = timeHTML
           + '<span class="tt-ev-school">' + tagHTML + '<span class="tt-ev-sname">' + esc(schoolLabel) + '</span></span>'
           + (e.subject ? '<span class="tt-ev-subject">' + esc(e.subject) + '</span>' : '');
         if (e.example) {
@@ -3468,11 +3499,12 @@
       return '<div class="tt-col' + (isToday ? ' is-today' : '') + '" data-day="' + d + '">' + blocks + '</div>';
     }).join('');
 
-    /* v4.4 · 요일 칸 최소 너비 확보 + 가로 스크롤(옆으로 넘겨 보기) / 넓게 보기 모달은 tt-wide */
-    return '<div class="tt-scroll" tabindex="0" role="group" aria-label="시간표 옆으로 넘겨 보기">'
+    /* v4.4.2 · 기본 5요일은 390px 한 화면에 다 들어가고(가로 스크롤 없음), 7일·넓게 보기만 가로 스크롤 */
+    var canScrollX = !!opts.wide || days.length === 7;
+    return '<div class="tt-scroll"' + (canScrollX ? ' tabindex="0" role="group" aria-label="시간표 옆으로 넘겨 보기"' : ' role="group" aria-label="주간 시간표"') + '>'
       + '<div class="tt' + (days.length === 7 ? ' tt-7day' : '') + (opts.example ? ' tt-example' : '') + (opts.wide ? ' tt-wide' : '') + '" style="--days:' + days.length + ';--hour-h:' + HOUR_H + 'px">'
       + head + alldayRow
-      + '<div class="tt-body" style="height:' + bodyH + 'px">' + gutter + cols + '</div>'
+      + '<div class="tt-body" style="height:' + bodyTotalH + 'px">' + gutter + cols + '</div>'
       + '</div>'
       + '</div>';
   }

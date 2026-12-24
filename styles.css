@@ -2351,3 +2351,159 @@ input[type="date"].input.is-empty { color: transparent; }
 .tt-wide .tt-allday-row, .tt-wide .tt-head { position: relative; }
 /* 예시 주의사항 안의 수업명은 제목용 b(block)가 아니라 문장 안 굵은 글씨로 */
 .example-warn .ex-il { display: inline; font-size: inherit; color: inherit; margin: 0; }
+
+/* ==========================================================================
+   v4.4.2 · 시간표 가독성 개편
+   - 기본 주간 시간표(월~금 5일): 390px 한 화면에 가로 스크롤 없이 컴팩트 배치
+   - 넓게 보기 모달(.tt-wide): 큰 글자·상세 시간 유지 + 글자 상·하단 잘림 0
+   - 하단 시간 라벨(15:00)·마지막 블록 클리핑 0 (JS에서 본문 높이에 여유 추가)
+   - 예시 경고: 1줄 제목 + 겹침 쌍 리스트
+   ========================================================================== */
+
+/* --- 1. 그리드 폭: 5요일 기본 뷰는 화면 폭에 맞춰 줄어든다 --- */
+.tt { --tt-gutter: 32px; }
+.tt.tt-7day { --tt-gutter: 34px; }
+.tt.tt-wide { --tt-gutter: 46px; }
+.tt-head, .tt-body, .tt-allday-row {
+  grid-template-columns: var(--tt-gutter, 32px) repeat(var(--days, 5), minmax(0, 1fr));
+}
+/* 기본 5요일 컴팩트 뷰: 가로 스크롤 없음 */
+.tt-scroll > .tt:not(.tt-wide):not(.tt-7day) { min-width: 0; width: 100%; }
+/* 주말 포함 7일·넓게 보기 모달만 가로 스크롤 */
+.tt-scroll > .tt.tt-7day:not(.tt-wide) { min-width: calc(34px + 7 * 54px); }
+.tt-wide .tt-head, .tt-wide .tt-body, .tt-wide .tt-allday-row {
+  grid-template-columns: 46px repeat(var(--days, 5), minmax(0, 1fr));
+}
+
+/* --- 2. 기본(컴팩트) 뷰 타이포그래피: 시간은 시작 시각 1줄(9:30) --- */
+.tt:not(.tt-wide) .tt-hour { font-size: 9px; right: 3px; letter-spacing: -.03em; }
+.tt:not(.tt-wide) .tt-day { padding: 7px 0 5px; font-size: 12px; }
+.tt:not(.tt-wide) .tt-day span { font-size: 10px; }
+.tt:not(.tt-wide) .tt-ev {
+  padding: 3px 4px;
+  gap: 0;
+  border-radius: 6px;
+}
+.tt:not(.tt-wide) .tt-ev .tt-ev-time {
+  font-size: 8.5px;
+  line-height: 1.25;
+  letter-spacing: -.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tt:not(.tt-wide) .tt-ev .tt-ev-time wbr { display: none; }
+.tt:not(.tt-wide) .tt-ev .tt-ev-school {
+  font-size: 11px;
+  line-height: 1.34;
+  letter-spacing: -.04em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tt:not(.tt-wide) .tt-ev .tt-ev-subject {
+  font-size: 9.5px;
+  line-height: 1.3;
+  letter-spacing: -.03em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 컴팩트 뷰에서는 색·점선으로 구분되는 태그(정규·방학·돌봄·미리)를 접어 핵심만 보여 준다 */
+.tt:not(.tt-wide) .tt-ev .tt-ev-tag { display: none; }
+/* 40~45분처럼 짧은 블록: 과목만 접고 시간·학교명은 보여 준다 */
+.tt:not(.tt-wide) .tt-ev.short-h .tt-ev-subject { display: none; }
+/* 30분 블록: 시간 + 학교명을 더 작게 */
+.tt:not(.tt-wide) .tt-ev.xs { padding: 2px 4px; gap: 0; }
+.tt:not(.tt-wide) .tt-ev.xs .tt-ev-time { font-size: 7.8px; line-height: 1.15; }
+.tt:not(.tt-wide) .tt-ev.xs .tt-ev-school { font-size: 10px; line-height: 1.25; }
+.tt:not(.tt-wide) .tt-ev.xs .tt-ev-subject { display: none; }
+
+/* 겹침 2열 블록: 좁은 칸에서도 풀네임이 찌그러지지 않게 여백·자간 조정 + 겹침 표시 점 */
+.tt:not(.tt-wide) .tt-ev.split::after {
+  content: ''; position: absolute; top: 2px; right: 2px;
+  width: 5px; height: 5px; border-radius: 50%;
+  background: #E5484D; box-shadow: 0 0 0 1px rgba(255, 255, 255, .9);
+}
+.tt:not(.tt-wide) .tt-ev.split {
+  padding: 3px 1px;
+  gap: 0;
+}
+.tt:not(.tt-wide) .tt-ev.split.ex-preview,
+.tt:not(.tt-wide) .tt-ev.split.virtual { border-width: 1px; }
+.tt:not(.tt-wide) .tt-ev.split .tt-ev-time {
+  font-size: clamp(6.8px, 1.9vw, 7.6px);
+  line-height: 1.25;
+  letter-spacing: -.05em;
+}
+.tt:not(.tt-wide) .tt-ev.split .tt-ev-school {
+  font-size: clamp(7.2px, 2.1vw, 8.4px);
+  line-height: 1.32;
+  letter-spacing: -.08em;
+}
+.tt:not(.tt-wide) .tt-ev.split .tt-ev-subject {
+  font-size: clamp(6.8px, 1.9vw, 7.8px);
+  line-height: 1.28;
+  letter-spacing: -.06em;
+}
+
+/* --- 3. 넓게 보기 모달(.tt-wide): 글자 상·하단 잘림 0 --- */
+.tt-wide .tt-ev {
+  padding: 5px 7px;
+  gap: 1px;
+  border-radius: 8px;
+}
+.tt-wide .tt-ev .tt-ev-time {
+  font-size: 10.5px;
+  line-height: 1.3;
+  letter-spacing: -.03em;
+}
+.tt-wide .tt-ev .tt-ev-school {
+  font-size: 14px;
+  line-height: 1.4;
+  letter-spacing: -.02em;
+}
+.tt-wide .tt-ev .tt-ev-subject {
+  font-size: 12px;
+  line-height: 1.35;
+  letter-spacing: -.02em;
+}
+.tt-wide .tt-ev .tt-ev-tag {
+  font-size: 9.5px;
+  line-height: 1.3;
+  margin: 0 0 1px;
+}
+/* 45분 이하처럼 짧은 블록은 과목을 접어 시간·학교명이 잘리지 않게 */
+.tt-wide .tt-ev.short-h .tt-ev-subject { display: none; }
+.tt-wide .tt-ev.split { padding: 5px 5px; }
+.tt-wide .tt-ev.split .tt-ev-time { font-size: 10px; line-height: 1.3; }
+.tt-wide .tt-ev.split .tt-ev-school { font-size: 13px; line-height: 1.4; }
+.tt-wide .tt-ev.split .tt-ev-subject { font-size: 11.5px; line-height: 1.35; }
+
+/* --- 4. 예시 경고: 1줄 제목 + 겹침 쌍 리스트 --- */
+.example-warn { padding: 9px 12px; }
+.example-warn > div { flex: 1 1 auto; min-width: 0; }
+.example-warn b { font-size: 12.5px; line-height: 1.35; margin-bottom: 3px; }
+.ex-warn-list {
+  margin: 0; padding: 0; list-style: none;
+  display: flex; flex-direction: column; gap: 2px;
+  font-size: 12px; line-height: 1.5;
+}
+.ex-warn-list li { position: relative; padding-left: 10px; word-break: keep-all; }
+.ex-warn-list li::before {
+  content: ''; position: absolute; left: 2px; top: .62em;
+  width: 4px; height: 4px; border-radius: 50%; background: #C98A1B;
+}
+
+/* --- 5. 좁은 화면(≤360px) 보정 --- */
+@media (max-width: 360px) {
+  .tt:not(.tt-wide) { --tt-gutter: 26px; }
+  .tt:not(.tt-wide) .tt-hour { font-size: 8px; right: 2px; letter-spacing: -.05em; }
+  .example-sheet { padding: 8px; }
+  .tt:not(.tt-wide) .tt-ev { padding: 3px 3px; }
+  .tt:not(.tt-wide) .tt-ev .tt-ev-school { font-size: 9px; }
+  .tt:not(.tt-wide) .tt-ev .tt-ev-subject { font-size: 9px; }
+  .tt:not(.tt-wide) .tt-ev.split { padding: 3px 1px; }
+  .tt:not(.tt-wide) .tt-ev.split .tt-ev-school { font-size: 6.9px; }
+  .tt:not(.tt-wide) .tt-ev.split .tt-ev-subject { font-size: 6.6px; }
+  .ex-warn-list { font-size: 11.5px; }
+}
+
