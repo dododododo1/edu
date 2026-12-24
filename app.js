@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.1.0';
+  var APP_VERSION = '4.1.1';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -3303,21 +3303,21 @@
   function renderOnboardingModal() {
     var features = [
       { n: '1', title: '가상 매칭 미리보기', desc: '지원할 공고를 내 시간표에 미리 얹어 겹침 확인' },
-      { n: '2', title: '서류 빈칸 점검 → 바로 메일 지원', desc: '빠진 서류 확인하고 바로 지원 메일 연결' },
-      { n: '3', title: '안 겹치는 추가 수업 추천', desc: '내 수업 입력하면 빈 요일·안 겹치는 공고만 추천' }
+      { n: '2', title: '서류 빈칸 확인 · 메일 연결', desc: '빠진 서류 체크하고 메일 앱 바로 열기' },
+      { n: '3', title: '안 겹치는 추가 공고', desc: '내 수업 넣어 두면 빈 요일·안 겹치는 공고만 보기' }
     ];
     return '<div class="modal-backdrop" data-action="onboarding-close"></div>'
       + '<div class="sheet onboard-sheet" id="onboardingModal" role="dialog" aria-modal="true" aria-labelledby="onboardTitle">'
-      + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">처음 오셨나요?</span><button type="button" class="icon-btn" data-action="onboarding-close" aria-label="닫기">' + ICON.x + '</button></div>'
+      + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">수업모아 안내</span><button type="button" class="icon-btn" data-action="onboarding-close" aria-label="닫기">' + ICON.x + '</button></div>'
       + '<div class="sheet-body onboard-body">'
-      +   '<div class="onboard-brand"><img class="onboard-logo" src="./icon.svg" alt="" width="52" height="52"><div><h2 class="onboard-title" id="onboardTitle">수업모아</h2><p class="onboard-sub">전국 방과후·외부강사 공고, 내 시간표와 맞춰 한곳에서!</p></div></div>'
+      +   '<div class="onboard-brand"><img class="onboard-logo" src="./icon.svg" alt="" width="52" height="52"><div><h2 class="onboard-title" id="onboardTitle">수업모아</h2><p class="onboard-sub">방과후 공고 찾고 기존 수업이랑 안 겹치나 확인하려고 만들었어요.<br>주변 선생님들이 쓰기 좋다고 해서 공고 기간 동안만 열어 둡니다.</p></div></div>'
       +   '<div class="onboard-features">' + features.map(function (f) {
             return '<div class="onboard-feature"><span class="onboard-num">' + f.n + '</span><div class="onboard-ftext"><b>' + esc(f.title) + '</b><span>' + esc(f.desc) + '</span></div></div>';
           }).join('') + '</div>'
       + '</div>'
       + '<div class="sheet-foot onboard-foot">'
       +   '<button type="button" class="btn btn-ghost" data-action="onboarding-add-lesson">내 수업 먼저 넣기</button>'
-      +   '<button type="button" class="btn btn-primary" data-action="onboarding-start">바로 시작하기</button>'
+      +   '<button type="button" class="btn btn-primary" data-action="onboarding-start">바로 보기</button>'
       + '</div></div>';
   }
 
