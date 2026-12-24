@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-24T11:28:27+09:00",
+ "generatedAt": "2026-12-24T19:13:35+09:00",
  "totalPostings": 1062,
  "byRegion": {
   "서울": 361,
@@ -24,9 +24,9 @@
   "기타": 6
  },
  "byScheduleConfidence": {
-  "none": 685,
+  "none": 682,
   "low": 226,
-  "medium": 99,
+  "medium": 102,
   "high": 52
  },
  "detailParsed": 679,
@@ -257,11 +257,15 @@
  },
  "subjectGroupsFile": "subject-groups.json",
  "subjectGroupsVersion": "1.0.0",
- "subjectGroupsMatched": 700,
+ "subjectGroupsMatched": 703,
  "exports": [
   "postings.json",
   "schools.json",
   "meta.json",
   "subject-groups.json"
- ]
+ ],
+ "dataFix": {
+  "note": "v4.1.2 데이터 감사 보정 (goe 마감시각 196건, 학교매칭 6건, 복합공고 5교 11건)",
+  "fixedAt": "2026-12-24T19:13:35+09:00"
+ }
 }
