@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-24T19:13:35+09:00",
+ "generatedAt": "2026-12-24T19:45:11+09:00",
  "totalPostings": 1062,
  "byRegion": {
   "서울": 361,
@@ -257,7 +257,7 @@
  },
  "subjectGroupsFile": "subject-groups.json",
  "subjectGroupsVersion": "1.0.0",
- "subjectGroupsMatched": 703,
+ "subjectGroupsMatched": 693,
  "exports": [
   "postings.json",
   "schools.json",
@@ -265,7 +265,7 @@
   "subject-groups.json"
  ],
  "dataFix": {
-  "note": "v4.1.2 데이터 감사 보정 (goe 마감시각 196건, 학교매칭 6건, 복합공고 5교 11건)",
-  "fixedAt": "2026-12-24T19:13:35+09:00"
+  "note": "v4.1.2 데이터 감사 보정 (goe 마감시각 196건, 학교매칭 6건, 복합공고 5교 11건); 2026-12-24 교원 결원 대체 시간강사 공고 10건 기본 숨김, 특수학급/키워드 오분류 과목태그 10건 정리",
+  "fixedAt": "2026-12-24T19:45:11+09:00"
  }
 }
