@@ -1636,10 +1636,10 @@ details.manual-details summary { cursor: pointer; font-size: 12.5px; font-weight
 .ics-preview-foot .btn { flex: 1; }
 
 .onboard-body { padding-top: 4px; }
-.onboard-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.onboard-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 .onboard-logo { flex: none; border-radius: 14px; }
 .onboard-title { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -.03em; }
-.onboard-sub { margin: 3px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.onboard-sub { margin: 0 0 14px; font-size: 12.5px; color: var(--muted); line-height: 1.5; word-break: keep-all; }
 .onboard-features { display: flex; flex-direction: column; gap: 8px; }
 .onboard-feature { display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
 .onboard-num { flex: none; width: 24px; height: 24px; border-radius: 50%; background: #287FF9; color: #fff; font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
@@ -1706,3 +1706,85 @@ details.manual-details summary { cursor: pointer; font-size: 12.5px; font-weight
 .schedule-guard span { display: block; font-weight: 400; font-size: 12px; opacity: .9; }
 .subject-derived { font-weight: 600; color: var(--ink); }
 .card-pay.is-muted { font-weight: 600; color: var(--muted); font-size: 13.5px; }
+
+/* ---------- v4.2 · 지원서 자동 점검 (무료 · 기기 내 처리) ---------- */
+.appcheck-card {
+  margin: 0 0 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px;
+}
+.appcheck-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; padding: 0; border: none; background: none; text-align: left; cursor: pointer;
+  font-family: inherit; color: var(--ink);
+}
+.appcheck-head-main { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.appcheck-title { font-size: 13px; font-weight: 800; color: var(--ink); }
+.appcheck-chev { flex: none; display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center; color: var(--muted-2); transition: transform .15s ease; }
+.appcheck-chev svg { width: 16px; height: 16px; }
+.appcheck-head[aria-expanded="true"] .appcheck-chev { transform: rotate(90deg); }
+.appcheck-badge { display: inline-flex; padding: 2px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 800; white-space: nowrap; }
+.appcheck-badge.is-ok { background: var(--mint-soft); color: var(--mint-dark); }
+.appcheck-badge.is-warn { background: #FFF4D6; color: #8A5A00; }
+.appcheck-badge.is-fail { background: #FFE4E1; color: #A82A1E; }
+.appcheck-privacy { display: flex; align-items: flex-start; gap: 4px; margin: 6px 0 0; font-size: 11px; line-height: 1.45; color: var(--mint-dark); font-weight: 600; }
+.appcheck-privacy svg { width: 12px; height: 12px; flex: none; margin-top: 2px; }
+.appcheck-body { margin-top: 10px; }
+.appcheck-honest { margin: 0 0 8px; font-size: 11.5px; line-height: 1.5; color: var(--muted); }
+.appcheck-honest b { color: var(--ink-2); font-weight: 700; }
+.seg-appcheck { margin-bottom: 8px; }
+.seg-appcheck .seg-btn { font-size: 12px; }
+.appcheck-dropzone {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 12px; border: 1.5px dashed var(--line-strong); border-radius: 14px; background: #fff;
+}
+.appcheck-dropzone.is-drag { border-color: var(--brand); background: var(--tint); }
+.appcheck-drop-text { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.appcheck-drop-text svg { width: 15px; height: 15px; color: var(--brand-dark); }
+.appcheck-dropzone .btn { min-height: 38px; padding: 0 12px; font-size: 12px; gap: 5px; cursor: pointer; }
+.appcheck-dropzone .btn svg { width: 14px; height: 14px; }
+.appcheck-hint { margin: 8px 0 0; font-size: 11px; line-height: 1.5; color: var(--muted-2); }
+.appcheck-text { width: 100%; min-height: 110px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: #fff; resize: vertical; font-size: 12.5px; line-height: 1.55; }
+.appcheck-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.appcheck-actions .btn { min-height: 38px; padding: 0 12px; font-size: 12px; gap: 5px; }
+.appcheck-actions .btn svg { width: 14px; height: 14px; }
+.appcheck-status:empty { display: none; }
+.appcheck-fileline { display: flex; align-items: center; gap: 5px; margin-top: 8px; font-size: 11.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+.appcheck-fileline svg { width: 13px; height: 13px; flex: none; color: var(--muted); }
+.appcheck-note { margin-top: 6px; font-size: 11.5px; line-height: 1.5; color: var(--muted); display: flex; gap: 5px; align-items: flex-start; }
+.appcheck-note svg { width: 13px; height: 13px; flex: none; margin-top: 2px; }
+.appcheck-note.err { padding: 8px 10px; border-radius: 10px; background: var(--warn-soft); border: 1px solid var(--warn-line); color: var(--warn); font-weight: 600; }
+.appcheck-result { margin-top: 10px; }
+.appcheck-empty { font-size: 11.5px; color: var(--muted-2); line-height: 1.5; }
+.appcheck-summary { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; }
+.appcheck-summary svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+.appcheck-summary-main b { display: block; font-size: 13px; font-weight: 800; }
+.appcheck-summary-main span { display: block; margin-top: 1px; font-size: 11.5px; font-weight: 500; opacity: .85; }
+.appcheck-summary.ok { background: var(--mint-soft); border: 1px solid var(--mint-line); color: #0B6E49; }
+.appcheck-summary.warn { background: #FFF8E6; border: 1px solid #FFE7A3; color: var(--warn); }
+.appcheck-summary.fail { background: #FFF0EE; border: 1px solid #FFC9C2; color: #A82A1E; }
+.appcheck-sec { margin-top: 10px; }
+.appcheck-sec-title { font-size: 11.5px; font-weight: 800; color: var(--ink-2); margin-bottom: 5px; letter-spacing: -.01em; }
+.appcheck-row { display: flex; gap: 7px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.appcheck-row + .appcheck-row { margin-top: 5px; }
+.appcheck-ico { flex: none; display: inline-flex; width: 16px; height: 16px; margin-top: 1px; }
+.appcheck-ico svg { width: 16px; height: 16px; }
+.appcheck-row.ok .appcheck-ico { color: #0B8A5A; }
+.appcheck-row.warn { background: #FFFBF0; border-color: #FFE7A3; }
+.appcheck-row.warn .appcheck-ico { color: #C27A00; }
+.appcheck-row.fail { background: #FFF6F5; border-color: #FFC9C2; }
+.appcheck-row.fail .appcheck-ico { color: #C0392B; }
+.appcheck-row.info .appcheck-ico { color: var(--muted); }
+.appcheck-row-main { flex: 1 1 auto; min-width: 0; }
+.appcheck-row-main b { display: block; font-size: 12px; font-weight: 800; color: var(--ink); line-height: 1.4; overflow-wrap: anywhere; }
+.appcheck-row-main span { display: block; margin-top: 1px; font-size: 11.5px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+.appcheck-row.fail .appcheck-row-main b { color: #A82A1E; }
+.appcheck-row.warn .appcheck-row-main b { color: #8A5A00; }
+.appcheck-sample { display: block; margin-top: 3px; padding: 4px 7px; border-radius: 6px; background: var(--surface-2); font-style: normal; font-size: 10.5px; color: var(--muted); overflow-wrap: anywhere; }
+.appcheck-disclaimer { margin: 10px 0 0; font-size: 10.5px; line-height: 1.5; color: var(--muted-2); }
+@media (max-width: 360px) {
+  .appcheck-actions .btn { font-size: 11.5px; padding: 0 9px; }
+  .appcheck-dropzone .btn { font-size: 11.5px; padding: 0 9px; }
+}

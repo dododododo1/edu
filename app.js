@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.1.2';
+  var APP_VERSION = '4.2.0';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -684,6 +684,7 @@
       draftHelper: null,
       watchlinksOpen: false,
       blankCheck: { text: '', result: null, note: '' },
+      appCheck: null,
       schoolQuery: '',
       baseMode: 'sgg',
       baseSido: '서울',
@@ -3263,8 +3264,9 @@
       + '<span class="conf-badge conf-' + esc(p.scheduleConfidence || 'none') + '">신뢰도 ' + esc(CONF_LABEL[p.scheduleConfidence] || '없음') + '</span></h3>'
       + schedHTML + '</div>';
 
-    /* 제출서류 요약 + 내 지원서류 빈칸 점검 (보유 서류 체크리스트 의존성 제거) */
+    /* 제출서류 요약 + v4.2 지원서 자동 점검(무료 · 기기 내 처리) + 내 지원서류 빈칸 점검 */
     html += postingDocFitHTML(p);
+    html += renderAppCheckCardHTML(p);
     html += '<div class="block" id="detailBlankBlock">' + blankCheckBlockHTML('detail') + '</div>';
 
     /* 초안 도우미 진입 */
@@ -3714,7 +3716,8 @@
       + '<div class="sheet onboard-sheet" id="onboardingModal" role="dialog" aria-modal="true" aria-labelledby="onboardTitle">'
       + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">수업모아 안내</span><button type="button" class="icon-btn" data-action="onboarding-close" aria-label="닫기">' + ICON.x + '</button></div>'
       + '<div class="sheet-body onboard-body">'
-      +   '<div class="onboard-brand"><img class="onboard-logo" src="./icon.svg" alt="" width="52" height="52"><div><h2 class="onboard-title" id="onboardTitle">수업모아</h2><p class="onboard-sub">방과후 공고 찾고 기존 수업이랑 안 겹치나 확인하려고 만들었어요.<br>주변 선생님들이 쓰기 좋다고 해서 공고 기간 동안만 열어 둡니다.</p></div></div>'
+      +   '<div class="onboard-brand"><img class="onboard-logo" src="./icon.svg" alt="" width="52" height="52"><h2 class="onboard-title" id="onboardTitle">수업모아</h2></div>'
+      +   '<p class="onboard-sub">방과후 공고 찾고 기존 수업이랑 안 겹치나 확인하려고 만들었어요.<br>주변 선생님들이 쓰기 좋다고 해서 공고 기간 동안만 열어 둡니다.</p>'
       +   '<div class="onboard-features">' + features.map(function (f) {
             return '<div class="onboard-feature"><span class="onboard-num">' + f.n + '</span><div class="onboard-ftext"><b>' + esc(f.title) + '</b><span>' + esc(f.desc) + '</span></div></div>';
           }).join('') + '</div>'
@@ -3773,6 +3776,7 @@
     state.ui.detailId = null;
     state.ui.detailAdd = false;
     state.ui.detailDraft = null;
+    state.ui.appCheck = null;
     if (wasOnboarding) saveOnboarded();
     renderModal();
     if (state.ui.scrapsDirty) {
@@ -4088,6 +4092,7 @@
     state.ui.detailId = id;
     state.ui.detailAdd = false;
     state.ui.detailDraft = null;
+    state.ui.appCheck = newAppCheckState(id);
     state.ui.confirm = null;
     state.ui.eventForm = null;
     renderModal();
@@ -4368,6 +4373,7 @@
     if (state.ui.detailAdd) { state.ui.detailAdd = false; state.ui.detailDraft = null; renderModal(); return; }
     state.ui.detailId = null;
     state.ui.detailDraft = null;
+    state.ui.appCheck = null;
     renderModal();
     if (state.ui.scrapsDirty) {
       state.ui.scrapsDirty = false;
@@ -6266,6 +6272,788 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* v4.2 · 지원서 자동 점검 (무료 · 기기 내 처리)                            */
+  /*   - 파일(.txt/.md/.pdf/.docx) 또는 붙여넣기 텍스트를 기기 안에서만 파싱해        */
+  /*     선택한 공고(학교명·과목·제출서류·연도·강사료·요일)와 대조한다.               */
+  /*   - 파일 내용은 서버·localStorage 어디에도 저장/전송하지 않는다(메모리 전용).   */
+  /* ------------------------------------------------------------------ */
+
+  var APPCHECK_PDFJS_SRC = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
+  var APPCHECK_PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+  var APPCHECK_JSZIP_SRC = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';
+  var APPCHECK_MAX_TEXT = 300000;
+  var APPCHECK_MAX_FILE = 15 * 1024 * 1024;
+  var appCheckScriptPromises = {};
+
+  var APPCHECK_DOC_ITEMS = [
+    { id: 'application', label: '응시원서/이력서', keys: ['응시원서', '지원서', '이력서'] },
+    { id: 'cover', label: '자기소개서', keys: ['자기소개서', '자소서'] },
+    { id: 'plan', label: '수업계획서/운영계획서', keys: ['수업계획서', '수업 계획서', '운영계획서', '운영 계획서', '프로그램 계획서', '프로그램 연간 운영 계획서', '연간 운영 계획서', '지도계획서', '지도 계획서', '지도안', '제안서'] },
+    { id: 'cert', label: '자격증/면허증', keys: ['자격증', '면허증', '면허'] },
+    { id: 'career', label: '경력증명서', keys: ['경력증명서', '경력 증명서', '재직증명서'] },
+    { id: 'sexoffense', label: '성범죄·아동학대 전력조회 동의서', keys: ['성범죄', '아동학대', '전력조회'] },
+    { id: 'health', label: '채용신체검사서/건강진단서', keys: ['신체검사', '건강진단서', '건강검진'] },
+    { id: 'tb', label: '잠복결핵확인서', keys: ['결핵'] },
+    { id: 'resident', label: '주민등록등본/초본', keys: ['주민등록', '등본', '초본'] },
+    { id: 'bank', label: '통장사본', keys: ['통장', '계좌'] },
+    { id: 'idcard', label: '신분증 사본', keys: ['신분증'] },
+    { id: 'privacy', label: '개인정보 수집·이용 동의서', keys: ['개인정보'] },
+    { id: 'edu', label: '최종학력증명서/졸업증명서', keys: ['학력증명', '졸업증명', '졸업장'] }
+  ];
+
+  var APPCHECK_SCHOOL_WORD_BLACKLIST = {
+    '학기초': 1, '학기중': 1, '학기말': 1, '초중고': 1, '기초': 1, '최초': 1, '최고': 1, '중고': 1,
+    '예초': 1, '매초': 1, '오전중': 1, '오후중': 1, '과정중': 1, '수업중': 1, '작업중': 1, '검토중': 1,
+    '진행중': 1, '준비중': 1, '작성중': 1, '이용중': 1, '운영중': 1, '모집중': 1, '접수중': 1
+  };
+
+  function newAppCheckState(postingId) {
+    return {
+      postingId: postingId || null,
+      open: false,
+      tab: 'file',
+      text: '',
+      fileName: '',
+      note: '',
+      error: '',
+      result: null,
+      busy: false
+    };
+  }
+
+  function ensureAppCheck() {
+    if (!state.ui.appCheck || state.ui.appCheck.postingId !== state.ui.detailId) {
+      state.ui.appCheck = newAppCheckState(state.ui.detailId);
+    }
+    return state.ui.appCheck;
+  }
+
+  function loadScriptOnce(key, src) {
+    if (!appCheckScriptPromises[key]) {
+      appCheckScriptPromises[key] = new Promise(function (resolve, reject) {
+        var s = document.createElement('script');
+        s.src = src;
+        s.async = true;
+        s.onload = function () { resolve(true); };
+        s.onerror = function () { appCheckScriptPromises[key] = null; reject(new Error('script-load-failed')); };
+        document.head.appendChild(s);
+      });
+    }
+    return appCheckScriptPromises[key];
+  }
+
+  function readFileArrayBuffer(file) {
+    return new Promise(function (resolve, reject) {
+      try {
+        var fr = new FileReader();
+        fr.onload = function () { resolve(fr.result); };
+        fr.onerror = function () { reject(new Error('read-failed')); };
+        fr.readAsArrayBuffer(file);
+      } catch (e) { reject(e); }
+    });
+  }
+
+  function decodeTextBuffer(buf) {
+    var u8 = new Uint8Array(buf);
+    var utf8 = '';
+    try { utf8 = new TextDecoder('utf-8').decode(u8); } catch (e) { utf8 = ''; }
+    var bad = (utf8.match(/\uFFFD/g) || []).length;
+    if (bad > 0 && bad >= Math.max(2, utf8.length * 0.005)) {
+      try {
+        var euckr = new TextDecoder('euc-kr').decode(u8);
+        if (euckr && (euckr.match(/\uFFFD/g) || []).length < bad) return euckr.replace(/^\uFEFF/, '');
+      } catch (e2) {}
+    }
+    return utf8.replace(/^\uFEFF/, '');
+  }
+
+  function ensurePdfJs() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    return loadScriptOnce('pdfjs', APPCHECK_PDFJS_SRC).then(function () {
+      if (!window.pdfjsLib) throw new Error('pdfjs-unavailable');
+      try { window.pdfjsLib.GlobalWorkerOptions.workerSrc = APPCHECK_PDFJS_WORKER; } catch (e) {}
+      return window.pdfjsLib;
+    });
+  }
+
+  function extractPdfText(buf) {
+    return ensurePdfJs().then(function (pdfjsLib) {
+      return pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
+    }).then(function (pdf) {
+      var maxPages = Math.min(pdf.numPages || 0, 40);
+      var chain = Promise.resolve();
+      var pages = [];
+      for (var i = 1; i <= maxPages; i++) {
+        (function (no) {
+          chain = chain.then(function () {
+            return pdf.getPage(no).then(function (page) {
+              return page.getTextContent().then(function (tc) {
+                var out = '';
+                (tc.items || []).forEach(function (it) {
+                  out += String(it.str || '') + (it.hasEOL ? '\n' : ' ');
+                });
+                pages.push(out.trim());
+              });
+            });
+          });
+        })(i);
+      }
+      return chain.then(function () {
+        return { text: pages.join('\n\n'), numPages: pdf.numPages || 0, truncated: (pdf.numPages || 0) > maxPages };
+      });
+    });
+  }
+
+  /* DOCX: ZIP 중앙 디렉터리에서 word/document.xml만 꺼내 브라우저 DecompressionStream으로 압축 해제 */
+  function readZipEntry(buf, targetName) {
+    var u8 = new Uint8Array(buf);
+    var dv = new DataView(buf);
+    var eocd = -1;
+    var minPos = Math.max(0, u8.length - 22 - 65535);
+    for (var i = u8.length - 22; i >= minPos; i--) {
+      if (u8[i] === 0x50 && u8[i + 1] === 0x4b && u8[i + 2] === 0x05 && u8[i + 3] === 0x06) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('not-zip');
+    var totalEntries = dv.getUint16(eocd + 10, true);
+    var cdOffset = dv.getUint32(eocd + 16, true);
+    var p = cdOffset;
+    for (var n = 0; n < totalEntries && p + 46 <= u8.length; n++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      var method = dv.getUint16(p + 10, true);
+      var compSize = dv.getUint32(p + 20, true);
+      var nameLen = dv.getUint16(p + 28, true);
+      var extraLen = dv.getUint16(p + 30, true);
+      var commentLen = dv.getUint16(p + 32, true);
+      var localOffset = dv.getUint32(p + 42, true);
+      var name = new TextDecoder('utf-8').decode(u8.subarray(p + 46, p + 46 + nameLen));
+      if (name === targetName) {
+        if (localOffset + 30 > u8.length || dv.getUint32(localOffset, true) !== 0x04034b50) throw new Error('bad-local-header');
+        var lnameLen = dv.getUint16(localOffset + 26, true);
+        var lextraLen = dv.getUint16(localOffset + 28, true);
+        var dataStart = localOffset + 30 + lnameLen + lextraLen;
+        return { method: method, data: u8.slice(dataStart, dataStart + compSize) };
+      }
+      p += 46 + nameLen + extraLen + commentLen;
+    }
+    return null;
+  }
+
+  function inflateRawBytes(u8) {
+    var ds = new DecompressionStream('deflate-raw');
+    var stream = new Blob([u8]).stream().pipeThrough(ds);
+    return new Response(stream).arrayBuffer().then(function (ab) { return new Uint8Array(ab); });
+  }
+
+  function extractDocxXmlText(xml) {
+    var s = String(xml || '');
+    s = s.replace(/<w:instrText\b[^>]*>[\s\S]*?<\/w:instrText>/g, '');
+    s = s.replace(/<w:tab\b[^>]*\/?>/g, '\t');
+    s = s.replace(/<w:br\b[^>]*\/?>/g, '\n');
+    s = s.replace(/<\/w:p>/g, '\n');
+    s = s.replace(/<[^>]+>/g, '');
+    s = s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+    return s.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  function extractDocxText(buf) {
+    var entry = readZipEntry(buf, 'word/document.xml');
+    if (!entry) throw new Error('docx-empty');
+    var getXml;
+    if (entry.method === 0) {
+      getXml = Promise.resolve(new TextDecoder('utf-8').decode(entry.data));
+    } else if (entry.method === 8) {
+      if (typeof DecompressionStream !== 'undefined') {
+        getXml = inflateRawBytes(entry.data).then(function (u8) { return new TextDecoder('utf-8').decode(u8); });
+      } else {
+        getXml = loadScriptOnce('jszip', APPCHECK_JSZIP_SRC).then(function () {
+          if (!window.JSZip) throw new Error('jszip-unavailable');
+          return window.JSZip.loadAsync(buf).then(function (zip) {
+            var f = zip.file('word/document.xml');
+            if (!f) throw new Error('docx-empty');
+            return f.async('string');
+          });
+        });
+      }
+    } else {
+      throw new Error('docx-unsupported-compression');
+    }
+    return getXml.then(function (xml) { return { text: extractDocxXmlText(xml) }; });
+  }
+
+  function appCheckCompact(s) {
+    return String(s || '').replace(/\s+/g, '').toLowerCase();
+  }
+
+  function appCheckSchoolAliases(name) {
+    var n = String(name || '').trim();
+    if (!n) return [];
+    var out = [n];
+    var shortN = n.replace(/초등학교$/, '초').replace(/중학교$/, '중').replace(/고등학교$/, '고').replace(/유치원$/, '유').replace(/특수학교$/, '특수');
+    if (shortN !== n) out.push(shortN);
+    return out;
+  }
+
+  function findSchoolMentionsInText(text) {
+    var found = [], seen = {};
+    var src = String(text || '');
+    var m;
+    var reFull = /([가-힣A-Za-z0-9]{2,12}(?:초등학교|중학교|고등학교|유치원|특수학교))/g;
+    while ((m = reFull.exec(src)) !== null) {
+      var nm = m[1];
+      if (nm.length < 4) continue;
+      if (!seen[nm]) { seen[nm] = true; found.push(nm); }
+    }
+    var reShort = /([가-힣]{2,7}[초중고])(?=[\s,.\/()\[\]~:;·]|에서|에는|에도|으로|로|의|에|는|은|와|과|도|만|부터|까지|$)/g;
+    while ((m = reShort.exec(src)) !== null) {
+      var s = m[1];
+      if (s.length < 3) continue;
+      if (APPCHECK_SCHOOL_WORD_BLACKLIST[s]) continue;
+      if (/(?:초등학교|중학교|고등학교)$/.test(s)) continue;
+      if (!seen[s]) { seen[s] = true; found.push(s); }
+    }
+    return found;
+  }
+
+  function appCheckSubjectKeywords(p) {
+    var kws = [], seen = {};
+    function add(kw) {
+      kw = String(kw || '').trim();
+      if (!kw) return;
+      var key = kw.toLowerCase();
+      if (seen[key]) return;
+      seen[key] = true;
+      kws.push(kw);
+    }
+    cleanSubjectTokens(p).forEach(add);
+    var jf = String(p.jobField || '').trim();
+    if (jf && !/^(초중등시간강사|기간제교원|시간강사|방과후|돌봄|기타|강사|교원)$/.test(jf)) {
+      jf.split(/[,，·ㆍ\/]+/).forEach(function (t) { if (t.trim()) add(t.trim()); });
+    }
+    var hits = analyzePosting(p).hits || [];
+    hits.forEach(function (h) {
+      add(h.label);
+      (SUBJECT_DETECT[h.cat] || []).slice(0, 12).forEach(add);
+    });
+    if (!kws.length && p.subjectGroupName) add(p.subjectGroupName);
+    return kws;
+  }
+
+  function appCheckRequiredDocs(p) {
+    var reqText = [p.docs, p.descExcerpt, p.title].filter(Boolean).join('\n').toLowerCase();
+    var req = [];
+    if (!reqText.trim()) return req;
+    APPCHECK_DOC_ITEMS.forEach(function (it) {
+      var found = it.keys.some(function (k) { return reqText.indexOf(String(k).toLowerCase()) !== -1; });
+      if (found) req.push(it);
+    });
+    return req;
+  }
+
+  function appCheckTargetYear(p) {
+    var hay = [p.title, p.descExcerpt].filter(Boolean).join(' ');
+    var m = hay.match(/(20\d{2})\s*학년도/);
+    if (m) return Number(m[1]);
+    if (p.workStart) {
+      var y = Number(String(p.workStart).slice(0, 4));
+      if (y >= 2000) return y;
+    }
+    return null;
+  }
+
+  function findValidPhones(text) {
+    var out = [], seen = {};
+    var re = /(?:^|[^\d])(0\d{1,2})[-.\s]?(\d{3,4})[-.\s]?(\d{4})(?![0-9])/g, m;
+    while ((m = re.exec(text)) !== null) {
+      var g2 = m[2], g3 = m[3];
+      if (/^0+$/.test(g2) || /^0+$/.test(g3)) continue;
+      var digits = (m[1] + g2 + g3).replace(/\D/g, '');
+      if (digits.length < 9) continue;
+      if (!seen[digits]) { seen[digits] = true; out.push(digits); }
+    }
+    return out;
+  }
+
+  function maskPhoneDigits(d) {
+    var s = String(d || '');
+    if (s.length >= 10) return s.slice(0, 3) + '-****-' + s.slice(-4);
+    return s;
+  }
+
+  function maskEmailAddr(e) {
+    var parts = String(e || '').split('@');
+    if (parts.length !== 2) return e;
+    var local = parts[0];
+    return (local.length <= 2 ? local : local.slice(0, 2) + '***') + '@' + parts[1];
+  }
+
+  function analyzeApplication(text, p) {
+    var src = String(text || '').replace(/\r\n?/g, '\n');
+    var lines = src.split('\n');
+    var hayLower = src.toLowerCase();
+    var checks = [];
+    function push(section, status, label, detail, sample) {
+      checks.push({ section: section, status: status, label: label, detail: detail || '', sample: sample || '' });
+    }
+
+    if (p) {
+      /* ①-1 학교명 */
+      var schoolName = displaySchoolName(p) || '';
+      var aliases = appCheckSchoolAliases(schoolName);
+      var compactHay = appCheckCompact(src);
+      var targetMatched = false;
+      aliases.forEach(function (a) {
+        var c = appCheckCompact(a);
+        if (c && compactHay.indexOf(c) !== -1) targetMatched = true;
+      });
+      if (!schoolName) {
+        push('req', 'info', '학교명 확인 불가', '공고 데이터에 학교명이 없어 학교명 대조를 건너뜁니다.');
+      } else if (targetMatched) {
+        push('req', 'ok', '학교명 일치', '지원 공고 학교명(' + schoolName + ')이 지원서에 포함되어 있어요.');
+      } else {
+        var mentions = findSchoolMentionsInText(src);
+        var other = mentions.filter(function (mm) {
+          for (var k = 0; k < aliases.length; k++) {
+            if (mm === aliases[k] || mm.indexOf(aliases[k]) !== -1 || aliases[k].indexOf(mm) !== -1) return false;
+          }
+          return true;
+        });
+        if (other.length) {
+          push('req', 'fail', '다른 학교명', '지원 공고는 ‘' + schoolName + '’인데 지원서에서 ‘' + other[0] + '’이(가) 보여요. 이전 지원서를 그대로 쓰지 않았는지 확인하세요.');
+        } else {
+          push('req', 'warn', '학교명 미기재', '지원서에서 지원 학교명(‘' + schoolName + '’)이 보이지 않아요.');
+        }
+      }
+
+      /* ①-2 과목·모집분야 */
+      var keywords = appCheckSubjectKeywords(p);
+      if (!keywords.length) {
+        push('req', 'info', '과목·분야 정보 없음', '공고에 과목·모집분야 정보가 없어 이 항목은 건너뜁니다.');
+      } else {
+        var matchedKw = [];
+        keywords.forEach(function (kw) {
+          var k = kw.toLowerCase();
+          if (k && hayLower.indexOf(k) !== -1 && matchedKw.indexOf(kw) === -1) matchedKw.push(kw);
+        });
+        if (matchedKw.length) {
+          push('req', 'ok', '과목·분야 키워드 포함', '공고 과목·분야와 연결되는 키워드가 있어요: ' + matchedKw.slice(0, 5).join(', '));
+        } else {
+          var sampleKw = keywords.slice(0, 5).join(', ') + (keywords.length > 5 ? ' 외 ' + (keywords.length - 5) + '개' : '');
+          push('req', 'warn', '과목·분야 키워드 누락', '공고 과목·분야 키워드가 지원서에서 보이지 않아요: ' + sampleKw);
+        }
+      }
+
+      /* ①-3 제출서류 키워드 */
+      var reqDocs = appCheckRequiredDocs(p);
+      if (!reqDocs.length) {
+        push('req', 'info', '제출서류 정보 없음', '공고 데이터에 제출서류 목록이 없어 제출서류 매칭은 건너뜁니다. 원문 공고를 확인해 주세요.');
+      } else {
+        reqDocs.forEach(function (it) {
+          var has = it.keys.some(function (k) { return hayLower.indexOf(String(k).toLowerCase()) !== -1; });
+          if (has) push('req', 'ok', '제출서류: ' + it.label, '지원서 파일에 포함되어 있어요.');
+          else push('req', 'warn', '제출서류 누락 확인: ' + it.label, '이 파일에서 ‘' + it.label + '’ 키워드가 보이지 않아요. 별도 파일로 제출했는지 확인하세요.');
+        });
+      }
+
+      /* ①-4 강사료 언급(있는 경우만) */
+      if (isFiniteNum(p.payAmount) && p.payAmount > 0) {
+        var payRe = /(?:강사료|시급|차시당|시간당|수당|급여)[^\n\d]{0,14}((?:\d{1,3}(?:,\d{3})+|\d{3,7}))\s*원/g, pm;
+        var payVals = [];
+        while ((pm = payRe.exec(src)) !== null) payVals.push(Number(pm[1].replace(/,/g, '')));
+        if (payVals.length) {
+          var same = payVals.some(function (v) { return Math.abs(v - p.payAmount) < 1; });
+          var diff = payVals.filter(function (v) { return Math.abs(v - p.payAmount) >= 1; });
+          if (same && !diff.length) {
+            push('req', 'ok', '강사료 언급', '지원서에 적은 강사료가 공고와 일치해요(' + fmtNum(p.payAmount) + '원).');
+          } else {
+            push('req', 'warn', '강사료 불일치 확인', '지원서에 적은 강사료 ' + fmtNum(diff[0]) + '원이 공고(' + payTextInfo(p).text + ')와 달라요.');
+          }
+        }
+      }
+
+      /* ①-5 요일 언급(있는 경우만) */
+      var pa = analyzePosting(p);
+      if (!pa.ambiguousSchedule) {
+        var pDays = (Array.isArray(p.days) && p.days.length) ? p.days.slice() : [];
+        if (!pDays.length && Array.isArray(p.schedules)) {
+          p.schedules.forEach(function (s) {
+            if (s && Number(s.day) >= 1 && Number(s.day) <= 7 && pDays.indexOf(Number(s.day)) === -1) pDays.push(Number(s.day));
+          });
+        }
+        if (pDays.length) {
+          var dayMap = { '월': 1, '화': 2, '수': 3, '목': 4, '금': 5, '토': 6, '일': 7 };
+          var dayRe = /(?:매주\s*|매\s*)?([월화수목금토일])\s*요일/g, dm;
+          var mentioned = [], mset = {};
+          while ((dm = dayRe.exec(src)) !== null) {
+            var dd = dayMap[dm[1]];
+            if (!mset[dd]) { mset[dd] = true; mentioned.push(dd); }
+          }
+          if (mentioned.length) {
+            var overlap = mentioned.filter(function (d) { return pDays.indexOf(d) !== -1; });
+            var daysTxt = pDays.slice().sort(function (a, b) { return a - b; }).map(function (d) { return DAY_NAMES[d]; }).join('·');
+            var mentionTxt = mentioned.map(function (d) { return DAY_NAMES[d] + '요일'; }).join(', ');
+            if (overlap.length) push('req', 'ok', '요일 언급', '지원서 요일 언급(' + mentionTxt + ')이 공고 수업 요일(' + daysTxt + ')과 겹쳐요.');
+            else push('req', 'warn', '요일 불일치 확인', '지원서에 적은 요일(' + mentionTxt + ')이 공고 수업 요일(' + daysTxt + ')과 맞지 않아요.');
+          }
+        }
+      }
+    }
+
+    /* ②-1 빈칸·자리표시자 */
+    var phPatterns = [
+      { name: 'O·0·X 자리표시자', re: /(^|[^0-9A-Za-z,.])((?:O{3,}|○{2,}|0{3,}|X{3,}))(?![0-9A-Za-z])/g, group: 2 },
+      { name: '밑줄 빈칸', re: /_{2,}/g, group: 0 },
+      { name: '문구 자리표시자', re: /여기에\s*입력|작성\s*예시|홍길동|미기재|미작성|작성\s*요망|입력\s*요망/g, group: 0 },
+      { name: '괄호 자리표시자', re: /[\(\[](?:날짜|이름|성명|연락처|학교명|과목|지원\s*분야|생년월일|주소|이메일)[\)\]]/g, group: 0 },
+      { name: '대괄호 자리표시자', re: /\[[^\]\n]{1,20}\]/g, group: 0 }
+    ];
+    var phHits = [];
+    var seenPh = {};
+    lines.forEach(function (line, i) {
+      var trimmed = line.trim();
+      if (!trimmed) return;
+      phPatterns.forEach(function (pt) {
+        pt.re.lastIndex = 0;
+        var m;
+        while ((m = pt.re.exec(line)) !== null) {
+          var matched = String(pt.group ? m[pt.group] : m[0]).trim();
+          if (!matched) continue;
+          var key = (i + 1) + '|' + matched.toLowerCase();
+          if (!seenPh[key]) {
+            seenPh[key] = true;
+            phHits.push({ line: i + 1, pattern: pt.name, match: matched, sample: trimmed.length > 70 ? trimmed.slice(0, 68) + '…' : trimmed });
+          }
+          if (m.index === pt.re.lastIndex) pt.re.lastIndex++;
+        }
+      });
+    });
+    if (phHits.length) {
+      phHits.slice(0, 12).forEach(function (h) {
+        push('error', 'fail', '빈칸·자리표시자: ' + h.match, h.line + '번째 줄 · ' + h.pattern, h.sample);
+      });
+      if (phHits.length > 12) push('error', 'fail', '빈칸·자리표시자 외 ' + (phHits.length - 12) + '곳', '자리표시자가 더 남아 있어요. 원문을 확인해 주세요.');
+    } else {
+      push('error', 'ok', '빈칸·자리표시자 없음', 'OOO·000·XXX·___·홍길동·(날짜)·작성 예시 같은 자리표시자가 발견되지 않았어요.');
+    }
+
+    /* ②-2 연락처(전화·이메일) */
+    var phones = findValidPhones(src);
+    if (phones.length) {
+      push('error', 'ok', '연락처(전화번호)', '전화번호 형식이 확인돼요: ' + maskPhoneDigits(phones[0]));
+    } else {
+      push('error', 'fail', '연락처(전화번호) 없음', '010-0000-0000 형식의 전화번호가 지원서에서 보이지 않아요.');
+    }
+    var emailRe = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
+    var emails = src.match(emailRe) || [];
+    if (emails.length) {
+      push('error', 'ok', '이메일', '이메일 주소가 확인돼요: ' + maskEmailAddr(emails[0]));
+    } else if (src.indexOf('@') !== -1) {
+      push('error', 'warn', '이메일 형식 확인', '‘@’가 있지만 올바른 이메일 형식으로 보이지 않아요.');
+    } else {
+      push('error', 'warn', '이메일 없음', '이메일 주소가 지원서에서 보이지 않아요.');
+    }
+
+    /* ②-3 예전 연도(이전 공고·이전 지원서 재사용) */
+    if (p) {
+      var targetYear = appCheckTargetYear(p);
+      if (targetYear) {
+        var yearRe = /(20\d{2})\s*(?:년|학년도)/g, ym;
+        var staleHits = [], seenStale = {};
+        lines.forEach(function (line, i) {
+          yearRe.lastIndex = 0;
+          var trimmed = line.trim();
+          if (!trimmed) return;
+          while ((ym = yearRe.exec(line)) !== null) {
+            var yy = Number(ym[1]);
+            if (yy <= targetYear - 2) {
+              var sk = (i + 1) + '|' + yy;
+              if (!seenStale[sk]) {
+                seenStale[sk] = true;
+                staleHits.push({ line: i + 1, year: yy, sample: trimmed.length > 70 ? trimmed.slice(0, 68) + '…' : trimmed });
+              }
+            }
+          }
+        });
+        if (staleHits.length) {
+          staleHits.slice(0, 6).forEach(function (h) {
+            push('error', 'warn', '예전 연도 확인: ' + h.year + '년', '공고 기준 ' + targetYear + '학년도인데 ‘' + h.year + '년’이 적혀 있어요. 이전 지원서를 그대로 쓰지 않았는지 확인하세요(경력 연도라면 괜찮아요).', h.sample);
+          });
+        } else {
+          var targetMentionRe = new RegExp('(^|[^0-9])' + targetYear + '\\s*(?:학년도|년)');
+          if (targetMentionRe.test(src)) {
+            push('error', 'ok', '지원 연도', '공고 기준 ' + targetYear + '학년도와 맞아요.');
+          }
+        }
+      }
+    }
+
+    var failN = 0, warnN = 0, okN = 0;
+    checks.forEach(function (c) {
+      if (c.status === 'fail') failN++;
+      else if (c.status === 'warn') warnN++;
+      else if (c.status === 'ok') okN++;
+    });
+    return { checks: checks, fail: failN, warn: warnN, ok: okN, need: failN + warnN, total: checks.length, charCount: src.length };
+  }
+
+  /* ---- v4.2 UI ---- */
+
+  function appCheckSummaryBadgeHTML(res) {
+    if (!res) return '';
+    if (res.need > 0) {
+      var cls = res.fail > 0 ? 'is-fail' : 'is-warn';
+      return '<span class="appcheck-badge ' + cls + '">확인 필요 ' + res.need + '건</span>';
+    }
+    return '<span class="appcheck-badge is-ok">양호 ' + res.ok + '건</span>';
+  }
+
+  function appCheckStatusHTML(ac) {
+    var out = '';
+    if (ac.fileName) {
+      out += '<div class="appcheck-fileline">' + ICON.save + '<span>선택한 파일: <b>' + esc(ac.fileName) + '</b></span></div>';
+    }
+    if (ac.note) out += '<div class="appcheck-note">' + esc(ac.note) + '</div>';
+    if (ac.error) out += '<div class="appcheck-note err">' + ICON.alert + '<span>' + esc(ac.error) + '</span></div>';
+    if (ac.busy) out += '<div class="appcheck-note">파일을 읽는 중이에요…</div>';
+    return out;
+  }
+
+  function appCheckRowHTML(c) {
+    var ico = c.status === 'ok' ? ICON.checkCircle : (c.status === 'info' ? ICON.info : ICON.alert);
+    return '<div class="appcheck-row ' + esc(c.status) + '">'
+      + '<span class="appcheck-ico">' + ico + '</span>'
+      + '<div class="appcheck-row-main"><b>' + esc(c.label) + '</b>'
+      + '<span>' + esc(c.detail || '') + '</span>'
+      + (c.sample ? '<em class="appcheck-sample">' + esc(c.sample) + '</em>' : '')
+      + '</div></div>';
+  }
+
+  function appCheckResultHTML(res) {
+    if (!res) {
+      return '<div class="appcheck-empty">파일을 고르거나 내용을 붙여넣고 ‘자동 점검하기’를 누르면 공고 요건과 비교해 드려요.</div>';
+    }
+    if (!res.total) return '<div class="appcheck-empty">점검할 항목이 없어요.</div>';
+    var tone = res.need > 0 ? (res.fail > 0 ? 'fail' : 'warn') : 'ok';
+    var ico = tone === 'ok' ? ICON.checkCircle : ICON.alert;
+    var html = '<div class="appcheck-summary ' + tone + '">' + ico
+      + '<div class="appcheck-summary-main"><b>즉시 확인 필요 ' + res.need + '건 · 양호 ' + res.ok + '건</b>'
+      + '<span>' + (res.need > 0 ? ('오류 ' + res.fail + '건 · 확인 필요 ' + res.warn + '건') : '공고 요건과 맞게 작성됐어요') + '</span></div></div>';
+    ['req', 'error'].forEach(function (sec) {
+      var rows = res.checks.filter(function (c) { return c.section === sec; });
+      if (!rows.length) return;
+      html += '<div class="appcheck-sec"><div class="appcheck-sec-title">' + (sec === 'req' ? '① 공고 필수 요건' : '② 작성 오류·빈칸') + '</div>'
+        + rows.map(appCheckRowHTML).join('') + '</div>';
+    });
+    return html;
+  }
+
+  function renderAppCheckCardHTML(p) {
+    var ac = ensureAppCheck();
+    var open = !!ac.open;
+    var tab = ac.tab === 'paste' ? 'paste' : 'file';
+    return '<div class="appcheck-card" id="appCheckBlock" data-appcheck-card>'
+      + '<button type="button" class="appcheck-head" data-action="appcheck-toggle" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="appCheckBody">'
+      +   '<span class="appcheck-head-main"><span class="appcheck-title">지원서 자동 점검</span><span class="pid-tag">' + ICON.shield + '무료 · 기기 내 처리</span>' + appCheckSummaryBadgeHTML(ac.result) + '</span>'
+      +   '<span class="appcheck-chev" aria-hidden="true">' + ICON.chevron + '</span>'
+      + '</button>'
+      + '<p class="appcheck-privacy">' + ICON.shield + '<span>선택한 파일은 서버에 전송·저장되지 않고 이 기기 안에서만 검사됩니다.</span></p>'
+      + '<div class="appcheck-body" id="appCheckBody"' + (open ? '' : ' hidden') + '>'
+      +   '<p class="appcheck-honest"><b>무료 기기 내 규칙 점검:</b> 학교명·과목·제출서류·빈칸·연락처·연도·강사료/요일을 확인해요. <b>스캔 이미지·필기 판독, 문장 첨삭</b>은 추후 AI 심층 첨삭(별도 승인)으로 지원 예정이에요.</p>'
+      +   '<div class="seg seg-full seg-appcheck" role="tablist" aria-label="지원서 입력 방법">'
+      +     '<button type="button" class="seg-btn' + (tab === 'file' ? ' is-active' : '') + '" data-action="appcheck-tab" data-tab="file" role="tab" aria-selected="' + (tab === 'file') + '">파일 올리기</button>'
+      +     '<button type="button" class="seg-btn' + (tab === 'paste' ? ' is-active' : '') + '" data-action="appcheck-tab" data-tab="paste" role="tab" aria-selected="' + (tab === 'paste') + '">지원서 내용 직접 붙여넣기</button>'
+      +   '</div>'
+      +   '<div class="appcheck-pane" data-appcheck-pane="file"' + (tab === 'file' ? '' : ' hidden') + '>'
+      +     '<div class="appcheck-dropzone" data-appcheck-dropzone>'
+      +       '<div class="appcheck-drop-text">' + ICON.upload + '<span>지원서 파일을 여기로 끌어다 놓거나</span></div>'
+      +       '<label class="btn btn-primary btn-sm upload-inline">' + ICON.upload + '파일 선택 (.txt · .md · .pdf · .docx)<input type="file" class="file-input-hidden appcheck-file" accept=".txt,.md,.markdown,.pdf,.docx,.hwp,.hwpx,text/plain,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label>'
+      +     '</div>'
+      +     '<p class="appcheck-hint">HWP/HWPX는 브라우저에서 직접 읽기에 한계가 있어 PDF·DOCX·TXT로 저장하거나 아래 텍스트 붙여넣기를 이용해 주세요.</p>'
+      +     '<div class="appcheck-status" data-appcheck-status>' + appCheckStatusHTML(ac) + '</div>'
+      +   '</div>'
+      +   '<div class="appcheck-pane" data-appcheck-pane="paste"' + (tab === 'paste' ? '' : ' hidden') + '>'
+      +     '<textarea class="input appcheck-text" rows="5" placeholder="이력서·자기소개서·수업계획서 내용을 붙여넣으세요. HWP/HWPX도 전체 선택·복사해서 붙여넣으면 점검할 수 있어요." aria-label="자동 점검할 지원서 본문">' + esc(ac.text || '') + '</textarea>'
+      +     '<div class="appcheck-actions">'
+      +       '<button type="button" class="btn btn-primary btn-sm" data-action="appcheck-run">' + ICON.check + '자동 점검하기</button>'
+      +       '<button type="button" class="btn btn-ghost btn-sm" data-action="appcheck-clear">지우기</button>'
+      +     '</div>'
+      +     '<div class="appcheck-status" data-appcheck-status>' + appCheckStatusHTML(ac) + '</div>'
+      +   '</div>'
+      +   '<div class="appcheck-result" data-appcheck-result>' + appCheckResultHTML(ac.result) + '</div>'
+      +   '<p class="appcheck-disclaimer">※ 기기 내 규칙 기반 점검(무료)입니다. 문장 완성도·스캔본 판독은 추후 AI 심층 첨삭(별도 승인)으로 지원 예정</p>'
+      + '</div>'
+      + '</div>';
+  }
+
+  function updateAppCheckCardUI() {
+    var card = document.querySelector('[data-appcheck-card]');
+    if (!card) return;
+    var p = getPosting(state.ui.detailId);
+    if (!p) return;
+    var tmp = document.createElement('div');
+    tmp.innerHTML = renderAppCheckCardHTML(p);
+    if (tmp.firstChild) card.parentNode.replaceChild(tmp.firstChild, card);
+  }
+
+  function refreshAppCheckDynamic() {
+    var ac = ensureAppCheck();
+    var headMain = document.querySelector('[data-appcheck-card] .appcheck-head-main');
+    if (headMain) {
+      var old = headMain.querySelector('.appcheck-badge');
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+      var badge = appCheckSummaryBadgeHTML(ac.result);
+      if (badge) {
+        var tmp = document.createElement('span');
+        tmp.innerHTML = badge;
+        if (tmp.firstChild) headMain.appendChild(tmp.firstChild);
+      }
+    }
+    var resEl = document.querySelector('[data-appcheck-result]');
+    if (resEl) resEl.innerHTML = appCheckResultHTML(ac.result);
+    $all('[data-appcheck-status]').forEach(function (el) { el.innerHTML = appCheckStatusHTML(ac); });
+  }
+
+  function onAppCheckToggle() {
+    var ac = ensureAppCheck();
+    ac.open = !ac.open;
+    updateAppCheckCardUI();
+    var btn = document.querySelector('[data-appcheck-card] .appcheck-head');
+    if (btn && btn.focus) { try { btn.focus({ preventScroll: true }); } catch (e) { btn.focus(); } }
+  }
+
+  function onAppCheckTab(el) {
+    var ac = ensureAppCheck();
+    ac.tab = el.getAttribute('data-tab') === 'paste' ? 'paste' : 'file';
+    updateAppCheckCardUI();
+  }
+
+  function onAppCheckRun() {
+    var p = getPosting(state.ui.detailId);
+    if (!p) return;
+    var ac = ensureAppCheck();
+    var card = document.querySelector('[data-appcheck-card]');
+    var ta = card ? card.querySelector('.appcheck-text') : null;
+    var text = ta ? ta.value : (ac.text || '');
+    if (String(text).trim().length < 10) {
+      toast('점검할 지원서 내용을 붙여넣어 주세요', 'warn');
+      if (ta) ta.focus();
+      return;
+    }
+    ac.text = String(text).slice(0, APPCHECK_MAX_TEXT);
+    ac.error = '';
+    ac.result = analyzeApplication(ac.text, p);
+    ac.note = '붙여넣은 내용 ' + fmtNum(ac.text.length) + '글자를 점검했어요 (기기 안에서만 처리 · 서버 미전송)';
+    refreshAppCheckDynamic();
+    var n = ac.result.need;
+    toast(n ? '지원서 점검 완료 · 즉시 확인 필요 ' + n + '건' : '지원서 점검 완료 · 공고 요건과 맞아요', n ? 'warn' : 'ok');
+  }
+
+  function onAppCheckClear() {
+    var ac = ensureAppCheck();
+    ac.text = '';
+    ac.fileName = '';
+    ac.note = '';
+    ac.error = '';
+    ac.result = null;
+    ac.busy = false;
+    updateAppCheckCardUI();
+  }
+
+  function onAppCheckFileChange(input) {
+    var f = input.files && input.files[0];
+    if (f) handleAppCheckFile(f);
+    input.value = '';
+  }
+
+  function handleAppCheckFile(file) {
+    var ac = ensureAppCheck();
+    var name = String(file.name || '');
+    var ext = name.indexOf('.') !== -1 ? name.split('.').pop().toLowerCase() : '';
+    var size = Number(file.size || 0);
+    ac.fileName = name;
+    ac.note = '';
+    ac.error = '';
+    ac.result = null;
+    ac.text = '';
+    ac.busy = false;
+
+    if (size > APPCHECK_MAX_FILE) {
+      ac.error = '파일이 너무 커요(15MB 이하 파일을 골라 주세요).';
+      updateAppCheckCardUI();
+      return;
+    }
+    if (ext === 'hwp' || ext === 'hwpx') {
+      ac.error = 'HWP/HWPX는 브라우저에서 직접 읽기에 한계가 있어 PDF·DOCX·TXT로 저장하거나 아래 텍스트 붙여넣기를 이용해 주세요.';
+      updateAppCheckCardUI();
+      toast('HWP/HWPX는 직접 읽지 못해요 — PDF·DOCX·TXT로 저장하거나 붙여넣어 주세요', 'warn', 3200);
+      return;
+    }
+    if (ext === 'doc') {
+      ac.error = 'DOC(옛 워드 형식)는 브라우저에서 직접 읽기 어려워요. DOCX·PDF·TXT로 저장하거나 아래 텍스트 붙여넣기를 이용해 주세요.';
+      updateAppCheckCardUI();
+      return;
+    }
+    var isText = ext === 'txt' || ext === 'md' || ext === 'markdown' || ext === 'csv' || /^text\//.test(file.type || '');
+    var isPdf = ext === 'pdf' || file.type === 'application/pdf';
+    var isDocx = ext === 'docx' || file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    if (!isText && !isPdf && !isDocx) {
+      ac.error = '지원 형식은 .txt · .md · .pdf · .docx 예요. 다른 문서는 텍스트를 복사해 ‘지원서 내용 직접 붙여넣기’를 이용해 주세요.';
+      updateAppCheckCardUI();
+      return;
+    }
+
+    ac.busy = true;
+    updateAppCheckCardUI();
+    var postingId = ac.postingId;
+
+    readFileArrayBuffer(file).then(function (buf) {
+      if (isText) return { text: decodeTextBuffer(buf), kind: 'text' };
+      if (isDocx) return extractDocxText(buf).then(function (r) { return { text: r.text, kind: 'docx' }; });
+      return extractPdfText(buf).then(function (r) { return { text: r.text, kind: 'pdf', numPages: r.numPages, truncated: r.truncated }; });
+    }).then(function (res) {
+      if (!state.ui.appCheck || state.ui.appCheck.postingId !== postingId) return;
+      ac = state.ui.appCheck;
+      ac.busy = false;
+      var text = String(res.text || '').replace(/^\uFEFF/, '').trim();
+      if (!text || text.replace(/\s+/g, '').length < 5) {
+        if (res.kind === 'pdf') ac.error = 'PDF에서 텍스트를 찾지 못했어요. 스캔 이미지·사진으로 만든 PDF는 무료 기기 내 점검으로 읽을 수 없어요. 텍스트를 복사해 붙여넣거나 PDF·DOCX·TXT 저장본을 이용해 주세요.';
+        else if (res.kind === 'docx') ac.error = 'DOCX에서 텍스트를 찾지 못했어요. 내용을 복사해 붙여넣어 주세요.';
+        else ac.error = '파일이 비어 있거나 텍스트를 찾지 못했어요.';
+        ac.text = '';
+        ac.result = null;
+        updateAppCheckCardUI();
+        toast('파일에서 점검할 텍스트를 찾지 못했어요', 'warn', 3000);
+        return;
+      }
+      if (text.length > APPCHECK_MAX_TEXT) text = text.slice(0, APPCHECK_MAX_TEXT);
+      ac.text = text;
+      ac.error = '';
+      ac.result = analyzeApplication(text, getPosting(postingId));
+      ac.note = '파일 ‘' + name + '’에서 ' + fmtNum(text.length) + '글자를 읽었어요'
+        + (res.kind === 'pdf' && res.truncated ? ' (앞 40쪽까지)' : '')
+        + ' (기기 안에서만 처리 · 서버 미전송)';
+      updateAppCheckCardUI();
+      var n = ac.result.need;
+      toast(n ? '지원서 점검 완료 · 즉시 확인 필요 ' + n + '건' : '지원서 점검 완료 · 공고 요건과 맞아요', n ? 'warn' : 'ok');
+    }).catch(function (err) {
+      if (!state.ui.appCheck || state.ui.appCheck.postingId !== postingId) return;
+      ac = state.ui.appCheck;
+      ac.busy = false;
+      var msg = String((err && err.message) || '');
+      if (isPdf) {
+        if (msg === 'script-load-failed' || msg === 'pdfjs-unavailable') ac.error = 'PDF를 읽는 데 필요한 도구를 불러오지 못했어요(오프라인일 수 있어요). 인터넷 연결 후 다시 시도하거나 PDF 내용을 텍스트로 복사해 붙여넣어 주세요.';
+        else ac.error = 'PDF를 읽지 못했어요. 암호가 걸렸거나 손상된 PDF일 수 있어요. 텍스트를 복사해 붙여넣어 주세요.';
+      } else if (isDocx) {
+        ac.error = 'DOCX를 읽지 못했어요. 다른 이름으로 저장한 DOCX 또는 TXT·PDF로 다시 시도하거나 텍스트를 복사해 붙여넣어 주세요.';
+      } else {
+        ac.error = '파일을 읽지 못했어요. 텍스트를 복사해 붙여넣어 주세요.';
+      }
+      updateAppCheckCardUI();
+      toast(ac.error, 'warn', 3200);
+    });
+  }
+
+
+  /* ------------------------------------------------------------------ */
   /* v4 · 자소서·수업계획서 초안 도우미 (무료 템플릿)                          */
   /* ------------------------------------------------------------------ */
 
@@ -6859,6 +7647,10 @@
     'watchlink-delete': function (el) { onWatchlinkDelete(el.getAttribute('data-id')); },
     'blank-check': function (el) { onBlankCheck(el); },
     'blank-sample': function () { onBlankSample(); },
+    'appcheck-toggle': function () { onAppCheckToggle(); },
+    'appcheck-tab': function (el) { onAppCheckTab(el); },
+    'appcheck-run': function () { onAppCheckRun(); },
+    'appcheck-clear': function () { onAppCheckClear(); },
     'todo-delete': function (el) { onTodoDelete(el.getAttribute('data-id')); },
     'todo-clear-done': function () { onTodoClearDone(); }
   };
@@ -6873,6 +7665,27 @@
     if (!fn) return;
     ev.preventDefault();
     fn(el, ev);
+  });
+
+  /* v4.2 · 지원서 파일 드래그 앤 드롭 (기기 안에서만 처리) */
+  document.addEventListener('dragover', function (ev) {
+    var z = ev.target && ev.target.closest ? ev.target.closest('.appcheck-dropzone') : null;
+    if (!z) return;
+    ev.preventDefault();
+    try { ev.dataTransfer.dropEffect = 'copy'; } catch (e) {}
+    z.classList.add('is-drag');
+  });
+  document.addEventListener('dragleave', function (ev) {
+    var z = ev.target && ev.target.closest ? ev.target.closest('.appcheck-dropzone') : null;
+    if (z) z.classList.remove('is-drag');
+  });
+  document.addEventListener('drop', function (ev) {
+    var z = ev.target && ev.target.closest ? ev.target.closest('.appcheck-dropzone') : null;
+    if (!z) return;
+    ev.preventDefault();
+    z.classList.remove('is-drag');
+    var f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+    if (f) handleAppCheckFile(f);
   });
 
   document.addEventListener('keydown', function (ev) {
@@ -6901,6 +7714,10 @@
     if (t.classList && t.classList.contains('blank-text')) {
       state.ui.blankCheck.text = t.value;
       syncBlankTextareas(t);
+      return;
+    }
+    if (t.classList && t.classList.contains('appcheck-text')) {
+      if (state.ui.appCheck) state.ui.appCheck.text = t.value;
       return;
     }
     if (!t.id) return;
@@ -6952,6 +7769,12 @@
     /* v4 · 서류 빈칸 점검 파일 선택 */
     if (t.classList && t.classList.contains('blank-file')) {
       onBlankFileChange(t);
+      return;
+    }
+
+    /* v4.2 · 지원서 자동 점검 파일 선택 */
+    if (t.classList && t.classList.contains('appcheck-file')) {
+      onAppCheckFileChange(t);
       return;
     }
 
