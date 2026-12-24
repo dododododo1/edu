@@ -1788,3 +1788,71 @@ details.manual-details summary { cursor: pointer; font-size: 12.5px; font-weight
   .appcheck-actions .btn { font-size: 11.5px; padding: 0 9px; }
   .appcheck-dropzone .btn { font-size: 11.5px; padding: 0 9px; }
 }
+
+/* ===== v4.2.2 · 수업 추가 모달 정리 · 날짜/시간 입력 · 카카오 로그인 · 캘린더 버튼 ===== */
+.form-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.field input.input, .field select.input { min-width: 0; max-width: 100%; }
+input[type="time"].input {
+  padding-left: 8px; padding-right: 2px; font-size: 13.5px; letter-spacing: -.02em;
+  min-width: 0; text-overflow: clip;
+}
+input[type="time"].input::-webkit-calendar-picker-indicator { margin-left: 0; padding: 0; opacity: .5; }
+.ef-time-grid { margin-bottom: 8px; }
+.date-input-wrap { position: relative; display: block; min-width: 0; }
+.date-input-wrap .date-hint {
+  position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+  font-size: 12px; color: var(--muted-2); pointer-events: none; white-space: nowrap;
+}
+.date-input-wrap.has-value .date-hint { display: none; }
+input[type="date"].input { min-height: 44px; min-width: 0; padding-left: 10px; padding-right: 4px; font-size: 13px; }
+input[type="date"].input.is-empty { color: transparent; }
+
+.auto-parse-card { padding: 10px 12px; margin-bottom: 12px; border-radius: 14px; }
+.auto-parse-title { display: block; margin-bottom: 6px; font-weight: 700; color: var(--brand-dark); }
+.auto-textarea { min-height: 56px; }
+.auto-parse-actions { margin-top: 6px; }
+.photo-policy-card.slim { margin-top: 8px; padding: 8px 10px; border-radius: 10px; }
+.photo-policy-card.slim .photo-policy-head { gap: 5px; }
+.pp-meta { font-size: 10.5px; color: var(--muted-2); font-weight: 600; }
+.pp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.pp-actions .pp-btn { margin-top: 0; }
+.pp-actions .btn { min-height: 32px; font-size: 11.5px; padding: 0 10px; }
+.auth-note { font-size: 11px; color: var(--muted); font-weight: 600; }
+.auth-who { font-size: 11px; font-weight: 700; color: var(--ink-2); }
+
+.ef-more { margin: 8px 0 4px; border: 1px dashed var(--line); border-radius: 12px; background: var(--surface-2); }
+.ef-more-sum {
+  padding: 11px 12px; font-size: 12.5px; font-weight: 700; color: var(--ink-2);
+  cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between;
+}
+.ef-more-sum::-webkit-details-marker { display: none; }
+.ef-more-sum::after { content: '▾'; color: var(--muted); font-size: 12px; margin-left: 8px; }
+.ef-more[open] .ef-more-sum::after { content: '▴'; }
+.ef-more-body { padding: 0 10px 10px; }
+.ef-more .vac-block { background: #fff; margin-top: 8px; }
+.vac-row { display: flex; align-items: center; gap: 4px; }
+.vac-row .date-input-wrap { flex: 1 1 0; min-width: 0; }
+.vac-row .vac-date { width: 100%; padding-left: 6px; padding-right: 2px; font-size: 11.5px; }
+.vac-row .date-hint { left: 7px; font-size: 11px; }
+.vac-row .vac-day { flex: 0 0 60px; width: 60px; padding-left: 6px; font-size: 12px; }
+.vac-row .vac-time { flex: 1 1 0; min-width: 0; padding-left: 4px; padding-right: 0; font-size: 11.5px; }
+
+/* 내 캘린더 버튼: 한 줄에 2개씩 */
+.cal-actions .export-ics-btn, .cal-actions .share-ics-btn { grid-column: auto; }
+
+/* 설정 · 카카오 간편로그인 카드 */
+.auth-card .auth-note { margin: 6px 0 0; font-size: 12.5px; font-weight: 700; color: var(--ink-2); }
+.auth-card .auth-sub { margin: 6px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+.auth-actions { margin-top: 8px; }
+.auth-me { display: flex; flex-direction: column; gap: 1px; margin: 8px 0; }
+.auth-me b { font-size: 14px; }
+.auth-me span { font-size: 12px; color: var(--muted); }
+.auth-err { margin: 8px 0 0; font-size: 11.5px; color: var(--danger-dark); font-weight: 600; }
+.kakao-login-btn { background: #FEE500; color: #191600; border-color: #FEE500; font-weight: 800; }
+.kakao-login-btn:hover { filter: brightness(.97); }
+
+/* 온보딩 부제: 아주 좁은 화면(≤340px)에서도 줄이 과하게 늘어나지 않게 */
+@media (max-width: 340px) {
+  .onboard-sub { font-size: 12px; line-height: 1.45; }
+  .onboard-sub br { display: none; }
+}

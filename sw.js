@@ -2,8 +2,9 @@
  * - 앱 셸(HTML/CSS/JS/아이콘): cache-first (오프라인에서도 즉시 실행)
  * - ./data/*.json: network-first (온라인이면 항상 최신 데이터, 오프라인이면 마지막 캐시로 폴백)
  * 버전을 올리면 이전 캐시는 activate 단계에서 자동 정리됩니다.
+ * v1.5.2 · 새 버전이 설치되면 열려 있던 탭도 새 화면으로 한 번만 바꿔 구버전 고착을 없앱니다.
  */
-const VERSION = 'v1.5.1';
+const VERSION = 'v1.5.2';
 const SHELL_CACHE = 'afterschool-shell-' + VERSION;
 const DATA_CACHE = 'afterschool-data-' + VERSION;
 
@@ -30,12 +31,27 @@ const DATA_ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(SHELL_CACHE)
-      .then((cache) => cache.addAll(SHELL_ASSETS))
+    refreshShellCache()
       .then(() => warmDataCache())
       .then(() => self.skipWaiting())
   );
 });
+
+/* 브라우저 HTTP 캐시에 남은 옛 파일이 아니라 서버의 최신 파일을 받아 새 셸 캐시를 채운다. */
+async function refreshShellCache() {
+  const cache = await caches.open(SHELL_CACHE);
+  await Promise.all(SHELL_ASSETS.map(async (url) => {
+    try {
+      const res = await fetch(url, { cache: 'reload' });
+      if (res && res.ok) await cache.put(url, res);
+    } catch (err) {
+      try {
+        const old = await caches.match(url);
+        if (old) await cache.put(url, old);
+      } catch (e2) { /* offline */ }
+    }
+  }));
+}
 
 async function warmDataCache() {
   try {
@@ -54,16 +70,46 @@ async function warmDataCache() {
 }
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(
-        keys
-          .filter((key) => key !== SHELL_CACHE && key !== DATA_CACHE)
-          .map((key) => caches.delete(key))
-      ))
-      .then(() => self.clients.claim())
-  );
+  const cleanup = (async () => {
+    let hadOldCache = false;
+    try {
+      const keys = await caches.keys();
+      const stale = keys.filter((key) => key !== SHELL_CACHE && key !== DATA_CACHE);
+      hadOldCache = stale.some((key) => key.indexOf('afterschool-') === 0);
+      await Promise.all(stale.map((key) => caches.delete(key)));
+    } catch (err) {
+      /* ignore */
+    }
+    try { await self.clients.claim(); } catch (err) { /* ignore */ }
+    return hadOldCache;
+  })();
+  event.waitUntil(cleanup);
+
+  /* v4.2.2 · 구버전 앱 셸을 들고 있던 열린 탭은 새 버전으로 한 번만 새로고침한다.
+     - activate가 끝난 뒤에 실행해야 한다(활성화 도중 새로고침을 기다리면 서로 막혀 멈춤).
+     - 새 코드의 controllerchange 리스너가 없는 예전 버전 사용자도 첫 진입에 새 버전을 보게 된다. */
+  cleanup.then((hadOldCache) => {
+    if (!hadOldCache) return;
+    setTimeout(() => { reloadOpenTabs(); }, 30);
+  });
 });
+
+async function reloadOpenTabs() {
+  try {
+    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    clients.forEach((client) => {
+      try {
+        const url = new URL(client.url);
+        if (url.origin !== self.location.origin) return;
+        if (/[?&](code|state|access_token|refresh_token)=/.test(url.search)) return;
+        if (typeof client.navigate !== 'function') return;
+        Promise.resolve(client.navigate(client.url)).catch(() => {});
+      } catch (err) { /* ignore */ }
+    });
+  } catch (err) {
+    /* ignore */
+  }
+}
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;

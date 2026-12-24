@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.2.1';
+  var APP_VERSION = '4.2.2';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -1149,14 +1149,14 @@
     return { school: sc, year: year, items: items, hasMetrics: items.length > 0 };
   }
 
-  /* 공고 카드용 학교 한 줄 메타: 학교명 · 전교생 650명 · 참여율 48% (값이 있을 때만) */
+  /* 공고 카드용 학교 한 줄 메타: 학교명 · 전교생 650명 · 방과후 참여율 48% (값이 있을 때만) */
   function cardSchoolLineHTML(p) {
     var sc = getSchoolForPosting(p);
     var name = displaySchoolName(p) || '학교명 미상';
     var parts = [esc(name)];
     if (sc) {
       if (isFiniteNum(sc.students)) parts.push('전교생 ' + esc(fmtMetricNum(sc.students)) + '명');
-      if (isFiniteNum(sc.aslParticipationRate)) parts.push('참여율 ' + esc(rateToPercentText(sc.aslParticipationRate)));
+      if (isFiniteNum(sc.aslParticipationRate)) parts.push('방과후 참여율 ' + esc(rateToPercentText(sc.aslParticipationRate)));
     }
     return '<div class="card-school">' + parts.join('<span class="dot-sep">·</span>') + '</div>';
   }
@@ -1471,7 +1471,7 @@
     state.ui.calWeekOffset = targetOff;
     switchTab('calendar');
     var jumpNote = (targetOff && targetOff > 0) ? (' · ' + fmtYmdShort(weekInfo(targetOff).monday) + ' 주부터') : '';
-    toast('내 시간표에 가상으로 올려봤어요 · 가상 매칭 ' + state.previewPostings.length + '건' + jumpNote, 'ok', 3000);
+    toast('내 시간표에 미리 올려봤어요 · ' + state.previewPostings.length + '건' + jumpNote, 'ok', 3000);
   }
   function previewScrapAll() {
     var added = 0;
@@ -2010,7 +2010,7 @@
       if (postingMatchesSubject(p, s)) {
         shown[s] = true;
         hitCount++;
-        if (hitCount <= 2) parts.push('<span class="subject-chip is-hit" data-subject-hit="' + esc(s) + '" title="선택한 필터 과목과 일치">✓ ' + esc(s) + ' 매칭</span>');
+        if (hitCount <= 2) parts.push('<span class="subject-chip is-hit" data-subject-hit="' + esc(s) + '" title="고른 과목과 일치">✓ ' + esc(s) + '</span>');
       }
     });
     var plain = a.tokens.length ? a.tokens : a.derived;
@@ -2161,7 +2161,7 @@
       + '</div>';
 
     if (!items.length) {
-      html += emptyStateHTML(ICON.checkCircle, '해당하는 스크랩 공고가 없어요', '다른 필터를 눌러 전체 스크랩을 확인해 보세요.',
+      html += emptyStateHTML(ICON.checkCircle, '해당하는 스크랩 공고가 없어요', '다른 버튼을 눌러 전체 스크랩을 확인해 보세요.',
         '<button type="button" class="btn btn-ghost" data-action="scrap-filter" data-filter="all">전체 스크랩 보기</button>');
       return html;
     }
@@ -2210,7 +2210,7 @@
     if (s.keywords.length) prefParts.push(s.keywords.join(', '));
     if (s.baseLocation) prefParts.push('기준 ' + s.baseLocation.label);
     if (s.maxDistanceKm) prefParts.push(s.maxDistanceKm + 'km 이내');
-    prefParts.push('이동 버퍼 ' + s.travelBuffer + '분');
+    prefParts.push('이동 여유 ' + s.travelBuffer + '분');
 
     var html = '<section class="section-head">'
       + '<h1 class="page-title">맞춤 추천</h1>'
@@ -2221,7 +2221,7 @@
       + summaryCardHTML('맞춤 추천', '추천 <b class="snum">' + recs.length + '</b>건 · D-3 이내 <b class="snum mint">' + d3 + '</b>건');
 
     if (!state.postings.length) {
-      html += emptyStateHTML(ICON.list, '아직 공고가 없어요', '데이터 파이프라인이 공고를 수집하면 여기에 맞춤 추천이 표시돼요.',
+      html += emptyStateHTML(ICON.list, '아직 공고가 없어요', '공고가 모이면 여기에 맞춤 추천이 보여요.',
         '<button type="button" class="btn btn-primary" data-action="reload-data">' + ICON.refresh + '새로고침</button>');
       return html;
     }
@@ -2315,7 +2315,7 @@
     }).join('');
 
     return '<section class="section-head"><h1 class="page-title">전체 공고</h1>'
-      + '<p class="page-sub">공고 검색과 필터로 원하는 수업을 찾아보세요</p></section>'
+      + '<p class="page-sub">검색과 조건으로 원하는 수업 찾기</p></section>'
       + '<div class="postings-tools">'
       +   '<button type="button" class="btn btn-ghost btn-sm" data-action="open-watchlinks">' + ICON.bookmark + '관심 게시판 링크' + (state.watchlinks.length ? '<span class="tool-count">' + state.watchlinks.length + '</span>' : '') + '</button>'
       +   '<button type="button" class="btn btn-ghost btn-sm" data-action="open-draft-helper">' + ICON.save + '초안 도우미</button>'
@@ -2361,8 +2361,8 @@
 
   function postingsEmptyHTML() {
     return emptyStateHTML(ICON.search, '조건에 맞는 공고가 없어요',
-      '검색어를 줄이거나 필터를 ‘전체’로 바꿔 보세요.',
-      '<button type="button" class="btn btn-ghost" data-action="reset-filters">필터 초기화</button>');
+      '검색어를 줄이거나 조건을 ‘전체’로 바꿔 보세요.',
+      '<button type="button" class="btn btn-ghost" data-action="reset-filters">조건 초기화</button>');
   }
 
   function updatePostingsResults() {
@@ -2505,7 +2505,7 @@
     });
     input.value = '';
     refreshPostingsView('#filterKwInput');
-    toast('과목 필터를 추가했어요');
+    toast('과목 조건을 추가했어요');
   }
 
   function scrollToPostingsResults() {
@@ -2526,7 +2526,7 @@
     if (searchTimer) { clearTimeout(searchTimer); searchTimer = null; }
     var n = updatePostingsResults();
     scrollToPostingsResults();
-    toast('필터를 적용했어요 · 공고 ' + fmtNum(n) + '건', 'ok');
+    toast('조건을 적용했어요 · 공고 ' + fmtNum(n) + '건', 'ok');
   }
 
   /* ------------------------------------------------------------------ */
@@ -2567,7 +2567,7 @@
         return esc((c.posting.school || '공고')) + ' ↔ ' + esc(c.event ? (c.event.school || '내 수업') : (c.postingB ? (c.postingB.school || '가상 공고') : '가상 공고')) + (c.ymd ? ' (' + fmtYmdMdDow(c.ymd) + ')' : '');
       }).join('<br>');
       html += '<div class="preview-banner' + (cf.length ? ' has-conflict' : '') + '" id="previewBanner" role="status">'
-        + '<div class="preview-banner-head">' + ICON.info + '<b>가상 매칭 ' + pvList.length + '건 미리보기 중</b>'
+        + '<div class="preview-banner-head">' + ICON.info + '<b>미리 넣어 보기 ' + pvList.length + '건</b>'
         + '<span class="preview-overlap ' + (cf.length ? 'conflict' : 'free') + '">' + (cf.length ? '겹침 ' + cf.length + '건' : '겹침 없음') + '</span></div>'
         + (cf.length ? '<div class="preview-conflict-list">' + cfItems + (cf.length > 2 ? ' 외 ' + (cf.length - 2) + '건' : '') + '</div>' : '')
         + '<div class="preview-chips">' + pvList.map(function (p) {
@@ -2599,18 +2599,18 @@
       + '</div>'
       + '<div class="cal-actions">'
       +   '<button type="button" class="btn btn-primary" data-action="add-event-open">' + ICON.plus + '일정 추가</button>'
-      +   '<button type="button" class="btn btn-ghost" data-action="import-ics" title="구글·삼성·아이폰 캘린더의 .ics 파일을 불러와요">' + ICON.upload + '캘린더 불러오기(.ics)</button>'
-      +   '<button type="button" class="btn btn-ghost export-ics-btn" data-action="export-ics" title="캘린더 앱에 넣으면 홈화면 캘린더 위젯으로 바로 보여요">' + ICON.download + '캘린더·위젯 연동(.ics)</button>'
-      +   (hasShare ? '<button type="button" class="btn btn-ghost share-ics-btn" data-action="share-ics">' + ICON.upload + '캘린더 파일 공유하기</button>' : '')
-      +   '<input type="file" id="icsFile" class="file-input-hidden" accept=".ics,.zip,text/calendar,application/zip,application/x-zip-compressed" aria-label="캘린더 파일(.ics 또는 .zip) 선택">'
+      +   '<button type="button" class="btn btn-ghost" data-action="import-ics" title="구글·삼성·아이폰 달력에서 일정을 가져와요">' + ICON.upload + '달력 가져오기</button>'
+      +   '<button type="button" class="btn btn-ghost export-ics-btn" data-action="export-ics" title="달력 앱에 넣으면 홈화면 달력 위젯으로 바로 보여요">' + ICON.download + '달력으로 내보내기</button>'
+      +   (hasShare ? '<button type="button" class="btn btn-ghost share-ics-btn" data-action="share-ics">' + ICON.upload + '일정 공유하기</button>' : '')
+      +   '<input type="file" id="icsFile" class="file-input-hidden" accept=".ics,.zip,text/calendar,application/zip,application/x-zip-compressed" aria-label="달력 파일 선택">'
       + '</div>';
 
     if (!state.events.length && !virtOccs.length) {
       html += emptyStateHTML(ICON.calendar, '아직 등록한 수업이 없어요',
-        '공고 상세에서 <b>+ 내 캘린더에 추가</b>로 바로 담거나,<br>다른 캘린더의 .ics 파일을 불러와 시작해 보세요.',
+        '공고 상세에서 <b>+ 내 캘린더에 추가</b>로 바로 담거나,<br>구글·애플 달력에서 일정을 가져와 시작할 수도 있어요.',
         '<button type="button" class="btn btn-primary" data-action="nav-tab" data-tab="postings">전체 공고 보기</button>'
         + '<button type="button" class="btn btn-ghost" data-action="add-event-open">' + ICON.plus + '직접 추가</button>'
-        + '<button type="button" class="btn btn-ghost" data-action="import-ics">' + ICON.upload + '캘린더 불러오기(.ics)</button>');
+        + '<button type="button" class="btn btn-ghost" data-action="import-ics">' + ICON.upload + '달력 가져오기</button>');
       html += renderTodosSectionHTML('calendar');
       return html;
     }
@@ -2627,7 +2627,7 @@
     } else if (view === 'grid') html += renderTimetableHTML(occs, showWeekend, wk);
     else html += renderCalendarListHTML(occs, wk);
 
-    html += '<p class="tt-foot-note">블록을 눌러 수정·삭제 · .ics는 캘린더 앱에서 가져오기</p>';
+    html += '<p class="tt-foot-note">블록을 눌러 수정·삭제 · 달력 앱에서 가져오기</p>';
     html += renderTodosSectionHTML('calendar');
     return html;
   }
@@ -2821,7 +2821,7 @@
     if (mode === 'sgg') {
       var sido = state.ui.baseSido || '서울';
       var selSgg = state.ui.baseSido === sido ? (state.ui.baseSgg || '') : '';
-      return '<div class="base-panel-hint">구·시·군에 속한 학교들의 중심 좌표로 거리와 매칭을 계산해요.</div>'
+      return '<div class="base-panel-hint">구·시·군에 속한 학교들의 중심 좌표로 거리를 계산해요.</div>'
         + '<div class="base-select-row">'
         + '<label class="field"><span class="field-label">시·도</span><select class="input" id="baseSido">' + REGIONS.map(function (r) { return '<option value="' + esc(r) + '"' + (r === sido ? ' selected' : '') + '>' + esc(r) + '</option>'; }).join('') + '</select></label>'
         + '<label class="field"><span class="field-label">구·시·군</span><select class="input" id="baseSgg">' + sggOptionsHTML(sido, selSgg) + '</select></label>'
@@ -2851,6 +2851,9 @@
       + '<p class="page-sub">맞춤 추천 조건과 기준 위치</p></section>'
       + (state.postingsError ? errorBannerHTML('공고 데이터를 불러오지 못했어요.', state.postingsError) : '');
 
+    /* v4.2.2 · 카카오 간편로그인(선택) — 로그인하지 않아도 앱의 모든 기본 기능은 그대로 쓸 수 있다 */
+    html += renderAuthCardHTML();
+
     /* 첫 화면 선택 (스크랩 / 내 캘린더 / 맞춤 추천) */
     html += '<section class="settings-card" aria-labelledby="setStart">'
       + '<h2 class="set-title" id="setStart">' + ICON.home + '첫 화면 선택<span class="set-tag">다음 실행부터 적용</span></h2>'
@@ -2866,7 +2869,7 @@
     /* 맞춤 추천 설정 */
     html += '<section class="settings-card" aria-labelledby="setPrefs">'
       + '<h2 class="set-title" id="setPrefs">' + ICON.sliders + '맞춤 추천 설정</h2>'
-      + '<p class="set-desc">선택한 조건은 ‘맞춤 추천’ 점수와 정렬에 바로 반영돼요. 바꾸면 자동 저장됩니다.</p>'
+      + '<p class="set-desc">고른 조건은 맞춤 추천에 바로 반영돼요. 바꾸면 자동 저장됩니다.</p>'
 
       + '<div class="set-block"><span class="field-label">선호 지역 <small class="label-sub">시·도 → 구·시·군 다중 선택</small></span>'
       +   '<div class="chip-row">' + REGIONS.map(function (r) { return chipBtn('regions', r, s.regions.indexOf(r) !== -1); }).join('') + '</div>'
@@ -2918,10 +2921,10 @@
       + '</div>'
 
       + '<div class="set-block inline-2">'
-      +   '<label class="field"><span class="field-label">이동 시간 버퍼 (분)</span><input type="number" class="input" id="travelBuffer" data-setting="travelBuffer" inputmode="numeric" min="0" max="180" step="5" value="' + esc(s.travelBuffer) + '"></label>'
+      +   '<label class="field"><span class="field-label">이동 시간 여유 (분)</span><input type="number" class="input" id="travelBuffer" data-setting="travelBuffer" inputmode="numeric" min="0" max="180" step="5" value="' + esc(s.travelBuffer) + '"></label>'
       +   '<label class="field"><span class="field-label">최대 거리 (km, 선택)</span><input type="number" class="input" id="maxDistanceKm" data-setting="maxDistanceKm" inputmode="decimal" min="0" step="1" placeholder="제한 없음" value="' + esc(s.maxDistanceKm !== null && s.maxDistanceKm !== undefined ? s.maxDistanceKm : '') + '"></label>'
       + '</div>'
-      + '<p class="hint">이동 시간 버퍼는 수업 사이 이동 시간을 고려해 ‘시간 겹침’을 판정하는 기준이에요. (기본 15분)</p>'
+      + '<p class="hint">수업 사이에 이동할 시간을 넣어 겹침을 판단해요. (기본 15분)</p>'
       + '</section>';
 
     /* 데이터 현황 — 단 2줄 */
@@ -2936,7 +2939,7 @@
     /* 백업 / 초기화 */
     html += '<section class="settings-card" aria-labelledby="setBackup">'
       + '<h2 class="set-title" id="setBackup">' + ICON.save + '일정·스크랩 백업 · 초기화</h2>'
-      + '<p class="set-desc">내 캘린더 일정(' + state.events.length + '개)과 스크랩(' + state.scraps.length + '개), 설정을 백업 파일로 저장하거나 복원할 수 있어요.</p>'
+      + '<p class="set-desc">일정(' + state.events.length + '개)·스크랩(' + state.scraps.length + '개)·설정을 파일로 저장하거나 되돌려요.</p>'
       + '<div class="backup-row">'
       +   '<button type="button" class="btn btn-ghost" data-action="export-json">' + ICON.download + '백업 파일 저장</button>'
       +   '<button type="button" class="btn btn-ghost" data-action="import-json">' + ICON.upload + '백업 파일 불러오기</button>'
@@ -2951,7 +2954,7 @@
     html += '<div class="settings-apply-bar"><button type="button" class="btn btn-primary btn-block apply-settings-btn" data-action="apply-settings-go">조건 적용 · 맞춤 공고 보기</button></div>';
     html += '<p class="season-pass-note" id="seasonPassNote"><span class="sp-badge">준비 중</span>시즌 패스·구독 요금제 안내는 준비 중이에요 · 현재 결제 기능 없음</p>';
     html += '<p class="onboard-reopen-row"><button type="button" class="link-inline onboard-reopen-btn" data-action="onboarding-reopen">사용법 다시 보기</button></p>';
-    html += '<p class="settings-foot"><b>수업모아</b> · 매일 일당백하자! — 방과후 강사 보드 v' + esc(APP_VERSION) + ' · 오프라인 지원 PWA</p>';
+    html += '<p class="settings-foot"><b>수업모아</b> · 매일 일당백하자! — 방과후 강사 보드 v' + esc(APP_VERSION) + ' · 오프라인에서도 사용</p>';
     return html;
   }
 
@@ -3077,11 +3080,11 @@
       }).join('<br>');
       var more = cs.conflicts.length > 2 ? '<span class="b-sub">외 ' + (cs.conflicts.length - 2) + '건 더 겹쳐요</span>' : '';
       return '<div class="detail-banner conflict">' + ICON.alert + '<div><strong>시간 겹침 — 내 캘린더와 ' + cs.conflicts.length + '건 겹쳐요</strong>'
-        + items + more + '<span class="b-sub">이동 시간 ' + esc(buf) + '분(같은 학교 0분)과 실제 근무기간 날짜를 기준으로 판정했어요.</span></div></div>';
+        + items + more + '<span class="b-sub">이동 시간 ' + esc(buf) + '분을 넣어 실제 날짜로 비교했어요.</span></div></div>';
     }
     if (cs.state === 'free') {
       return '<div class="detail-banner free">' + ICON.checkCircle + '<div><strong>내 캘린더와 시간 겹침 없음</strong>'
-        + '<span class="b-sub">‘내 캘린더’의 수업과 이동 시간 ' + esc(buf) + '분(같은 학교 0분)을 포함해 실제 날짜 기준으로 비교했어요.</span></div></div>';
+        + '<span class="b-sub">이동 시간 ' + esc(buf) + '분을 넣어 실제 날짜로 비교했어요.</span></div></div>';
     }
     return '<div class="detail-banner unknown">' + ICON.alert + '<div><strong>요일 확인 필요</strong>'
       + '<span class="b-sub">공고에 요일 정보가 없어 겹침을 확인하지 못했어요. 원문에서 시간표를 확인해 주세요.</span></div></div>';
@@ -3115,13 +3118,16 @@
     return out;
   }
 
+  /* v4.2.2 · 제출서류 요약도 자동 점검과 같은 목록·같은 기준(신청 단계 서류만, 합격 후 서류는 참고)을 쓴다. */
   function postingDocFitHTML(p) {
     var docsText = p && p.docs ? String(p.docs) : '';
-    var items = docFitItems(docsText);
+    var items = appCheckRequiredDocs(p);
+    var extraItems = appCheckExtraDocs(p);
+    var countTxt = items.length ? (items.length + '종' + (extraItems.length ? ' (+최종 합격 후 ' + extraItems.length + '종)' : '')) : '';
     var head = '<div class="block" id="docFitBlock"><h3 class="block-title"><span class="grow">제출서류 요약</span>'
-      + (items.length ? '<span class="doc-fit-count">' + items.length + '종</span>' : '')
+      + (countTxt ? '<span class="doc-fit-count">' + countTxt + '</span>' : '')
       + '</h3>';
-    if (!docsText.trim()) {
+    if (!docsText.trim() && !items.length && !extraItems.length) {
       return head + '<div class="fallback-box">공고에 제출서류 정보가 없어요. 원문 공고에서 확인해 주세요.</div></div>';
     }
     var body = '';
@@ -3132,8 +3138,13 @@
           + '<span class="doc-fit-name">' + esc(it.label) + '</span>'
           + '</div>';
       }).join('') + '</div>';
+      if (extraItems.length) {
+        body += '<p class="doc-fit-note doc-fit-extra"><b>최종 합격 후 제출(참고):</b> ' + esc(extraItems.map(function (x) { return x.label; }).join(', ')) + '</p>';
+      }
     }
-    body += '<div class="docs-box"' + (items.length ? ' style="margin-top:8px"' : '') + '>' + textWithBreaks(docsText) + '</div>';
+    if (docsText.trim()) {
+      body += '<div class="docs-box"' + (items.length ? ' style="margin-top:8px"' : '') + '>' + textWithBreaks(docsText) + '</div>';
+    }
     body += '<div class="doc-fit-actions"><button type="button" class="btn btn-ghost btn-sm" data-action="detail-doc-todos">' + ICON.check + '제출서류·마감 할 일로 담기</button></div>';
     body += '<p class="doc-fit-note">공고에 적힌 제출서류를 정리했어요. 할 일로 담으면 스크랩·내 캘린더 아래에서 체크할 수 있어요.</p>';
     return head + body + '</div>';
@@ -3160,7 +3171,7 @@
     var a = analyzePosting(p);
     if (!a.bundle) return '';
     return '<div class="detail-banner bundle" id="bundleNotice">' + ICON.alert + '<div><strong>복합 공고 · 원문 요일 확인 필요</strong>'
-      + '<span class="b-sub">' + esc('한 공고에 여러 과목이 묶여 있어 자동으로 읽은 요일·강사료가 지원 과목과 다를 수 있어요. 원문 표에서 과목별 요일·강사료를 확인하세요.') + '</span></div></div>';
+      + '<span class="b-sub">' + esc('한 공고에 여러 과목이 묶여 있어 요일·강사료가 다를 수 있어요. 원문 표를 확인하세요.') + '</span></div></div>';
   }
 
   function detailSubjectValueHTML(p) {
@@ -3198,7 +3209,7 @@
       + '<h2 class="detail-title" id="detailTitle">' + esc(p.title || '(제목 없음)') + '</h2>'
       + '<div class="detail-school-line">' + ICON.school + '<span>' + esc(displaySchoolName(p) || '학교명 미상') + '</span>'
       + (p.headcount ? '<span class="tag">모집 ' + esc(p.headcount) + '명</span>' : '')
-      + (p.detailParsed === false ? '<span class="tag" style="background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn)">상세 미파싱</span>' : '')
+      + (p.detailParsed === false ? '<span class="tag" style="background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn)">상세 정보 없음</span>' : '')
       + '</div>';
 
     html += detailAppliedRowHTML(p);
@@ -3432,6 +3443,23 @@
   /* 일정 추가/수정 시트                                                   */
   /* ------------------------------------------------------------------ */
 
+  /* v4.2.2 · 빈 날짜 칸에도 어떤 날짜를 넣는지 보이게 안내 문구를 겹쳐 둔다 */
+  function dateFieldHTML(label, inputId, value, hint, extraAttrs) {
+    var v = String(value || '');
+    return '<label class="field"><span class="field-label">' + label + '</span>'
+      + '<span class="date-input-wrap' + (v ? ' has-value' : '') + '">'
+      +   '<input type="date" class="input' + (v ? '' : ' is-empty') + '" id="' + inputId + '" value="' + esc(v) + '"' + (extraAttrs || '') + '>'
+      +   '<span class="date-hint" aria-hidden="true">' + esc(hint) + '</span>'
+      + '</span></label>';
+  }
+
+  function vacDateInputHTML(attr, label, value, hint) {
+    var v = String(value || '');
+    return '<span class="date-input-wrap' + (v ? ' has-value' : '') + '">'
+      + '<input type="date" class="input vac-date' + (v ? '' : ' is-empty') + '" ' + attr + ' aria-label="' + esc(label) + '" value="' + esc(v) + '">'
+      + '<span class="date-hint" aria-hidden="true">' + esc(hint) + '</span></span>';
+  }
+
   function efFieldsHTML(f, editing) {
     var days = Array.isArray(f.days) ? f.days : [];
     var kind = f.kind === 'single' ? 'single' : 'recurring';
@@ -3450,10 +3478,8 @@
     var dateBlock;
     if (kind === 'single') {
       var extra = Array.isArray(f.extraDates) ? f.extraDates : [];
-      dateBlock = '<label class="field"><span class="field-label">단발 날짜</span>'
-        + '<input type="date" class="input" id="ef-singleDate" value="' + esc(f.singleDate || '') + '"></label>'
-        + (extra.length ? '<p class="hint ef-extra-dates">같이 추가할 날짜: ' + esc(extra.map(fmtYmdMdDow).join(', ')) + '</p>' : '')
-        + '<p class="hint">그 날짜가 들어 있는 주에만 1회 표시돼요.</p>';
+      dateBlock = dateFieldHTML('단발 날짜', 'ef-singleDate', f.singleDate || '', '예: 2027-01-08')
+        + (extra.length ? '<p class="hint ef-extra-dates">같이 추가할 날짜: ' + esc(extra.map(fmtYmdMdDow).join(', ')) + '</p>' : '');
     } else {
       dateBlock = '<div class="field"><span class="field-label">요일 ' + (editing ? '' : '<small class="label-sub">여러 개 선택 가능</small>') + '</span>'
         + '<div class="chip-row compact" role="group" aria-label="요일 선택">' + [1, 2, 3, 4, 5, 6, 7].map(function (d) {
@@ -3461,27 +3487,30 @@
             return '<button type="button" class="chip small day-chip' + (on ? ' on' : '') + '" data-action="ef-day" data-day="' + d + '" aria-pressed="' + on + '">' + DAY_NAMES[d] + '</button>';
           }).join('') + '</div></div>'
         + '<div class="form-grid two">'
-        +   '<label class="field"><span class="field-label">시작일 (선택)</span><input type="date" class="input" id="ef-startDate" value="' + esc(f.startDate || '') + '"></label>'
-        +   '<label class="field"><span class="field-label">종료일 (선택)</span><input type="date" class="input" id="ef-endDate" value="' + esc(f.endDate || '') + '"></label>'
+        +   dateFieldHTML('시작일 (선택)', 'ef-startDate', f.startDate || '', '예: 2027-03-02')
+        +   dateFieldHTML('종료일 (선택)', 'ef-endDate', f.endDate || '', '예: 2027-12-31')
         + '</div>';
     }
 
+    /* v4.2.2 · 방학·휴강은 접어 두고, 펼치면 ‘방학 기간 → 그 기간의 수업 시간’을 한 묶음으로 바로 입력 */
     var vacBlock = '';
     if (kind === 'recurring') {
-      vacBlock = '<label class="field"><span class="field-label">휴강일 (선택) <small class="label-sub">쉼표로 여러 날</small></span>'
-        + '<input type="text" class="input" id="ef-skipDates" value="' + esc(f.skipDatesText || '') + '" placeholder="예: 2026-12-25, 2027-01-01" autocomplete="off"></label>'
-        + '<div class="vac-block"><span class="field-label">방학 기간 (선택) <small class="label-sub">이 기간에는 방학 시간 적용</small></span>'
+      var hasVacInput = vps.length || vss.length || String(f.skipDatesText || '').trim();
+      vacBlock = '<details class="ef-more" id="efMore"' + (hasVacInput ? ' open' : '') + '>'
+        + '<summary class="ef-more-sum">방학 기간·시간 따로 입력</summary>'
+        + '<div class="ef-more-body">'
+        + '<div class="vac-block"><span class="field-label">1) 방학 기간 <small class="label-sub">예: 겨울방학 시작일 ~ 종료일</small></span>'
         +   '<div class="vac-rows" id="ef-vacation-periods">' + vps.map(function (p, i) {
               return '<div class="vac-row ef-vp-row" data-idx="' + i + '">'
-                + '<input type="date" class="input vac-date" data-vp="start" aria-label="방학 시작일" value="' + esc(p.start || '') + '">'
+                + vacDateInputHTML('data-vp="start"', '방학 시작일', p.start || '', '시작일')
                 + '<span class="vac-tilde">~</span>'
-                + '<input type="date" class="input vac-date" data-vp="end" aria-label="방학 종료일" value="' + esc(p.end || '') + '">'
+                + vacDateInputHTML('data-vp="end"', '방학 종료일', p.end || '', '종료일')
                 + '<button type="button" class="icon-btn vac-del" data-action="ef-vac-remove" data-kind="period" data-idx="' + i + '" aria-label="방학 기간 삭제">' + ICON.x + '</button>'
                 + '</div>';
             }).join('') + '</div>'
         +   '<button type="button" class="btn btn-ghost btn-sm" data-action="ef-vac-add" data-kind="period">' + ICON.plus + '방학 기간 추가</button>'
         + '</div>'
-        + '<div class="vac-block"><span class="field-label">방학 중 별도 수업 (요일·시간) <small class="label-sub">방학 기간에만 이 시간으로</small></span>'
+        + '<div class="vac-block"><span class="field-label">2) 방학 중 수업 시간 <small class="label-sub">위 기간에는 이 요일·시간으로</small></span>'
         +   '<div class="vac-rows" id="ef-vacation-schedules">' + vss.map(function (v, i) {
               var dayOpts = '<option value="">요일</option>' + [1, 2, 3, 4, 5, 6, 7].map(function (d) {
                 return '<option value="' + d + '"' + (String(v.day) === String(d) ? ' selected' : '') + '>' + DAY_NAMES[d] + '</option>';
@@ -3494,13 +3523,16 @@
                 + '<button type="button" class="icon-btn vac-del" data-action="ef-vac-remove" data-kind="schedule" data-idx="' + i + '" aria-label="방학 수업 삭제">' + ICON.x + '</button>'
                 + '</div>';
             }).join('') + '</div>'
-        +   '<button type="button" class="btn btn-ghost btn-sm" data-action="ef-vac-add" data-kind="schedule">' + ICON.plus + '방학 중 수업 추가</button>'
-        + '</div>';
+        +   '<button type="button" class="btn btn-ghost btn-sm" data-action="ef-vac-add" data-kind="schedule">' + ICON.plus + '방학 수업 시간 추가</button>'
+        + '</div>'
+        + '<label class="field"><span class="field-label">휴강일 (선택) <small class="label-sub">쉼표로 여러 날</small></span>'
+        +   '<input type="text" class="input" id="ef-skipDates" value="' + esc(f.skipDatesText || '') + '" placeholder="예: 2026-12-25, 2027-01-01" autocomplete="off"></label>'
+        + '</div></details>';
     }
 
     return kindSeg
       + dateBlock
-      + '<div class="form-grid two">'
+      + '<div class="form-grid two ef-time-grid">'
       +   '<label class="field"><span class="field-label">시작</span><input type="time" class="input" id="ef-start" value="' + esc(f.start) + '" step="300"></label>'
       +   '<label class="field"><span class="field-label">종료</span><input type="time" class="input" id="ef-end" value="' + esc(f.end) + '" step="300"></label>'
       + '</div>'
@@ -3514,8 +3546,8 @@
       +     '<button type="button" class="seg-btn' + (term === 'vacation' ? ' is-active' : '') + '" data-action="ef-term" data-term="vacation" aria-pressed="' + (term === 'vacation') + '">방학중</button>'
       +   '</div></div>'
       + '</div>'
-      + vacBlock
       + '<div class="ampm-preview none" id="ef-ampm">요일과 시간을 입력해 주세요</div>'
+      + vacBlock
       + '<label class="field"><span class="field-label">학교명</span><input type="text" class="input" id="ef-school" value="' + esc(f.school || '') + '" placeholder="예: 서울연희초등학교" autocomplete="off"></label>'
       + '<label class="field"><span class="field-label">과목·프로그램</span><input type="text" class="input" id="ef-subject" value="' + esc(f.subject || '') + '" placeholder="예: 코딩, 방과후" autocomplete="off"></label>'
       + '<label class="field"><span class="field-label">메모 (선택)</span><input type="text" class="input" id="ef-note" value="' + esc(f.note || '') + '" placeholder="예: 3층 교무실, 준비물" autocomplete="off"></label>'
@@ -3525,18 +3557,17 @@
 
   function autoParseBlockHTML(f) {
     return '<div class="auto-parse-card">'
-      + '<span class="field-label">간편 자동 입력 · 안내문 텍스트 붙여넣기</span>'
-      + '<textarea class="input auto-textarea" id="ef-auto" rows="3" placeholder="예) 1/8 목 오전 10:00~11:30 도현초 코딩 / 겨울방학 특강 매주 화,목 10:00~11:30 서울연희초">' + esc(f.autoText || '') + '</textarea>'
+      + '<label class="field-label auto-parse-title" for="ef-auto">텍스트로 자동 채우기</label>'
+      + '<textarea class="input auto-textarea" id="ef-auto" rows="2" placeholder="예) 1/8 목 오전 10:00~11:30 도현초 코딩">' + esc(f.autoText || '') + '</textarea>'
       + '<div class="auto-parse-actions">'
-      +   '<button type="button" class="btn btn-primary btn-sm" data-action="ef-auto-parse">분석해서 채우기</button>'
+      +   '<button type="button" class="btn btn-primary btn-sm" data-action="ef-auto-parse">자동 채우기</button>'
       + '</div>'
-      + '<p class="auto-parse-note">텍스트 안의 날짜(2027-01-08 · 1/8 · 1월 8일)를 읽으면 단발 일정으로 자동으로 채워요.</p>'
-      + '<div class="photo-policy-card" id="efPhotoPolicy">'
-      +   '<div class="photo-policy-head"><span class="pp-badge">베타 준비 중</span><span class="pp-title">사진 1장으로 자동 입력 (베타 준비 중)</span></div>'
-      +   '<p class="pp-desc">안내문 사진 1장을 올리면 수업 시간·학교·과목을 자동으로 채워 주는 기능이에요.</p>'
-      +   '<ul class="pp-list"><li><b>1인당 1회 무료</b> · 이후 유료</li><li><b>카카오 간편로그인</b> 연동 예정</li></ul>'
-      +   '<p class="pp-note">지금은 사진 자동 입력이 아직 연결되지 않았어요. 직접 입력·텍스트 붙여넣기·캘린더(.ics) 불러오기를 이용해 주세요.</p>'
-      +   '<button type="button" class="btn btn-ghost btn-sm pp-btn" data-action="ef-photo-notice">사진으로 자동 입력</button>'
+      + '<div class="photo-policy-card slim" id="efPhotoPolicy">'
+      +   '<div class="photo-policy-head"><span class="pp-badge">준비 중</span><span class="pp-title">사진 자동 입력</span><span class="pp-meta">1인 1회 무료</span></div>'
+      +   '<div class="pp-actions">'
+      +     '<button type="button" class="btn btn-ghost btn-sm pp-btn" data-action="ef-photo-notice">사진으로 자동 입력</button>'
+      +     authInlineHTML()
+      +   '</div>'
       + '</div>'
       + (f.parseNote ? '<div class="parse-result" id="ef-parse-result">' + esc(f.parseNote) + '</div>' : '')
       + '</div>';
@@ -3671,7 +3702,6 @@
       + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">' + (editing ? '수업 수정' : '수업 추가') + '</span><button type="button" class="icon-btn" data-action="close-modal" aria-label="닫기">' + ICON.x + '</button></div>'
       + '<div class="sheet-body">'
       +   '<h2 class="sheet-title" id="efTitle">' + (editing ? '수업 수정' : '새 수업 추가') + '</h2>'
-      +   '<p class="add-target">' + (editing ? '수업 구분·날짜·시간을 바꾸면 시간표에 바로 반영돼요.' : '안내문을 붙여넣거나 직접 입력해 요일·시간·학교·과목을 채워요. 날짜가 있으면 단발 일정으로 자동으로 채워져요.') + '</p>'
       +   (editing ? '' : autoParseBlockHTML(f))
       +   '<div id="eventFormBody">' + efFieldsHTML(f, editing) + '</div>'
       +   '<div class="form-actions">'
@@ -3679,7 +3709,6 @@
       +     '<button type="button" class="btn btn-ghost" data-action="close-modal">취소</button>'
       +     '<button type="button" class="btn btn-primary" data-action="event-save">' + (editing ? '저장' : '추가') + '</button>'
       +   '</div>'
-      +   (editing ? '' : '<p class="hint">같은 요일·시간에 수업이 겹치면 저장 전에 경고를 띄워요. 같은 학교 수업은 이동 시간 없이(0분) 판정해요.</p>')
       + '</div>'
       + '</div>';
   }
@@ -3708,16 +3737,16 @@
   }
   function renderOnboardingModal() {
     var features = [
-      { n: '1', title: '가상 매칭 미리보기', desc: '지원할 공고를 내 시간표에 미리 얹어 겹침 확인' },
-      { n: '2', title: '서류 빈칸 확인 · 메일 연결', desc: '빠진 서류 체크하고 메일 앱 바로 열기' },
-      { n: '3', title: '안 겹치는 추가 공고', desc: '내 수업 넣어 두면 빈 요일·안 겹치는 공고만 보기' }
+      { n: '1', title: '미리 넣어 보기', desc: '지원할 공고를 내 시간표에 미리 얹어 겹침 확인' },
+      { n: '2', title: '지원서 자동 점검', desc: '빠진 서류·과목·날짜를 기기 안에서 바로 확인' },
+      { n: '3', title: '안 겹치는 추가 공고', desc: '빈 요일·안 겹치는 공고만 보기' }
     ];
     return '<div class="modal-backdrop" data-action="onboarding-close"></div>'
       + '<div class="sheet onboard-sheet" id="onboardingModal" role="dialog" aria-modal="true" aria-labelledby="onboardTitle">'
       + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">수업모아 안내</span><button type="button" class="icon-btn" data-action="onboarding-close" aria-label="닫기">' + ICON.x + '</button></div>'
       + '<div class="sheet-body onboard-body">'
       +   '<div class="onboard-brand"><img class="onboard-logo" src="./icon.svg" alt="" width="52" height="52"><h2 class="onboard-title" id="onboardTitle">수업모아</h2></div>'
-      +   '<p class="onboard-sub">방과후 공고 찾고 기존 수업이랑 안 겹치나 확인하려고 만들었어요.<br>주변 선생님들이 쓰기 좋다고 해서 공고 기간 동안만 열어 둡니다.</p>'
+      +   '<p class="onboard-sub">방과후 공고 찾고 기존 수업이랑 안 겹치나 확인하려고 만들었어요. <br>주변 선생님들이 쓰기 좋다고 해서 공고 기간 동안만 열어 둡니다.</p>'
       +   '<div class="onboard-features">' + features.map(function (f) {
             return '<div class="onboard-feature"><span class="onboard-num">' + f.n + '</span><div class="onboard-ftext"><b>' + esc(f.title) + '</b><span>' + esc(f.desc) + '</span></div></div>';
           }).join('') + '</div>'
@@ -3798,6 +3827,7 @@
     else if (state.ui.icsGuide) html = renderIcsGuideModal();
     else if (state.ui.detailId) html = renderDetailModal();
     root.innerHTML = html;
+    if (state.ui.eventForm) syncDateInputHints(root);
     var open = !!html;
     root.setAttribute('aria-hidden', open ? 'false' : 'true');
     document.body.classList.toggle('modal-open', open);
@@ -4061,6 +4091,16 @@
     updateOverlapWarn('ef', f, f.id);
   }
 
+  function syncDateInputHints(root) {
+    $all('.date-input-wrap', root || document).forEach(function (wrap) {
+      var inp = wrap.querySelector('input[type="date"]');
+      if (!inp) return;
+      var has = !!inp.value;
+      wrap.classList.toggle('has-value', has);
+      inp.classList.toggle('is-empty', !has);
+    });
+  }
+
   function syncFormStateFromDom(prefix) {
     if (prefix === 'ef' && state.ui.eventForm) {
       var f = state.ui.eventForm;
@@ -4068,6 +4108,7 @@
       syncEfSegUI(f);
       updateAmpmPreview('ef', f, f.term);
       updateOverlapWarn('ef', f, f.id);
+      syncDateInputHints();
       return;
     }
     var d = readEventFormDom(prefix);
@@ -4522,7 +4563,7 @@
     var ics = buildIcs();
     downloadBlob(new Blob([ics], { type: 'text/calendar;charset=utf-8' }), 'my-schedule.ics');
     // 웹앱은 OS 홈화면 위젯을 직접 띄울 수 없으므로, 받은 .ics를 캘린더 앱에 추가하면 위젯으로 보인다는 1줄 안내만 띄운다.
-    toast('삼성·아이폰·구글 캘린더에 추가하면 홈화면 캘린더 위젯으로 바로 보여요', 'ok', 4200);
+    toast('삼성·아이폰·구글 달력에 넣으면 홈화면 달력 위젯으로 바로 보여요', 'ok', 4200);
   }
 
   /* v4.1 · navigator.share 지원 기기에서 .ics 파일 공유하기 (미지원 시 파일 다운로드 폴백) */
@@ -4539,15 +4580,15 @@
       var file = null;
       try { file = new File([ics], filename, { type: 'text/calendar' }); } catch (e) { file = null; }
       if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
-        navigator.share({ files: [file], title: '내 수업 시간표 (.ics)' }).then(function () {
-          toast('캘린더 파일을 공유했어요', 'ok');
+        navigator.share({ files: [file], title: '내 수업 시간표' }).then(function () {
+          toast('일정을 공유했어요', 'ok');
         }).catch(function (err) {
           if (err && err.name === 'AbortError') return;
           fallback();
         });
       } else {
-        navigator.share({ title: '내 수업 시간표 (.ics)', text: ics }).then(function () {
-          toast('캘린더 내용을 공유했어요', 'ok');
+        navigator.share({ title: '내 수업 시간표', text: ics }).then(function () {
+          toast('일정 내용을 공유했어요', 'ok');
         }).catch(function (err) {
           if (err && err.name === 'AbortError') return;
           fallback();
@@ -4913,7 +4954,7 @@
         allDay = allDay.concat(parsed.allDay);
       });
       if (!timed.length && !allDay.length) {
-        toast('캘린더 파일(.ics)에서 일정을 찾지 못했어요.', 'error');
+        toast('달력 파일에서 일정을 찾지 못했어요.', 'error');
         return;
       }
       state.ui.icsGuide = false;
@@ -4937,13 +4978,13 @@
       zr.onload = function () {
         extractIcsFromZip(zr.result).then(function (texts) {
           if (!texts.length) {
-            toast('압축(.zip) 안에 캘린더(.ics) 파일이 없어요. PC에서 압축을 풀고 .ics 파일을 올려 주세요', 'error', 4200);
+            toast('압축 파일 안에 달력 파일이 없어요. 압축을 풀고 다시 골라 주세요', 'error', 4200);
           } else {
             openIcsPreviewFromTexts(texts);
           }
           var fiZ = $('#icsFile'); if (fiZ) fiZ.value = '';
         }).catch(function () {
-          toast('압축(.zip)을 이 기기에서 풀지 못했어요. PC에서 압축을 풀고 .ics 파일을 올려 주세요', 'error', 4200);
+          toast('압축 파일을 이 기기에서 풀지 못했어요. PC에서 압축을 풀고 다시 골라 주세요', 'error', 4200);
           var fiZ2 = $('#icsFile'); if (fiZ2) fiZ2.value = '';
         });
       };
@@ -5072,22 +5113,22 @@
   function renderIcsGuideModal() {
     return '<div class="modal-backdrop" data-action="close-ics-guide"></div>'
       + '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="icsGuideTitle">'
-      + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">캘린더 불러오기</span><button type="button" class="icon-btn" data-action="close-ics-guide" aria-label="닫기">' + ICON.x + '</button></div>'
+      + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">달력 가져오기</span><button type="button" class="icon-btn" data-action="close-ics-guide" aria-label="닫기">' + ICON.x + '</button></div>'
       + '<div class="sheet-body" id="icsGuide">'
-      +   '<h2 class="sheet-title" id="icsGuideTitle">캘린더 파일(.ics) 불러오기</h2>'
+      +   '<h2 class="sheet-title" id="icsGuideTitle">달력 가져오기</h2>'
       +   '<div class="ics-guide">'
-      +     '<div class="ics-guide-head">' + ICON.info + '<div><b>PC Google 캘린더 웹에서 내보내기</b><span>휴대폰 Google 캘린더 앱에서는 내보내기·가져오기가 안 돼요</span></div></div>'
+      +     '<div class="ics-guide-head">' + ICON.info + '<div><b>PC 구글 캘린더에서 내보내기</b><span>휴대폰 앱에서는 내보낼 수 없어요</span></div></div>'
       +     '<ol class="ics-guide-steps">'
-      +       '<li>PC 브라우저에서 <b>calendar.google.com</b>을 엽니다.<small>휴대폰 Google 캘린더 앱에서는 내보낼 수 없어요.</small></li>'
-      +       '<li>오른쪽 위 <b>⚙ 설정</b> → <b>가져오기/내보내기</b> → <b>내보내기</b>를 누르고 <b>.zip</b> 파일을 내려받습니다.</li>'
-      +       '<li>내려받은 <b>.zip 파일을 그대로</b> 고르거나, 압축을 풀고 <b>.ics 파일</b>을 고르세요.</li>'
+      +       '<li>PC에서 <b>calendar.google.com</b>을 엽니다.</li>'
+      +       '<li>오른쪽 위 <b>⚙ 설정</b> → <b>가져오기/내보내기</b> → <b>내보내기</b>를 눌러 받은 파일을 내려받습니다.</li>'
+      +       '<li>받은 파일을 그대로 고르거나, 압축을 풀고 달력 파일을 고르세요.</li>'
       +     '</ol>'
       +   '</div>'
-      +   '<p class="hint">지원 파일: Google 캘린더(PC 웹) · 삼성·아이폰 캘린더의 .ics · .zip(안에 .ics 포함) · 반복 규칙(UNTIL·COUNT)·휴강(EXDATE)·종일 일정도 읽어요.</p>'
+      +   '<p class="hint">구글 캘린더(PC) · 삼성·아이폰 달력 · 압축 파일 · 반복 수업·휴강·종일 일정까지 읽어요.</p>'
       + '</div>'
       + '<div class="sheet-foot ics-guide-foot">'
       +   '<button type="button" class="btn btn-ghost" data-action="close-ics-guide">취소</button>'
-      +   '<button type="button" class="btn btn-primary" data-action="ics-pick-file">' + ICON.upload + '캘린더 파일 고르기(.ics·.zip)</button>'
+      +   '<button type="button" class="btn btn-primary" data-action="ics-pick-file">' + ICON.upload + '달력 파일 고르기</button>'
       + '</div></div>';
   }
 
@@ -6244,7 +6285,7 @@
     var name = String(file.name || '');
     var isText = /text\//i.test(file.type || '') || /\.(txt|md|markdown|html|htm|csv|json)$/i.test(name);
     if (!isText) {
-      state.ui.blankCheck.note = 'PDF·이미지·문서 파일은 기기에서 바로 읽지 못해요 · 텍스트를 복사해 붙여넣어 주세요 (서버리스 OCR은 승인 후 연동 예정)';
+      state.ui.blankCheck.note = '문서 파일은 기기에서 바로 읽지 못해요 · 텍스트를 복사해 붙여넣어 주세요';
       updateBlankResultUI();
       toast('PDF·이미지는 텍스트를 복사해 붙여넣어 주세요', 'warn', 3000);
       input.value = '';
@@ -6285,20 +6326,24 @@
   var APPCHECK_MAX_FILE = 15 * 1024 * 1024;
   var appCheckScriptPromises = {};
 
+  /* v4.2.2 · 제출서류 목록 — 상세 ‘제출서류 요약’과 ‘지원서 자동 점검’이 같은 목록·같은 기준을 쓴다.
+     · 신청(접수) 단계에 내는 서류만 필수 점검 대상으로 삼는다.
+     · ‘최종 합격자 추가 제출서류’ 같은 합격 후 서류는 참고(info)로만 보여 주고 경고로 세지 않는다. */
   var APPCHECK_DOC_ITEMS = [
     { id: 'application', label: '응시원서/이력서', keys: ['응시원서', '지원서', '이력서'] },
     { id: 'cover', label: '자기소개서', keys: ['자기소개서', '자소서'] },
     { id: 'plan', label: '수업계획서/운영계획서', keys: ['수업계획서', '수업 계획서', '운영계획서', '운영 계획서', '프로그램 계획서', '프로그램 연간 운영 계획서', '연간 운영 계획서', '지도계획서', '지도 계획서', '지도안', '제안서'] },
     { id: 'cert', label: '자격증/면허증', keys: ['자격증', '면허증', '면허'] },
-    { id: 'career', label: '경력증명서', keys: ['경력증명서', '경력 증명서', '재직증명서'] },
-    { id: 'sexoffense', label: '성범죄·아동학대 전력조회 동의서', keys: ['성범죄', '아동학대', '전력조회'] },
-    { id: 'health', label: '채용신체검사서/건강진단서', keys: ['신체검사', '건강진단서', '건강검진'] },
+    { id: 'career', label: '경력증명서', keys: ['경력증명서', '경력 증명서', '경력 증명', '재직증명서'] },
+    { id: 'sexoffense', label: '성범죄·아동학대 전력조회 동의서', keys: ['성범죄', '아동학대', '아동 학대', '전력조회'] },
+    { id: 'health', label: '채용신체검사서/건강진단서', keys: ['신체검사', '건강진단서', '건강검진', '건강검진결과서', '건강검진대체통보서'] },
     { id: 'tb', label: '잠복결핵확인서', keys: ['결핵'] },
     { id: 'resident', label: '주민등록등본/초본', keys: ['주민등록', '등본', '초본'] },
     { id: 'bank', label: '통장사본', keys: ['통장', '계좌'] },
     { id: 'idcard', label: '신분증 사본', keys: ['신분증'] },
     { id: 'privacy', label: '개인정보 수집·이용 동의서', keys: ['개인정보'] },
-    { id: 'edu', label: '최종학력증명서/졸업증명서', keys: ['학력증명', '졸업증명', '졸업장'] }
+    { id: 'admininfo', label: '행정정보 공동이용 사전동의서', keys: ['행정정보', '공동이용', '행정정보공동이용'] },
+    { id: 'edu', label: '최종학력증명서/졸업증명서', keys: ['학력증명', '학력 증명', '졸업증명', '졸업 증명', '졸업장', '졸업예정증명'] }
   ];
 
   var APPCHECK_SCHOOL_WORD_BLACKLIST = {
@@ -6518,6 +6563,8 @@
           joined = joined.replace(/([A-Za-z0-9])\s*\.\s*([A-Za-z])/g, '$1.$2');
         }
       }
+      /* v4.2.2 · 경력 번호 같은 앞 숫자가 학교명에 붙지 않게 떼어 둔다: '0 2 연 희 고 등 학 교' → '02 연희고등학교' */
+      joined = joined.replace(/(\d{1,4})(?=[가-힣A-Za-z○●◎_]{2,12}(?:초등학교|중학교|고등학교|유치원|특수학교))/g, '$1 ');
       return joined;
     }).join('\n');
   }
@@ -6537,7 +6584,8 @@
     var m;
     var reFull = /([가-힣A-Za-z0-9]{2,12}(?:초등학교|중학교|고등학교|유치원|특수학교))/g;
     while ((m = reFull.exec(src)) !== null) {
-      var nm = m[1];
+      /* 앞에 붙은 경력 번호·기호(‘02’, ‘○’ 등)는 학교명으로 보지 않는다 */
+      var nm = m[1].replace(/^[^가-힣A-Za-z]+/, '').replace(/^\d+(?=[가-힣A-Za-z])/, '');
       if (nm.length < 4) continue;
       if (!seen[nm]) { seen[nm] = true; found.push(nm); }
     }
@@ -6552,39 +6600,148 @@
     return found;
   }
 
-  function appCheckSubjectKeywords(p) {
-    var kws = [], seen = {};
-    function add(kw) {
+  /* v4.2.2 · 과목 대조는 ‘공고에 적힌 과목(정확 일치)’과 ‘같은 분야의 유사 과목’을 나눠서 본다.
+     · 예전에는 음악 계열 전체(피아노·바이올린·국악…)를 한 묶음으로 허용해 국악 공고에 ‘피아노’ 지원서가 통과했다.
+     · 국악 ↔ 가야금·판소리·사물놀이는 같은 분야 유사로 보고 확인(주의)을 띄운다.
+     · 피아노처럼 다른 악기·전공은 불일치 가능으로 경고한다. */
+  var APPCHECK_FOREIGN_SKIP = {
+    '정보': 1, '유아': 1, '특수': 1, '보건': 1, '상담': 1, '인성': 1, '진로': 1, '미디어': 1, '영화': 1, '연극': 1,
+    '독서': 1, '논술': 1, '역사': 1, '도덕': 1, '사회': 1, '국어': 1, '음악': 1, '미술': 1, '체육': 1, '과학': 1,
+    '영어': 1, '수학': 1, '한자': 1, '한문': 1, '가정': 1, '정보컴퓨터': 1, '보드게임': 1, '체스': 1, '바둑': 1
+  };
+
+  function appCheckSimilarForToken(tok) {
+    var t = String(tok || '').toLowerCase().trim();
+    if (!t) return [];
+    var aliasKeys = Object.keys(SUBJECT_ALIASES);
+    for (var i = 0; i < aliasKeys.length; i++) {
+      if (aliasKeys[i].toLowerCase() === t) return (SUBJECT_ALIASES[aliasKeys[i]] || []).slice();
+    }
+    var best = null;
+    aliasKeys.forEach(function (ak) {
+      var list = SUBJECT_ALIASES[ak] || [];
+      for (var j = 0; j < list.length; j++) {
+        if (String(list[j]).toLowerCase() === t) {
+          if (!best || list.length < best.length) best = list;
+          break;
+        }
+      }
+    });
+    if (best) return best.slice();
+    var bestCat = null, bestLen = 0;
+    Object.keys(SUBJECT_DETECT).forEach(function (cat) {
+      (SUBJECT_DETECT[cat] || []).forEach(function (kw) {
+        var k = String(kw).toLowerCase();
+        if (k.length < 2) return;
+        if (t.indexOf(k) !== -1 || k.indexOf(t) !== -1) {
+          if (k.length > bestLen) { bestLen = k.length; bestCat = cat; }
+        }
+      });
+    });
+    return bestCat ? (SUBJECT_DETECT[bestCat] || []).slice() : [];
+  }
+
+  function appCheckSubjectProfile(p) {
+    var exact = [], seen = {};
+    function addExact(kw) {
       kw = String(kw || '').trim();
       if (!kw) return;
       var key = kw.toLowerCase();
       if (seen[key]) return;
       seen[key] = true;
-      kws.push(kw);
+      exact.push(kw);
     }
-    cleanSubjectTokens(p).forEach(add);
+    cleanSubjectTokens(p).forEach(addExact);
     var jf = String(p.jobField || '').trim();
     if (jf && !/^(초중등시간강사|기간제교원|시간강사|방과후|돌봄|기타|강사|교원)$/.test(jf)) {
-      jf.split(/[,，·ㆍ\/]+/).forEach(function (t) { if (t.trim()) add(t.trim()); });
+      jf.split(/[,，·ㆍ\/]+/).forEach(function (t) { if (t.trim()) addExact(t.trim()); });
     }
-    var hits = analyzePosting(p).hits || [];
-    hits.forEach(function (h) {
-      add(h.label);
-      (SUBJECT_DETECT[h.cat] || []).slice(0, 12).forEach(add);
+    if (!exact.length) {
+      (analyzePosting(p).hits || []).forEach(function (h) { addExact(h.label); });
+      if (!exact.length && p.subjectGroupName) addExact(p.subjectGroupName);
+    }
+
+    var similar = [], seenSim = {};
+    function addSimilar(kw) {
+      kw = String(kw || '').trim();
+      if (!kw) return;
+      var key = kw.toLowerCase();
+      if (seen[key] || seenSim[key]) return;
+      seenSim[key] = true;
+      similar.push(kw);
+    }
+    exact.forEach(function (tok) {
+      appCheckSimilarForToken(tok).forEach(addSimilar);
     });
-    if (!kws.length && p.subjectGroupName) add(p.subjectGroupName);
-    return kws;
+
+    var foreign = [], seenF = {};
+    function addForeign(kw) {
+      kw = String(kw || '').trim();
+      if (!kw || kw.length < 2) return;
+      var key = kw.toLowerCase();
+      if (seen[key] || seenSim[key] || seenF[key] || APPCHECK_FOREIGN_SKIP[kw]) return;
+      seenF[key] = true;
+      foreign.push(kw);
+    }
+    SUBJECT_TOKEN_HINTS.forEach(addForeign);
+    Object.keys(SUBJECT_DETECT).forEach(function (cat) {
+      (SUBJECT_DETECT[cat] || []).forEach(addForeign);
+    });
+    Object.keys(SUBJECT_ALIASES).forEach(function (ak) {
+      (SUBJECT_ALIASES[ak] || []).forEach(addForeign);
+    });
+
+    return { exact: exact, similar: similar, foreign: foreign };
+  }
+
+  /* v4.2.2 · 공고문에서 ‘신청 단계 제출서류’와 ‘최종 합격자·추가 제출서류’를 분리한다.
+     · 예: ‘※ 최종 합격자 추가 제출서류 - 주민등록등본, 채용신체검사서, 잠복결핵확인서, 통장사본…’은
+       신청 단계 필수서류가 아니므로 참고로만 보여 주고 경고로 세지 않는다.
+     · 괄호 안 설명글(예: ‘* 기타 필요한 서류는 채용 확정 후 제출’)은 마커로 보지 않는다. */
+  var APPCHECK_EXTRA_DOC_MARKER = /(?:(?:최종\s*합격자|최종합격자)\s*(?:추가\s*)?(?:제출|준비|서류|구비|임용|추가)|합격자\s*추가\s*제출|추가\s*제출\s*서류|합격\s*후\s*제출|임용\s*서류\s*제출|계약\s*시\s*제출|채용\s*확정\s*후\s*제출)/;
+
+  function splitPostingDocText(p) {
+    var mainParts = [], extraParts = [];
+    ['docs', 'descExcerpt'].forEach(function (fld) {
+      var raw = p && p[fld] ? String(p[fld]) : '';
+      if (!raw.trim()) return;
+      var inExtra = false;
+      raw.replace(/\r\n?/g, '\n').split('\n').forEach(function (line) {
+        var probe = line.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+        if (APPCHECK_EXTRA_DOC_MARKER.test(probe)) {
+          inExtra = true;
+          extraParts.push(line);
+          return;
+        }
+        if (inExtra && /^\s*\d{1,2}\s*\.\s*\S/.test(line)) inExtra = false;
+        if (inExtra) extraParts.push(line); else mainParts.push(line);
+      });
+    });
+    return {
+      mainText: [p && p.title ? String(p.title) : ''].concat(mainParts).join('\n'),
+      extraText: extraParts.join('\n')
+    };
+  }
+
+  function appCheckDocsInText(text) {
+    var hay = String(text || '').toLowerCase();
+    var out = [];
+    if (!hay.trim()) return out;
+    APPCHECK_DOC_ITEMS.forEach(function (it) {
+      var found = it.keys.some(function (k) { return hay.indexOf(String(k).toLowerCase()) !== -1; });
+      if (found) out.push(it);
+    });
+    return out;
   }
 
   function appCheckRequiredDocs(p) {
-    var reqText = [p.docs, p.descExcerpt, p.title].filter(Boolean).join('\n').toLowerCase();
-    var req = [];
-    if (!reqText.trim()) return req;
-    APPCHECK_DOC_ITEMS.forEach(function (it) {
-      var found = it.keys.some(function (k) { return reqText.indexOf(String(k).toLowerCase()) !== -1; });
-      if (found) req.push(it);
-    });
-    return req;
+    return appCheckDocsInText(splitPostingDocText(p).mainText);
+  }
+
+  function appCheckExtraDocs(p) {
+    var split = splitPostingDocText(p);
+    var mainIds = appCheckDocsInText(split.mainText).map(function (it) { return it.id; });
+    return appCheckDocsInText(split.extraText).filter(function (it) { return mainIds.indexOf(it.id) === -1; });
   }
 
   function appCheckTargetYear(p) {
@@ -6644,7 +6801,7 @@
         if (c && compactHay.indexOf(c) !== -1) targetMatched = true;
       });
       if (!schoolName) {
-        push('req', 'info', '학교명 확인 불가', '공고 데이터에 학교명이 없어 학교명 대조를 건너뜁니다.');
+        push('req', 'info', '학교명 확인 불가', '공고에 학교명이 없어 학교명 대조를 건너뜁니다.');
       } else if (targetMatched) {
         push('req', 'ok', '학교명 일치', '지원 공고 학교명(' + schoolName + ')이 지원서에 포함되어 있어요.');
       } else {
@@ -6662,34 +6819,61 @@
         }
       }
 
-      /* ①-2 과목·모집분야 */
-      var keywords = appCheckSubjectKeywords(p);
-      if (!keywords.length) {
+      /* ①-2 과목·모집분야 — 정확 일치 / 같은 분야 유사 / 다른 과목 불일치를 구분 */
+      var prof = appCheckSubjectProfile(p);
+      var exactKws = prof.exact, similarKws = prof.similar, foreignKws = prof.foreign;
+      if (!exactKws.length && !similarKws.length) {
         push('req', 'info', '과목·분야 정보 없음', '공고에 과목·모집분야 정보가 없어 이 항목은 건너뜁니다.');
       } else {
-        var matchedKw = [];
-        keywords.forEach(function (kw) {
-          var k = appCheckCompact(kw);
-          if (k && compactHay.indexOf(k) !== -1 && matchedKw.indexOf(kw) === -1) matchedKw.push(kw);
-        });
-        if (matchedKw.length) {
-          push('req', 'ok', '과목·분야 키워드 포함', '공고 과목·분야와 연결되는 키워드가 있어요: ' + matchedKw.slice(0, 5).join(', '));
+        var matchedExact = exactKws.filter(function (kw) { var k = appCheckCompact(kw); return k && compactHay.indexOf(k) !== -1; });
+        var matchedSimilar = similarKws.filter(function (kw) { var k = appCheckCompact(kw); return k && compactHay.indexOf(k) !== -1; });
+        var matchedForeign = [];
+        if (!matchedExact.length && !matchedSimilar.length) {
+          foreignKws.forEach(function (kw) {
+            var k = appCheckCompact(kw);
+            if (k && compactHay.indexOf(k) !== -1 && matchedForeign.indexOf(kw) === -1) matchedForeign.push(kw);
+          });
+        }
+        var exactList = exactKws.slice(0, 4).join(', ') + (exactKws.length > 4 ? ' 외 ' + (exactKws.length - 4) + '개' : '');
+        if (matchedExact.length) {
+          push('req', 'ok', '과목·분야 키워드 포함', '공고 과목·분야와 맞는 키워드가 있어요: ' + matchedExact.slice(0, 5).join(', ') + (exactKws.length > 1 ? ' (공고 과목: ' + exactList + ')' : ''));
+        } else if (matchedSimilar.length) {
+          push('req', 'warn', '과목·분야 유사 키워드 확인', '공고 과목은 ‘' + exactList + '’인데 지원서에는 같은 분야의 유사 과목(‘' + matchedSimilar.slice(0, 4).join(', ') + '’)만 보여요. 공고 과목명과 함께 적었는지 확인하세요.');
+        } else if (matchedForeign.length) {
+          push('req', 'warn', '과목 불일치 가능', '공고 과목은 ‘' + exactList + '’인데 지원서에는 다른 과목 키워드(‘' + matchedForeign.slice(0, 4).join(', ') + '’)가 보여요. 다른 공고용 지원서를 그대로 쓰지 않았는지 확인하세요.');
         } else {
-          var sampleKw = keywords.slice(0, 5).join(', ') + (keywords.length > 5 ? ' 외 ' + (keywords.length - 5) + '개' : '');
+          var kwAll = exactKws.concat(similarKws);
+          var sampleKw = kwAll.slice(0, 5).join(', ') + (kwAll.length > 5 ? ' 외 ' + (kwAll.length - 5) + '개' : '');
           push('req', 'warn', '과목·분야 키워드 누락', '공고 과목·분야 키워드가 지원서에서 보이지 않아요: ' + sampleKw);
         }
       }
 
-      /* ①-3 제출서류 키워드 */
+      /* ①-3 제출서류 키워드 — 신청 단계 서류만 점검하고, 합격 후 추가 서류는 참고로 분리 */
       var reqDocs = appCheckRequiredDocs(p);
-      if (!reqDocs.length) {
-        push('req', 'info', '제출서류 정보 없음', '공고 데이터에 제출서류 목록이 없어 제출서류 매칭은 건너뜁니다. 원문 공고를 확인해 주세요.');
+      var extraDocs = appCheckExtraDocs(p);
+      if (!reqDocs.length && !extraDocs.length) {
+        push('req', 'info', '제출서류 정보 없음', '공고에 제출서류 목록이 없어 제출서류 점검은 건너뜁니다. 원문 공고를 확인해 주세요.');
       } else {
+        var docsIncluded = [], docsMissing = [];
         reqDocs.forEach(function (it) {
           var has = it.keys.some(function (k) { return compactHay.indexOf(appCheckCompact(k)) !== -1; });
-          if (has) push('req', 'ok', '제출서류: ' + it.label, '지원서 파일에 포함되어 있어요.');
-          else push('req', 'warn', '제출서류 누락 확인: ' + it.label, '이 파일에서 ‘' + it.label + '’ 키워드가 보이지 않아요. 별도 파일로 제출했는지 확인하세요.');
+          if (has) docsIncluded.push(it); else docsMissing.push(it);
         });
+        if (docsIncluded.length) {
+          push('req', 'ok', '제출서류: ' + docsIncluded[0].label + (docsIncluded.length > 1 ? ' 외 ' + (docsIncluded.length - 1) + '종' : ''),
+            '지원서 파일에서 확인된 제출서류 ' + docsIncluded.length + '종: ' + docsIncluded.map(function (x) { return x.label; }).join(', '));
+        }
+        if (docsMissing.length) {
+          push('req', 'warn', '제출서류 누락 확인: ' + docsMissing[0].label + (docsMissing.length > 1 ? ' 외 ' + (docsMissing.length - 1) + '종' : ''),
+            '이 파일에서 아래 서류 이름이 보이지 않아요. 별도 파일로 제출했거나 다른 표현으로 적었다면 직접 확인하세요: ' + docsMissing.map(function (x) { return x.label; }).join(', '));
+        }
+        if (!reqDocs.length) {
+          push('req', 'info', '신청 단계 제출서류 정보 없음', '공고문에서 신청 단계 제출서류 목록을 찾지 못했어요. 원문 공고를 확인해 주세요.');
+        }
+        if (extraDocs.length) {
+          push('ref', 'info', '최종 합격자·추가 제출서류(참고) ' + extraDocs.length + '종',
+            '최종 합격 후·계약 시 내는 서류라 신청 단계 점검에서는 뺐어요: ' + extraDocs.map(function (x) { return x.label; }).join(', '));
+        }
       }
 
       /* ①-4 강사료 언급(있는 경우만) */
@@ -6755,6 +6939,8 @@
         while ((m = pt.re.exec(line)) !== null) {
           var matched = String(pt.group ? m[pt.group] : m[0]).trim();
           if (!matched) continue;
+          /* v4.2.2 · 010-0000-0000 같은 자리표시자 전화번호는 ‘연락처 없음’에서 한 번만 알린다(이중 집계 방지) */
+          if (/^0+$/.test(matched) && /(?:^|[^0-9])0\d{1,2}\s*[-.)]?\s*0{3,4}\s*[-.)]?\s*0{4}(?![0-9])/.test(line)) continue;
           var key = (i + 1) + '|' + matched.toLowerCase();
           if (!seenPh[key]) {
             seenPh[key] = true;
@@ -6770,7 +6956,7 @@
       });
       if (phHits.length > 12) push('error', 'fail', '빈칸·자리표시자 외 ' + (phHits.length - 12) + '곳', '자리표시자가 더 남아 있어요. 원문을 확인해 주세요.');
     } else {
-      push('error', 'ok', '빈칸·자리표시자 없음', 'OOO·000·XXX·___·홍길동·(날짜)·작성 예시 같은 자리표시자가 발견되지 않았어요.');
+      push('error', 'ok', '빈칸·자리표시자 없음', 'OOO·000·___·홍길동 같은 빈칸 표시가 없어요.');
     }
 
     /* ②-2 연락처(전화·이메일) */
@@ -6778,7 +6964,7 @@
     if (phones.length) {
       push('error', 'ok', '연락처(전화번호)', '전화번호 형식이 확인돼요: ' + maskPhoneDigits(phones[0]));
     } else {
-      push('error', 'fail', '연락처(전화번호) 없음', '010-0000-0000 형식의 전화번호가 지원서에서 보이지 않아요.');
+      push('error', 'fail', '연락처(전화번호) 없음', '전화번호가 지원서에서 보이지 않아요.');
     }
     var emailRe = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
     var emails = src.match(emailRe) || [];
@@ -6813,7 +6999,7 @@
         });
         if (staleHits.length) {
           staleHits.slice(0, 6).forEach(function (h) {
-            push('error', 'warn', '예전 연도 확인: ' + h.year + '년', '공고 기준 ' + targetYear + '학년도인데 ‘' + h.year + '년’이 적혀 있어요. 이전 지원서를 그대로 쓰지 않았는지 확인하세요(경력 연도라면 괜찮아요).', h.sample);
+            push('error', 'warn', '예전 연도 확인: ' + h.year + '년', '공고 기준 ' + targetYear + '학년도인데 ‘' + h.year + '년’이 적혀 있어요. 이전 지원서인지 확인하세요(경력 연도면 괜찮아요).', h.sample);
           });
         } else {
           var targetMentionRe = new RegExp('(^|[^0-9])' + targetYear + '\\s*(?:학년도|년)');
@@ -6875,10 +7061,11 @@
     var html = '<div class="appcheck-summary ' + tone + '">' + ico
       + '<div class="appcheck-summary-main"><b>즉시 확인 필요 ' + res.need + '건 · 양호 ' + res.ok + '건</b>'
       + '<span>' + (res.need > 0 ? ('오류 ' + res.fail + '건 · 확인 필요 ' + res.warn + '건') : '공고 요건과 맞게 작성됐어요') + '</span></div></div>';
-    ['req', 'error'].forEach(function (sec) {
+    ['req', 'error', 'ref'].forEach(function (sec) {
       var rows = res.checks.filter(function (c) { return c.section === sec; });
       if (!rows.length) return;
-      html += '<div class="appcheck-sec"><div class="appcheck-sec-title">' + (sec === 'req' ? '① 공고 필수 요건' : '② 작성 오류·빈칸') + '</div>'
+      var secTitle = sec === 'req' ? '① 공고 필수 요건' : (sec === 'error' ? '② 작성 오류·빈칸' : '참고 · 합격 후 추가 서류');
+      html += '<div class="appcheck-sec"><div class="appcheck-sec-title">' + secTitle + '</div>'
         + rows.map(appCheckRowHTML).join('') + '</div>';
     });
     return html;
@@ -7020,13 +7207,13 @@
       return;
     }
     if (ext === 'hwp' || ext === 'hwpx') {
-      ac.error = 'HWP/HWPX는 브라우저에서 직접 읽기에 한계가 있어 PDF·DOCX·TXT로 저장하거나 아래 텍스트 붙여넣기를 이용해 주세요.';
+      ac.error = 'HWP/HWPX는 여기서 바로 읽지 못해요. PDF·DOCX·TXT로 저장하거나 텍스트를 붙여넣어 주세요.';
       updateAppCheckCardUI();
-      toast('HWP/HWPX는 직접 읽지 못해요 — PDF·DOCX·TXT로 저장하거나 붙여넣어 주세요', 'warn', 3200);
+      toast('HWP/HWPX는 바로 읽지 못해요 — PDF·DOCX·TXT로 저장하거나 붙여넣어 주세요', 'warn', 3200);
       return;
     }
     if (ext === 'doc') {
-      ac.error = 'DOC(옛 워드 형식)는 브라우저에서 직접 읽기 어려워요. DOCX·PDF·TXT로 저장하거나 아래 텍스트 붙여넣기를 이용해 주세요.';
+      ac.error = '옛 워드(DOC) 파일은 읽지 못해요. DOCX·PDF·TXT로 저장하거나 텍스트를 붙여넣어 주세요.';
       updateAppCheckCardUI();
       return;
     }
@@ -7034,7 +7221,7 @@
     var isPdf = ext === 'pdf' || file.type === 'application/pdf';
     var isDocx = ext === 'docx' || file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
     if (!isText && !isPdf && !isDocx) {
-      ac.error = '지원 형식은 .txt · .md · .pdf · .docx 예요. 다른 문서는 텍스트를 복사해 ‘지원서 내용 직접 붙여넣기’를 이용해 주세요.';
+      ac.error = 'TXT·PDF·DOCX 파일을 골라 주세요. 다른 문서는 텍스트를 복사해 붙여넣으면 돼요.';
       updateAppCheckCardUI();
       return;
     }
@@ -7053,7 +7240,7 @@
       ac.busy = false;
       var text = String(res.text || '').replace(/^\uFEFF/, '').trim();
       if (!text || text.replace(/\s+/g, '').length < 5) {
-        if (res.kind === 'pdf') ac.error = 'PDF에서 텍스트를 찾지 못했어요. 스캔 이미지·사진으로 만든 PDF는 무료 기기 내 점검으로 읽을 수 없어요. 텍스트를 복사해 붙여넣거나 PDF·DOCX·TXT 저장본을 이용해 주세요.';
+        if (res.kind === 'pdf') ac.error = 'PDF에서 글자를 찾지 못했어요. 사진으로 찍은 PDF는 읽을 수 없어요. 글자를 복사해 붙여넣어 주세요.';
         else if (res.kind === 'docx') ac.error = 'DOCX에서 텍스트를 찾지 못했어요. 내용을 복사해 붙여넣어 주세요.';
         else ac.error = '파일이 비어 있거나 텍스트를 찾지 못했어요.';
         ac.text = '';
@@ -7078,10 +7265,10 @@
       ac.busy = false;
       var msg = String((err && err.message) || '');
       if (isPdf) {
-        if (msg === 'script-load-failed' || msg === 'pdfjs-unavailable') ac.error = 'PDF를 읽는 데 필요한 도구를 불러오지 못했어요(오프라인일 수 있어요). 인터넷 연결 후 다시 시도하거나 PDF 내용을 텍스트로 복사해 붙여넣어 주세요.';
-        else ac.error = 'PDF를 읽지 못했어요. 암호가 걸렸거나 손상된 PDF일 수 있어요. 텍스트를 복사해 붙여넣어 주세요.';
+        if (msg === 'script-load-failed' || msg === 'pdfjs-unavailable') ac.error = 'PDF를 읽을 준비를 못 했어요. 인터넷 연결을 확인한 뒤 다시 시도하거나 글자를 복사해 붙여넣어 주세요.';
+        else ac.error = 'PDF를 읽지 못했어요. 잠긴 파일이거나 손상된 파일이에요. 글자를 복사해 붙여넣어 주세요.';
       } else if (isDocx) {
-        ac.error = 'DOCX를 읽지 못했어요. 다른 이름으로 저장한 DOCX 또는 TXT·PDF로 다시 시도하거나 텍스트를 복사해 붙여넣어 주세요.';
+        ac.error = 'DOCX를 읽지 못했어요. 다시 저장하거나 TXT·PDF로 바꿔 보세요.';
       } else {
         ac.error = '파일을 읽지 못했어요. 텍스트를 복사해 붙여넣어 주세요.';
       }
@@ -7392,7 +7579,7 @@
     }
     return '<section class="settings-card" aria-labelledby="setWatch">'
       + '<h2 class="set-title" id="setWatch">' + ICON.bookmark + '관심 게시판 링크<span class="set-tag">' + list.length + '개</span></h2>'
-      + '<p class="set-desc">학교 홈페이지·복지관·평생학습관 등 자주 확인하는 게시판을 이 기기에 저장해 두고 바로 열어요.</p>'
+      + '<p class="set-desc">자주 보는 게시판을 저장해 두고 바로 열어요.</p>'
       + '<p class="watch-note">자동 새 글 알림 서버는 추후 연동 예정 · 현재는 빠른 확인 목록으로 기기 저장</p>'
       + preview
       + '<button type="button" class="btn btn-ghost btn-block" data-action="open-watchlinks">' + ICON.plus + (list.length ? '관심 게시판 링크 관리' : '관심 게시판 링크 추가') + '</button>'
@@ -7499,7 +7686,7 @@
       renderView();
       toast('미리보기에서 뺐어요');
     },
-    'preview-close': function () { state.previewPostings = []; renderView(); toast('가상 매칭 미리보기를 닫았어요'); },
+    'preview-close': function () { state.previewPostings = []; renderView(); toast('미리 넣어 보기를 닫았어요'); },
     'preview-scrap-all': function () { previewScrapAll(); },
     'share-ics': function () { onShareIcs(); },
     'cal-week': function (el) { state.ui.calWeekOffset = Number(el.getAttribute('data-offset')) || 0; renderView(); },
@@ -7574,8 +7761,10 @@
       afterEfRender(f);
     },
     'ef-photo-notice': function () {
-      toast('사진 1장 자동 입력은 베타 준비 중이에요 · 1인당 1회 무료 · 이후 유료 · 카카오 간편로그인 연동 예정', 'warn', 3600);
+      toast('사진 자동 입력은 준비 중이에요 · 1인 1회 무료', 'warn', 3000);
     },
+    'auth-kakao-login': function () { onAuthKakaoLogin(); },
+    'auth-logout': function () { onAuthLogout(); },
     'ef-ampm': function (el) { applyEfAmpm(el.getAttribute('data-ampm') === 'am' ? 'am' : 'pm'); },
     'ef-term': function (el) {
       var f = state.ui.eventForm;
@@ -7758,6 +7947,7 @@
       if (state.ui.appCheck) state.ui.appCheck.text = t.value;
       return;
     }
+    if (t.type === 'date') { syncDateInputHints(); }
     if (!t.id) return;
 
     if (t.id === 'qInput') { onSearchInput(t.value); return; }
@@ -7856,7 +8046,7 @@
     }
     if (t.id === 'ef-file') {
       var efFile = t.files && t.files[0];
-      if (efFile) toast('이미지·PDF 자동 분석은 추후 연동 예정이에요(서버리스 OCR/AI 승인 후). 안내문 텍스트를 복사해 붙여넣어 주세요', 'warn', 3200);
+      if (efFile) toast('사진·PDF 자동 입력은 준비 중이에요 · 안내문 텍스트를 복사해 붙여넣어 주세요', 'warn', 3200);
       var fEl = state.ui.eventForm;
       if (fEl) {
         fEl.parseNote = '이미지·PDF 자동 분석은 추후 연동 예정 · 텍스트를 복사해 붙여넣어 주세요';
@@ -7886,7 +8076,7 @@
       state.settings.travelBuffer = v;
       t.value = v;
       saveSettings();
-      toast('이동 시간 버퍼를 ' + v + '분으로 저장했어요');
+      toast('이동 시간 여유를 ' + v + '분으로 저장했어요');
       return;
     }
     if (setting === 'maxDistanceKm') {
@@ -7939,14 +8129,277 @@
   });
 
   /* ------------------------------------------------------------------ */
+  /* v4.2.2 · 카카오 간편로그인 (Supabase Auth · 선택 기능)                 */
+  /*   - 공개 URL·anon 키는 배포 시 window.SUUPMOA_SUPABASE_URL /          */
+  /*     window.SUUPMOA_SUPABASE_ANON_KEY (또는 meta/config)로 주입된다.    */
+  /*   - 키가 없으면 ‘로그인 준비 중(키 설정 필요)’만 보여 주고 외부 요청을 하지 않는다. */
+  /*   - 평소 공고 보기·달력·무료 지원서 자동 점검은 로그인 없이 그대로 쓸 수 있다.    */
+  /* ------------------------------------------------------------------ */
+
+  var AUTH_CDN_SRC = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
+  var AUTH_SESSION_HINT_KEY = 'suupmoa.auth.hint.v1';
+
+  var authState = {
+    loading: false,
+    client: null,
+    user: null,
+    profile: null,
+    error: ''
+  };
+
+  function authMetaContent(name) {
+    try {
+      var el = document.querySelector('meta[name="' + name + '"]');
+      return el ? String(el.getAttribute('content') || '').trim() : '';
+    } catch (e) { return ''; }
+  }
+
+  function getAuthConfig() {
+    var w = window;
+    var cfg = (w.SUUPMOA_CONFIG && typeof w.SUUPMOA_CONFIG === 'object') ? w.SUUPMOA_CONFIG : {};
+    var url = String(w.SUUPMOA_SUPABASE_URL || cfg.supabaseUrl || cfg.SUPABASE_URL || authMetaContent('suupmoa-supabase-url') || '').trim();
+    var anon = String(w.SUUPMOA_SUPABASE_ANON_KEY || cfg.supabaseAnonKey || cfg.SUPABASE_ANON_KEY || authMetaContent('suupmoa-supabase-anon-key') || '').trim();
+    if (!/^https:\/\/[A-Za-z0-9.-]+/.test(url) || !anon) return { url: '', anon: '', configured: false };
+    if (/service_role/i.test(anon)) return { url: '', anon: '', configured: false };
+    return { url: url.replace(/\/+$/, ''), anon: anon, configured: true };
+  }
+
+  function hasStoredAuthSession() {
+    try {
+      if (localStorage.getItem(AUTH_SESSION_HINT_KEY) === '1') return true;
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && /^sb-.*-auth-token/.test(k)) return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function authPlanLabel(plan) {
+    var p = String(plan || 'free').toLowerCase();
+    if (p === 'season') return '시즌 패스';
+    if (p === 'monthly') return '월 구독';
+    return '무료';
+  }
+
+  function authNickname() {
+    var u = authState.user;
+    var meta = (u && u.user_metadata) || {};
+    var nm = meta.nickname || meta.name || meta.full_name || (authState.profile && authState.profile.nickname) || '';
+    return String(nm || '카카오 사용자');
+  }
+
+  function authPlanText() {
+    var plan = (authState.profile && authState.profile.plan) ? String(authState.profile.plan).toLowerCase() : 'free';
+    var txt = authPlanLabel(plan) + ' (' + plan + ')';
+    var exp = authState.profile && authState.profile.plan_expires_at ? String(authState.profile.plan_expires_at) : '';
+    if (exp) txt += ' · ~' + exp.slice(0, 10);
+    return txt;
+  }
+
+  function ensureAuthClient() {
+    if (authState.client) return Promise.resolve(authState.client);
+    var cfg = getAuthConfig();
+    if (!cfg.configured) return Promise.reject(new Error('not-configured'));
+    return loadScriptOnce('supabase', AUTH_CDN_SRC).then(function () {
+      if (!window.supabase || typeof window.supabase.createClient !== 'function') throw new Error('supabase-unavailable');
+      if (!authState.client) {
+        authState.client = window.supabase.createClient(cfg.url, cfg.anon, {
+          auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' }
+        });
+        try {
+          authState.client.auth.onAuthStateChange(function (event, session) {
+            handleAuthSession(session, event);
+          });
+        } catch (e) {}
+      }
+      return authState.client;
+    });
+  }
+
+  function cleanupAuthRedirectUrl() {
+    try {
+      var u = new URL(window.location.href);
+      if (!/[?&](code|state)=/.test(u.search)) return;
+      u.searchParams.delete('code');
+      u.searchParams.delete('state');
+      var q = u.searchParams.toString();
+      history.replaceState(null, '', u.pathname + (q ? '?' + q : '') + u.hash);
+    } catch (e) {}
+  }
+
+  function fetchAuthProfile(userId) {
+    var client = authState.client;
+    if (!client || !userId) return;
+    try {
+      var q = client.from('user_profiles').select('nickname, plan, plan_expires_at, image_free_used, image_parse_count').eq('id', userId);
+      var p = (q && typeof q.maybeSingle === 'function') ? q.maybeSingle() : q.single();
+      Promise.resolve(p).then(function (res) {
+        authState.profile = (res && res.data) ? res.data : null;
+        refreshAuthViews();
+      }).catch(function () { refreshAuthViews(); });
+    } catch (e) {}
+  }
+
+  function handleAuthSession(session, event) {
+    var user = session && session.user ? session.user : null;
+    authState.user = user;
+    try {
+      if (user) localStorage.setItem(AUTH_SESSION_HINT_KEY, '1');
+      else if (event === 'SIGNED_OUT') localStorage.removeItem(AUTH_SESSION_HINT_KEY);
+    } catch (e) {}
+    if (user) {
+      cleanupAuthRedirectUrl();
+      fetchAuthProfile(user.id);
+    } else {
+      authState.profile = null;
+    }
+    refreshAuthViews();
+  }
+
+  function initAuth() {
+    var cfg = getAuthConfig();
+    if (!cfg.configured) return; /* 키가 없으면 라이브러리도 내려받지 않는다 */
+    var hasRedirect = /[?&](code|state|access_token|error_description)=/.test(window.location.search || '');
+    if (!hasRedirect && !hasStoredAuthSession()) return; /* 로그인한 적 없으면 지연 로드 */
+    authState.loading = true;
+    refreshAuthViews();
+    ensureAuthClient().then(function (client) {
+      return client.auth.getSession().then(function (res) {
+        authState.loading = false;
+        var session = (res && res.data) ? res.data.session : null;
+        handleAuthSession(session, 'INITIAL');
+      });
+    }).catch(function () {
+      authState.loading = false;
+      authState.error = '로그인 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
+      refreshAuthViews();
+    });
+  }
+
+  function onAuthKakaoLogin() {
+    var cfg = getAuthConfig();
+    if (!cfg.configured) { toast('로그인 준비 중이에요 (키 설정 필요)', 'warn', 2600); return; }
+    if (authState.loading) return;
+    authState.loading = true;
+    authState.error = '';
+    refreshAuthViews();
+    ensureAuthClient().then(function (client) {
+      var redirectTo = window.location.origin + window.location.pathname;
+      return Promise.resolve(client.auth.signInWithOAuth({ provider: 'kakao', options: { redirectTo: redirectTo } })).then(function (res) {
+        authState.loading = false;
+        if (res && res.error) {
+          authState.error = '카카오 로그인을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.';
+        }
+        refreshAuthViews();
+      });
+    }).catch(function () {
+      authState.loading = false;
+      authState.error = '로그인을 준비하지 못했어요. 인터넷 연결을 확인해 주세요.';
+      refreshAuthViews();
+    });
+  }
+
+  function onAuthLogout() {
+    if (!authState.client) {
+      authState.user = null; authState.profile = null; refreshAuthViews(); return;
+    }
+    authState.loading = true;
+    refreshAuthViews();
+    Promise.resolve(authState.client.auth.signOut()).then(function () {
+      authState.loading = false;
+      authState.user = null;
+      authState.profile = null;
+      try { localStorage.removeItem(AUTH_SESSION_HINT_KEY); } catch (e) {}
+      refreshAuthViews();
+      toast('로그아웃했어요');
+    }).catch(function () {
+      authState.loading = false;
+      refreshAuthViews();
+    });
+  }
+
+  function refreshAuthViews() {
+    try {
+      if (state.tab === 'settings' && !state.ui.detailId && !state.ui.onboarding && !state.ui.confirm) {
+        renderView();
+      }
+      if (state.ui.eventForm) {
+        try { applyEfDomToForm(state.ui.eventForm, readEfDom()); } catch (e) {}
+        renderModal();
+      }
+    } catch (e) {}
+  }
+
+  /* 사진 자동 입력 안내 영역용 — 한 줄 로그인 상태/버튼 */
+  function authInlineHTML() {
+    var cfg = getAuthConfig();
+    if (!cfg.configured) return '<span class="auth-note">로그인 준비 중(키 설정 필요)</span>';
+    if (authState.loading) return '<span class="auth-note">로그인 확인 중…</span>';
+    if (authState.user) {
+      return '<span class="auth-who">' + esc(authNickname()) + ' · ' + esc(authPlanText()) + '</span>'
+        + '<button type="button" class="btn btn-ghost btn-sm" data-action="auth-logout">로그아웃</button>';
+    }
+    return '<button type="button" class="btn btn-ghost btn-sm kakao-login-btn" data-action="auth-kakao-login">카카오로 로그인</button>';
+  }
+
+  function renderAuthCardHTML() {
+    var cfg = getAuthConfig();
+    var body = '';
+    if (!cfg.configured) {
+      body = '<p class="auth-note">로그인 준비 중(키 설정 필요)</p>'
+        + '<p class="auth-sub">지금도 공고 보기·달력·지원서 자동 점검은 로그인 없이 쓸 수 있어요.</p>';
+    } else if (authState.loading) {
+      body = '<p class="auth-note">로그인 확인 중…</p>';
+    } else if (authState.user) {
+      body = '<div class="auth-me"><b>' + esc(authNickname()) + '</b><span>' + esc(authPlanText()) + '</span></div>'
+        + '<button type="button" class="btn btn-ghost btn-sm" data-action="auth-logout">로그아웃</button>';
+    } else {
+      body = '<div class="auth-actions"><button type="button" class="btn btn-primary btn-sm kakao-login-btn" data-action="auth-kakao-login">카카오로 로그인</button></div>'
+        + '<p class="auth-sub">사진 자동 입력 같은 유료 기능을 쓸 때 필요해요. 지금도 공고 보기·달력·지원서 자동 점검은 로그인 없이 쓸 수 있어요.</p>';
+    }
+    if (authState.error) body += '<p class="auth-err">' + esc(authState.error) + '</p>';
+    return '<section class="settings-card auth-card" aria-labelledby="setAuth" id="authCard">'
+      + '<h2 class="set-title" id="setAuth">' + ICON.shield + '카카오 간편로그인</h2>'
+      + body
+      + '</section>';
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Service Worker 등록 + 부팅                                            */
   /* ------------------------------------------------------------------ */
 
   function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
+    /* v4.2.2 · 새 버전 서비스워커가 활성화되면 이전 캐시 화면을 한 번만 자동 새로고침한다.
+       sessionStorage 플래그로 무한 새로고침을 막는다. */
+    var hadController = !!navigator.serviceWorker.controller;
+    var RELOAD_KEY = 'suupmoa.swReloaded.v1';
+    function reloadForNewVersion() {
+      try {
+        if (sessionStorage.getItem(RELOAD_KEY) === '1') return;
+        sessionStorage.setItem(RELOAD_KEY, '1');
+      } catch (e) { return; }
+      try { window.location.reload(); } catch (e) {}
+    }
+    try {
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (!hadController) { hadController = true; return; } /* 첫 설치 때는 새로고침하지 않음 */
+        reloadForNewVersion();
+      });
+    } catch (e) {}
     window.addEventListener('load', function () {
       try {
-        navigator.serviceWorker.register('./sw.js').catch(function () { /* file:// 등에서 실패해도 앱은 정상 동작 */ });
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) {
+          try { reg.update(); } catch (e) {}
+          var lastCheck = 0;
+          document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState !== 'visible') return;
+            if (Date.now() - lastCheck < 60000) return;
+            lastCheck = Date.now();
+            try { reg.update(); } catch (e) {}
+          });
+        }).catch(function () { /* file:// 등에서 실패해도 앱은 정상 동작 */ });
       } catch (e) {}
     });
   }
@@ -7958,6 +8411,7 @@
     render();
     loadData();
     requestSubjectGroupsOverride();
+    initAuth();
   }
 
   if (document.readyState === 'loading') {
