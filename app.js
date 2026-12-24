@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.2.0';
+  var APP_VERSION = '4.2.1';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -6484,6 +6484,44 @@
     return String(s || '').replace(/\s+/g, '').toLowerCase();
   }
 
+  /* v4.2.1 · HWP→PDF 등에서 글자마다 공백이 끼워진 텍스트를 점검용으로 정규화한다.
+     - 정상 띄어쓰기 문장은 그대로 두고, 낱글자(1글자) 토큰이 2개 이상 연달아 있는 구간만 붙인다.
+       예: '빛 가 온 초 등 학 교' → '빛가온초등학교', '0 1 0 - 1 2 3 4 - 5 6 7 8' → '010-1234-5678',
+           'h o n g @ e x a m p l e . c o m' → 'hong@example.com', '2 0 2 7 학 년 도' → '2027학년도'
+     - 줄바꿈은 유지해 줄 번호 샘플이 원문 위치를 그대로 가리키게 한다.
+     - 원문(text)은 건드리지 않고 analyzeApplication 안에서만 점검용 복사본에 적용한다. */
+  function normalizeTextForCheck(text) {
+    var src = String(text || '').replace(/\r\n?/g, '\n');
+    return src.split('\n').map(function (line) {
+      var s = line.replace(/\t/g, ' ').trim();
+      if (!s) return '';
+      var tokens = s.split(/ +/).filter(function (t) { return t !== ''; });
+      var out = [];
+      var i = 0;
+      while (i < tokens.length) {
+        if (tokens[i].length === 1) {
+          var j = i + 1;
+          while (j < tokens.length && tokens[j].length === 1) j++;
+          if (j - i >= 2) out.push(tokens.slice(i, j).join(''));
+          else out.push(tokens[i]);
+          i = j;
+        } else {
+          out.push(tokens[i]);
+          i++;
+        }
+      }
+      var joined = out.join(' ');
+      /* 이메일 주변 공백 보정: 'a @ b . c o m'이 일부만 붙은 경우에도 주소로 인식되게 */
+      if (joined.indexOf('@') !== -1) {
+        joined = joined.replace(/\s*@\s*/g, '@');
+        for (var k = 0; k < 3; k++) {
+          joined = joined.replace(/([A-Za-z0-9])\s*\.\s*([A-Za-z])/g, '$1.$2');
+        }
+      }
+      return joined;
+    }).join('\n');
+  }
+
   function appCheckSchoolAliases(name) {
     var n = String(name || '').trim();
     if (!n) return [];
@@ -6562,7 +6600,7 @@
 
   function findValidPhones(text) {
     var out = [], seen = {};
-    var re = /(?:^|[^\d])(0\d{1,2})[-.\s]?(\d{3,4})[-.\s]?(\d{4})(?![0-9])/g, m;
+    var re = /(?:^|[^\d])(0\d{1,2})\s*[-.]?\s*(\d{3,4})\s*[-.]?\s*(\d{4})(?![0-9])/g, m;
     while ((m = re.exec(text)) !== null) {
       var g2 = m[2], g3 = m[3];
       if (/^0+$/.test(g2) || /^0+$/.test(g3)) continue;
@@ -6587,9 +6625,9 @@
   }
 
   function analyzeApplication(text, p) {
-    var src = String(text || '').replace(/\r\n?/g, '\n');
+    var rawSrc = String(text || '').replace(/\r\n?/g, '\n');
+    var src = normalizeTextForCheck(rawSrc);
     var lines = src.split('\n');
-    var hayLower = src.toLowerCase();
     var checks = [];
     function push(section, status, label, detail, sample) {
       checks.push({ section: section, status: status, label: label, detail: detail || '', sample: sample || '' });
@@ -6631,8 +6669,8 @@
       } else {
         var matchedKw = [];
         keywords.forEach(function (kw) {
-          var k = kw.toLowerCase();
-          if (k && hayLower.indexOf(k) !== -1 && matchedKw.indexOf(kw) === -1) matchedKw.push(kw);
+          var k = appCheckCompact(kw);
+          if (k && compactHay.indexOf(k) !== -1 && matchedKw.indexOf(kw) === -1) matchedKw.push(kw);
         });
         if (matchedKw.length) {
           push('req', 'ok', '과목·분야 키워드 포함', '공고 과목·분야와 연결되는 키워드가 있어요: ' + matchedKw.slice(0, 5).join(', '));
@@ -6648,7 +6686,7 @@
         push('req', 'info', '제출서류 정보 없음', '공고 데이터에 제출서류 목록이 없어 제출서류 매칭은 건너뜁니다. 원문 공고를 확인해 주세요.');
       } else {
         reqDocs.forEach(function (it) {
-          var has = it.keys.some(function (k) { return hayLower.indexOf(String(k).toLowerCase()) !== -1; });
+          var has = it.keys.some(function (k) { return compactHay.indexOf(appCheckCompact(k)) !== -1; });
           if (has) push('req', 'ok', '제출서류: ' + it.label, '지원서 파일에 포함되어 있어요.');
           else push('req', 'warn', '제출서류 누락 확인: ' + it.label, '이 파일에서 ‘' + it.label + '’ 키워드가 보이지 않아요. 별도 파일로 제출했는지 확인하세요.');
         });
@@ -6702,8 +6740,8 @@
     var phPatterns = [
       { name: 'O·0·X 자리표시자', re: /(^|[^0-9A-Za-z,.])((?:O{3,}|○{2,}|0{3,}|X{3,}))(?![0-9A-Za-z])/g, group: 2 },
       { name: '밑줄 빈칸', re: /_{2,}/g, group: 0 },
-      { name: '문구 자리표시자', re: /여기에\s*입력|작성\s*예시|홍길동|미기재|미작성|작성\s*요망|입력\s*요망/g, group: 0 },
-      { name: '괄호 자리표시자', re: /[\(\[](?:날짜|이름|성명|연락처|학교명|과목|지원\s*분야|생년월일|주소|이메일)[\)\]]/g, group: 0 },
+      { name: '문구 자리표시자', re: /여\s*기\s*에\s*입\s*력|작\s*성\s*예\s*시|홍\s*길\s*동|미\s*기\s*재|미\s*작\s*성|작\s*성\s*요\s*망|입\s*력\s*요\s*망/g, group: 0 },
+      { name: '괄호 자리표시자', re: /[\(\[]\s*(?:날\s*짜|이\s*름|성\s*명|연\s*락\s*처|학\s*교\s*명|과\s*목|지\s*원\s*분\s*야|생\s*년\s*월\s*일|주\s*소|이\s*메\s*일)\s*[)\)\]]/g, group: 0 },
       { name: '대괄호 자리표시자', re: /\[[^\]\n]{1,20}\]/g, group: 0 }
     ];
     var phHits = [];
