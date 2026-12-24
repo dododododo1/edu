@@ -51,7 +51,25 @@
   var DAY_FULL = ['', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일', '일요일'];
   var BYDAY = ['', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
   var BYDAY_TO_DAY = { MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6, SU: 7 };
-  var REGIONS = ['서울', '경기', '인천'];
+  /* 8개 시·도 기본 목록(v4.0.1) — 데이터(meta.byRegion·postings.sido/region)에 다른 시·도가 있으면 syncRegionsFromData()가 안전하게 동적 병합 */
+  var REGIONS = ['서울', '경기', '인천', '부산', '대구', '대전', '광주', '세종'];
+  /* 저장 설정 검증용 완화 화이트리스트 — 8개 시·도 + 동적 지역 + 전국 표준 시·도 약칭 허용 */
+  var STANDARD_SIDO = ['서울', '부산', '대구', '인천', '광주', '대전', '울산', '세종', '경기', '강원', '충북', '충남', '전북', '전남', '경북', '경남', '제주'];
+  function isAllowedRegion(x) {
+    if (typeof x !== 'string') return false;
+    return REGIONS.indexOf(x) !== -1 || STANDARD_SIDO.indexOf(x) !== -1;
+  }
+  function syncRegionsFromData() {
+    var found = [];
+    if (state.meta && state.meta.byRegion && typeof state.meta.byRegion === 'object') {
+      Object.keys(state.meta.byRegion).forEach(function (k) { found.push(k); });
+    }
+    (state.postings || []).forEach(function (p) { if (p) { found.push(p.sido); found.push(p.region); } });
+    found.forEach(function (raw) {
+      var r = String(raw || '').trim();
+      if (r && REGIONS.indexOf(r) === -1) REGIONS.push(r);
+    });
+  }
   var LEVELS = ['유치원', '초등학교', '중학교', '고등학교', '특수학교'];
   var DEFAULT_TYPES = ['방과후', '늘봄·맞춤형', '기간제교원', '유치원특성화', '시간강사', '디지털튜터', '협력강사', '돌봄', '동아리·자유학기', '기타'];
   var CONF_LABEL = { high: '높음', medium: '보통', low: '낮음', none: '없음' };
@@ -364,12 +382,12 @@
     if (!raw || typeof raw !== 'object') return out;
 
     if (raw.startScreen === 'calendar' || raw.startScreen === 'recommend' || raw.startScreen === 'scraps') out.startScreen = raw.startScreen;
-    if (Array.isArray(raw.regions)) out.regions = raw.regions.filter(function (x) { return REGIONS.indexOf(x) !== -1; });
+    if (Array.isArray(raw.regions)) out.regions = raw.regions.filter(function (x) { return isAllowedRegion(x); });
     if (Array.isArray(raw.subRegions)) {
       out.subRegions = raw.subRegions.filter(function (x) {
         if (typeof x !== 'string') return false;
         var ps = parseSubKey(x);
-        return !!(ps && REGIONS.indexOf(ps.sido) !== -1 && ps.sub);
+        return !!(ps && isAllowedRegion(ps.sido) && ps.sub);
       });
     }
     if (Array.isArray(raw.levels)) out.levels = raw.levels.filter(function (x) { return typeof x === 'string' && x; });
@@ -649,6 +667,7 @@
     Promise.all([pPromise, sPromise, mPromise]).then(function () {
       state.loading = false;
       state.loaded = !state.postingsError;
+      syncRegionsFromData();
       render();
     });
   }
@@ -1703,12 +1722,12 @@
 
     var totalHidden = state.postings.filter(function (p) { return p.hiddenByDefault; }).length;
     var count = $('#postingsCount');
-    if (count) count.innerHTML = '공고 <b>' + items.length + '</b>건 <span style="font-weight:600;color:var(--muted)">/ 전체 ' + state.postings.length + '건</span>';
+    if (count) count.innerHTML = '공고 <b>' + fmtNum(items.length) + '</b>건 <span style="font-weight:600;color:var(--muted)">/ 전체 ' + fmtNum(state.postings.length) + '건</span>';
     var hint = $('#postingsHint');
     if (hint) {
       hint.textContent = f.includeHidden
-        ? '기본 숨김 ' + totalHidden + '건 포함'
-        : (totalHidden ? '기본 숨김 ' + totalHidden + '건 제외' : '');
+        ? '기본 숨김 ' + fmtNum(totalHidden) + '건 포함'
+        : (totalHidden ? '기본 숨김 ' + fmtNum(totalHidden) + '건 제외' : '');
     }
     var clearBtn = $('#searchClear');
     if (clearBtn) clearBtn.classList.toggle('show', !!f.q);
@@ -1801,13 +1820,13 @@
     if (searchTimer) { clearTimeout(searchTimer); searchTimer = null; }
     var n = updatePostingsResults();
     scrollToPostingsResults();
-    toast('공고 ' + n + '건을 찾았어요', n ? 'ok' : 'warn');
+    toast('공고 ' + fmtNum(n) + '건을 찾았어요', n ? 'ok' : 'warn');
   }
   function applyPostingsFilters() {
     if (searchTimer) { clearTimeout(searchTimer); searchTimer = null; }
     var n = updatePostingsResults();
     scrollToPostingsResults();
-    toast('필터를 적용했어요 · 공고 ' + n + '건', 'ok');
+    toast('필터를 적용했어요 · 공고 ' + fmtNum(n) + '건', 'ok');
   }
 
   /* ------------------------------------------------------------------ */
@@ -2062,7 +2081,7 @@
       +   '<div class="chip-row">' + REGIONS.map(function (r) { return chipBtn('regions', r, s.regions.indexOf(r) !== -1); }).join('') + '</div>'
       +   (s.regions.length
             ? s.regions.map(function (sido) { return settingsSubPanelHTML(sido); }).join('')
-            : '<p class="hint" style="margin-top:8px">서울·경기·인천을 고르면 구·시·군을 세부 선택할 수 있어요.</p>')
+            : '<p class="hint" style="margin-top:8px">서울·경기·인천·부산·대구·대전·광주·세종 8개 시·도 중 고르면 구·시·군을 세부 선택할 수 있어요.</p>')
       + '</div>'
 
       + '<div class="set-block"><span class="field-label">선호 요일 <small class="label-sub">다중 선택</small></span>'
@@ -2811,7 +2830,7 @@
       stamp.textContent = (state.meta.sample ? '샘플 데이터 · ' : '업데이트 ') + pad2(k.m) + '/' + pad2(k.d) + ' ' + pad2(k.hh) + ':' + pad2(k.mm);
       return;
     }
-    stamp.textContent = state.postings.length + '건 불러옴';
+    stamp.textContent = fmtNum(state.postings.length) + '건 불러옴';
   }
 
   function renderTabbar() {
