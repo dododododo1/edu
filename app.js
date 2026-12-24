@@ -1,5 +1,5 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.4.0)
+   수업모아 — 일당백하자! · app.js (v4.4.1)
    초·중·고 외부강사 공고(스크랩 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.4.0';
+  var APP_VERSION = '4.4.1';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -4142,11 +4142,7 @@
     /* 제출서류 요약 + v4.4 지원서 점검(자동 점검 + 빈칸 점검 통합 1개 카드) */
     html += postingDocFitHTML(p);
     html += renderAppCheckCardHTML(p);
-
-    /* 초안 도우미 진입 */
-    html += '<div class="block" id="draftHelperEntry"><h3 class="block-title">지원 도구</h3>'
-      + '<button type="button" class="btn btn-ghost btn-block" data-action="open-draft-helper" data-id="' + esc(p.id) + '">' + ICON.save + '자소서·수업계획서 초안 도우미</button>'
-      + '<p class="doc-fit-note">기본 양식으로 초안 만들기</p></div>';
+    /* v4.4.1 · 초안 도우미 진입은 공고 상세에서 제거(스크랩 탭 ‘초안 도우미’에서만 노출) */
 
     /* 공고 요약 */
     if (p.descExcerpt) {
