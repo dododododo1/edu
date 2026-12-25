@@ -1,5 +1,5 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.4.4)
+   수업모아 — 일당백하자! · app.js (v4.4.5)
    초·중·고 외부강사 공고(스크랩 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.4.4';
+  var APP_VERSION = '4.4.5';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -32,6 +32,8 @@
   var LS_WATCH = 'afterschool.watchlinks.v1';
   var LS_ONBOARD = 'suupmoa.onboarded.v1';
   var LS_SETUP_DONE = 'suupmoa.setupDone.v1';
+  var LS_INSTALL_SPLASH = 'suupmoa.installSplash.v1';
+  var INSTALL_SPLASH_ICON = './icon-192.png';
   var SUBJECT_GROUPS_URL = './data/subject-groups.json';
 
   /* 내 보유 서류 체크리스트 (민감 서류 원본은 저장하지 않음 — 체크 상태만 기기 보관) */
@@ -777,7 +779,7 @@
   /*   - 그 밖의 브라우저: 한 줄 쉬운 안내 문구 표시                        */
   /* ------------------------------------------------------------------ */
 
-  var installState = { deferredPrompt: null, accepted: false, installed: false, guideOpen: false };
+  var installState = { deferredPrompt: null, accepted: false, installed: false, guideOpen: false, splashOpen: false, splashGuideOpen: false };
 
   function isStandaloneMode() {
     try {
@@ -790,7 +792,7 @@
   }
 
   function isHomeShortcutAdded() {
-    return !!(installState.installed || isStandaloneMode());
+    return !!(installState.installed || isInstallPreviouslyInstalled() || isStandaloneMode());
   }
 
   function isInAppBrowserUA() {
@@ -848,7 +850,10 @@
   function hideHomeShortcutForGood() {
     installState.installed = true;
     installState.guideOpen = false;
+    installState.splashGuideOpen = false;
+    saveInstallSplashInstalled();
     removeHomeShortcut();
+    removeInstallSplash();
   }
 
   function onHomeShortcutClick() {
@@ -897,6 +902,140 @@
       hideHomeShortcutForGood();
     });
   } catch (e) {}
+
+  /* ------------------------------------------------------------------ */
+  /* v4.4.5 · 첫 화면 바로가기 추가 스플래시 (첫 방문 전체 화면)           */
+  /*   - 첫 방문에만 전체 화면으로 뜨고, ✕ 로 닫거나 추가하면 다시 안 뜬다   */
+  /*   - 홈 화면에서 실행 중(standalone)이면 처음부터 뜨지 않는다            */
+  /*   - 스플래시를 닫아도 v4.4.4 상단 바로가기 버튼은 그대로 남는다         */
+  /* ------------------------------------------------------------------ */
+
+  function installSplashLSValue() {
+    try { return localStorage.getItem(LS_INSTALL_SPLASH) || ''; } catch (e) { return ''; }
+  }
+
+  function isInstallSplashDismissed() {
+    var v = installSplashLSValue();
+    return v === 'dismissed' || v === 'installed';
+  }
+
+  function saveInstallSplashDismissed() {
+    try { localStorage.setItem(LS_INSTALL_SPLASH, 'dismissed'); } catch (e) {}
+  }
+
+  /* 설치가 끝난 뒤에는 새로고침해도 본 화면 상단 버튼까지 다시 뜨지 않게 저장해 둔다 */
+  function saveInstallSplashInstalled() {
+    try { localStorage.setItem(LS_INSTALL_SPLASH, 'installed'); } catch (e) {}
+  }
+
+  function isInstallPreviouslyInstalled() {
+    return installSplashLSValue() === 'installed';
+  }
+
+  function shouldShowInstallSplash() {
+    if (isInstallSplashDismissed()) return false;
+    if (isHomeShortcutAdded()) return false;
+    return true;
+  }
+
+  function installSplashHTML() {
+    return '<div class="install-splash" id="installSplash" role="dialog" aria-modal="true" aria-labelledby="installSplashTitle">'
+      + '<button type="button" class="install-splash-close" id="installSplashClose" data-action="close-install-splash" aria-label="닫기">'
+      +   '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>'
+      + '</button>'
+      + '<div class="install-splash-inner">'
+      +   '<div class="install-splash-logo"><img src="' + INSTALL_SPLASH_ICON + '" alt="수업모아 로고" width="120" height="120"></div>'
+      +   '<h1 class="install-splash-title" id="installSplashTitle"><span class="install-splash-brand">수업모아</span>를<br>폰에 추가해 두세요</h1>'
+      +   '<p class="install-splash-sub">주소 안 찾아도<br><b>한 번 눌러서</b> 바로 열어요!</p>'
+      +   '<div class="install-splash-card">'
+      +     '<div class="install-splash-card-title"><span aria-hidden="true">📍</span> 어디에 생기나요?</div>'
+      +     '<div class="install-splash-os">'
+      +       '<div class="install-splash-os-name"><span aria-hidden="true">📱</span> 갤럭시</div>'
+      +       '<div class="install-splash-os-strong">바탕화면에 바로 안 보일 수 있어요.</div>'
+      +       '<div class="install-splash-os-text">앱 모아둔 곳에서 길게 눌러 바탕화면으로 꺼내세요.</div>'
+      +     '</div>'
+      +     '<div class="install-splash-os">'
+      +       '<div class="install-splash-os-name"><span aria-hidden="true">🍎</span> 아이폰</div>'
+      +       '<div class="install-splash-os-text">바탕화면에 바로 생겨요.</div>'
+      +     '</div>'
+      +   '</div>'
+      +   '<button type="button" class="install-splash-btn" id="installSplashBtn" data-action="install-splash-add" aria-expanded="' + (installState.splashGuideOpen ? 'true' : 'false') + '">'
+      +     '<span class="install-splash-btn-label">수업모아 바로가기 추가</span>'
+      +     '<span class="install-splash-btn-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v14"/><path d="M6 13l6 6 6-6"/></svg></span>'
+      +   '</button>'
+      +   '<div class="install-splash-guide" id="installSplashGuide" role="status" aria-live="polite"' + (installState.splashGuideOpen ? '' : ' hidden') + '>'
+      +     '<span class="install-splash-guide-text" id="installSplashGuideText">' + esc(homeShortcutGuideText()) + '</span>'
+      +     '<button type="button" class="install-splash-guide-close" data-action="close-install-splash-guide">닫기</button>'
+      +   '</div>'
+      + '</div>'
+      + '</div>';
+  }
+
+  function mountInstallSplash() {
+    if (!installState.splashOpen) { removeInstallSplash(); return; }
+    if (document.getElementById('installSplash')) return;
+    var wrap = document.createElement('div');
+    wrap.innerHTML = installSplashHTML();
+    document.body.appendChild(wrap.firstChild);
+    document.body.classList.add('install-splash-open');
+  }
+
+  function removeInstallSplash() {
+    var el = document.getElementById('installSplash');
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+    document.body.classList.remove('install-splash-open');
+    installState.splashOpen = false;
+    installState.splashGuideOpen = false;
+  }
+
+  function syncInstallSplashGuide() {
+    var guide = document.getElementById('installSplashGuide');
+    if (!guide) return;
+    guide.hidden = !installState.splashGuideOpen;
+    var txt = document.getElementById('installSplashGuideText');
+    if (txt) txt.textContent = homeShortcutGuideText();
+    var btn = document.getElementById('installSplashBtn');
+    if (btn) btn.setAttribute('aria-expanded', installState.splashGuideOpen ? 'true' : 'false');
+  }
+
+  function closeInstallSplashByUser() {
+    saveInstallSplashDismissed();
+    installState.splashGuideOpen = false;
+    removeInstallSplash();
+  }
+
+  function closeInstallSplashGuide() {
+    installState.splashGuideOpen = false;
+    syncInstallSplashGuide();
+  }
+
+  function onInstallSplashAddClick() {
+    var dp = installState.deferredPrompt;
+    if (dp && typeof dp.prompt === 'function') {
+      installState.deferredPrompt = null;
+      installState.splashGuideOpen = false;
+      syncInstallSplashGuide();
+      var choicePromise = null;
+      try {
+        dp.prompt();
+        choicePromise = dp.userChoice;
+      } catch (e) {
+        choicePromise = null;
+      }
+      if (choicePromise && typeof choicePromise.then === 'function') {
+        choicePromise.then(function (choice) {
+          if (choice && choice.outcome === 'accepted') {
+            installState.accepted = true;
+            hideHomeShortcutForGood();
+            toast('홈 화면에 수업모아를 추가했어요', 'ok');
+          }
+        }).catch(function () {});
+      }
+      return;
+    }
+    installState.splashGuideOpen = !installState.splashGuideOpen;
+    syncInstallSplashGuide();
+  }
 
   /* ------------------------------------------------------------------ */
   /* 데이터 로드                                                          */
@@ -8711,6 +8850,10 @@
     /* v4.4.4 · 홈 화면에 바로가기 추가 버튼 */
     'add-home-shortcut': function () { onHomeShortcutClick(); },
     'close-home-shortcut-guide': function () { closeHomeShortcutGuide(); },
+    /* v4.4.5 · 첫 화면 바로가기 추가 스플래시 */
+    'close-install-splash': function () { closeInstallSplashByUser(); },
+    'install-splash-add': function () { onInstallSplashAddClick(); },
+    'close-install-splash-guide': function () { closeInstallSplashGuide(); },
     'nav-tab': function (el) {
       var tab = el.getAttribute('data-tab');
       /* v4.4 · 비로그인도 스크랩 탭에 들어가 안내 카드 + 카카오 로그인 버튼을 본다(팝업으로 막지 않음) */
@@ -9028,6 +9171,7 @@
 
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape') {
+      if (installState.splashOpen) { closeInstallSplashByUser(); return; }
       if (state.ui.onboarding) { dismissOnboarding(); return; }
       if (state.ui.icsPreview) { state.ui.icsPreview = null; renderModal(); return; }
       if (state.ui.icsGuide) { state.ui.icsGuide = false; renderModal(); return; }
@@ -10052,6 +10196,8 @@
     state.subjectGroups = normalizeSubjectGroups(DEFAULT_SUBJECT_GROUPS);
     state.ui.onboarding = !hasOnboarded();
     render();
+    installState.splashOpen = shouldShowInstallSplash();
+    mountInstallSplash();
     loadData();
     requestSubjectGroupsOverride();
     initAuth();
