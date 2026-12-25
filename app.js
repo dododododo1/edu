@@ -1,5 +1,5 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.4.3)
+   수업모아 — 일당백하자! · app.js (v4.4.4)
    초·중·고 외부강사 공고(스크랩 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.4.3';
+  var APP_VERSION = '4.4.4';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -769,6 +769,134 @@
     setTimeout(function () { el.classList.add('out'); }, life);
     setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, life + 400);
   }
+
+  /* ------------------------------------------------------------------ */
+  /* v4.4.4 · 홈 화면에 바로가기 추가                                     */
+  /*   - 이미 홈 화면에 추가돼 열었으면(standalone) 버튼 자동 숨김          */
+  /*   - 안드로이드 크롬: beforeinstallprompt를 저장해 두었다가 클릭 시 설치창 */
+  /*   - 그 밖의 브라우저: 한 줄 쉬운 안내 문구 표시                        */
+  /* ------------------------------------------------------------------ */
+
+  var installState = { deferredPrompt: null, accepted: false, installed: false, guideOpen: false };
+
+  function isStandaloneMode() {
+    try {
+      if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+    } catch (e) {}
+    try {
+      if (window.navigator && window.navigator.standalone === true) return true;
+    } catch (e2) {}
+    return false;
+  }
+
+  function isHomeShortcutAdded() {
+    return !!(installState.installed || isStandaloneMode());
+  }
+
+  function isInAppBrowserUA() {
+    var ua = String((window.navigator && window.navigator.userAgent) || '');
+    return /KAKAOTALK|NAVER\(inapp|NAVER\(search|DaumApps|Instagram|FBAN|FBAV|FB_IAB|Line\/|MicroMessenger|BAND\//i.test(ua);
+  }
+
+  function isIOSDeviceUA() {
+    var nav = window.navigator || {};
+    var ua = String(nav.userAgent || '');
+    if (/iPhone|iPad|iPod/i.test(ua)) return true;
+    return /Macintosh/i.test(ua) && Number(nav.maxTouchPoints || 0) > 1;
+  }
+
+  function homeShortcutGuideText() {
+    if (isInAppBrowserUA()) {
+      return "우측 메뉴(⋮ 또는 ☰) → '다른 브라우저로 열기' 후 '홈 화면에 추가'를 눌러 주세요.";
+    }
+    if (isIOSDeviceUA()) {
+      return "하단 공유 버튼(□↑) → '홈 화면에 추가'를 눌러 주세요.";
+    }
+    return "브라우저 메뉴(⋮) → '홈 화면에 추가' 또는 '앱 설치'를 눌러 주세요.";
+  }
+
+  function homeShortcutHTML() {
+    if (isHomeShortcutAdded()) return '';
+    var open = !!installState.guideOpen;
+    return '<div class="home-shortcut" id="homeShortcut">'
+      + '<button type="button" class="home-shortcut-btn" id="homeShortcutBtn" data-action="add-home-shortcut" aria-expanded="' + (open ? 'true' : 'false') + '">'
+      +   '<span class="home-shortcut-label">수업모아 홈화면에 바로가기 추가</span>'
+      +   '<svg class="home-shortcut-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11"/><path d="M7.5 10l4.5 4.5L16.5 10"/><path d="M5 17v3h14v-3"/></svg>'
+      + '</button>'
+      + '<div class="home-shortcut-guide" id="homeShortcutGuide" role="status" aria-live="polite"' + (open ? '' : ' hidden') + '>'
+      +   '<span class="home-shortcut-guide-text" id="homeShortcutGuideText">' + esc(homeShortcutGuideText()) + '</span>'
+      +   '<button type="button" class="home-shortcut-guide-close" data-action="close-home-shortcut-guide">닫기</button>'
+      + '</div>'
+      + '</div>';
+  }
+
+  function syncHomeShortcutGuide() {
+    var guide = document.getElementById('homeShortcutGuide');
+    if (!guide) return;
+    guide.hidden = !installState.guideOpen;
+    var txt = document.getElementById('homeShortcutGuideText');
+    if (txt) txt.textContent = homeShortcutGuideText();
+    var btn = document.getElementById('homeShortcutBtn');
+    if (btn) btn.setAttribute('aria-expanded', installState.guideOpen ? 'true' : 'false');
+  }
+
+  function removeHomeShortcut() {
+    var el = document.getElementById('homeShortcut');
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+  }
+
+  function hideHomeShortcutForGood() {
+    installState.installed = true;
+    installState.guideOpen = false;
+    removeHomeShortcut();
+  }
+
+  function onHomeShortcutClick() {
+    if (isHomeShortcutAdded()) { removeHomeShortcut(); return; }
+    var dp = installState.deferredPrompt;
+    if (dp && typeof dp.prompt === 'function') {
+      installState.deferredPrompt = null;
+      installState.guideOpen = false;
+      syncHomeShortcutGuide();
+      var choicePromise = null;
+      try {
+        dp.prompt();
+        choicePromise = dp.userChoice;
+      } catch (e) {
+        choicePromise = null;
+      }
+      if (choicePromise && typeof choicePromise.then === 'function') {
+        choicePromise.then(function (choice) {
+          if (choice && choice.outcome === 'accepted') {
+            installState.accepted = true;
+            hideHomeShortcutForGood();
+            toast('홈 화면에 수업모아를 추가했어요', 'ok');
+          }
+        }).catch(function () {});
+      }
+      return;
+    }
+    installState.guideOpen = !installState.guideOpen;
+    syncHomeShortcutGuide();
+  }
+
+  function closeHomeShortcutGuide() {
+    installState.guideOpen = false;
+    syncHomeShortcutGuide();
+  }
+
+  /* 설치창을 띄울 수 있을 때(안드로이드 크롬 등)와 설치가 끝났을 때를 기억해 둔다 */
+  try {
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      installState.deferredPrompt = e;
+      /* 설치창을 바로 띄울 수 있게 되면 열려 있던 안내 문구는 닫는다 */
+      if (installState.guideOpen) { installState.guideOpen = false; syncHomeShortcutGuide(); }
+    });
+    window.addEventListener('appinstalled', function () {
+      hideHomeShortcutForGood();
+    });
+  } catch (e) {}
 
   /* ------------------------------------------------------------------ */
   /* 데이터 로드                                                          */
@@ -2310,6 +2438,7 @@
   function renderRecommend() {
     if (state.postingsError) {
       return '<section class="section-head"><h1 class="page-title">맞춤 추천</h1></section>'
+        + homeShortcutHTML()
         + emptyStateHTML(ICON.alert, '공고 데이터를 불러오지 못했어요',
           '인터넷 연결을 확인한 뒤 다시 시도해 주세요.<br>' + (state.postingsError ? '오류: ' + esc(state.postingsError) : ''),
           '<button type="button" class="btn btn-primary" data-action="reload-data">' + ICON.refresh + '다시 불러오기</button>');
@@ -2345,6 +2474,7 @@
       + '<div class="pref-summary"><span class="pref-text">' + esc(prefParts.join(' · ')) + '</span>'
       + '<button type="button" class="link-inline" data-action="nav-tab" data-tab="settings">조건 바꾸기</button></div>'
       + '</section>'
+      + homeShortcutHTML()
       + summaryCardHTML('맞춤 추천', '추천 <b class="snum">' + recs.length + '</b>건 · D-3 이내 <b class="snum mint">' + d3 + '</b>건');
 
     if (!state.postings.length) {
@@ -3584,6 +3714,7 @@
 
     var html = '<section class="section-head"><h1 class="page-title">설정</h1>'
       + '<p class="page-sub">맞춤 추천 조건</p></section>'
+      + homeShortcutHTML()
       + (state.postingsError ? errorBannerHTML('공고 데이터를 불러오지 못했어요.', state.postingsError) : '');
 
     /* v4.2.3 · 처음 방문(설정 전)이면 설정부터 시작 안내 */
@@ -4812,6 +4943,7 @@
     state.ui.calMenuOpen = false;
     state.ui.timetableWide = false;
     state.ui.recShowAll = false;
+    installState.guideOpen = false;
     render();
     try { window.scrollTo(0, 0); } catch (e) {}
   }
@@ -8576,6 +8708,9 @@
   /* ------------------------------------------------------------------ */
 
   var ACTIONS = {
+    /* v4.4.4 · 홈 화면에 바로가기 추가 버튼 */
+    'add-home-shortcut': function () { onHomeShortcutClick(); },
+    'close-home-shortcut-guide': function () { closeHomeShortcutGuide(); },
     'nav-tab': function (el) {
       var tab = el.getAttribute('data-tab');
       /* v4.4 · 비로그인도 스크랩 탭에 들어가 안내 카드 + 카카오 로그인 버튼을 본다(팝업으로 막지 않음) */
