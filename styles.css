@@ -2836,10 +2836,22 @@ body.tab-home .main { padding: 0 16px 10px; }
   line-height: 1; padding: 0 1px; font-variant-numeric: tabular-nums;
 }
 .invite-reward-note { margin: 2px 0 10px; font-size: 12.5px; font-weight: 600; line-height: 1.5; color: var(--ink-2); word-break: keep-all; }
-.invite-pro-badge {
-  display: inline-flex; margin: 0 0 10px; padding: 6px 10px;
-  background: #fff7ed; border: 1px solid #fed7aa; border-radius: 10px;
-  color: #9a3412; font-size: 12px; font-weight: 700; line-height: 1.4;
+/* v4.6.0 · 적립된 3일 무료 체험권 — 타이머·날짜 없이 보유 장수만 표시 */
+.invite-coupon-box {
+  margin: 8px 0 10px; padding: 11px 14px;
+  background: #fff7ed; border: 1px solid #fdba74; border-radius: 14px;
+}
+.invite-coupon-title {
+  margin: 0; font-size: 15.5px; font-weight: 800; line-height: 1.35;
+  letter-spacing: -.02em; color: #9a3412; word-break: keep-all;
+}
+.invite-coupon-num {
+  font-family: 'GmarketSans', var(--font); font-size: 22px; font-weight: 800;
+  color: #c2410c; line-height: 1; padding: 0 1px; font-variant-numeric: tabular-nums;
+}
+.invite-coupon-note {
+  margin: 4px 0 0; font-size: 12px; font-weight: 600; line-height: 1.45;
+  color: #b45309; word-break: keep-all;
 }
 .invite-actions { display: flex; gap: 8px; }
 .invite-actions .btn { flex: 1 1 0; min-width: 0; min-height: 44px; font-weight: 800; }

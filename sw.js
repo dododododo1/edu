@@ -11,8 +11,9 @@
  * v1.8.7 · 수업모아 v4.5.7(홈 초대 배지 흔들림 CLS 수정) 앱 셸 갱신
  * v1.8.8 · 수업모아 v4.5.8(자동로그인 복구 · 홈 외 5탭 상단 초대/로그인 알약 · 초기 CLS 수정) 앱 셸 갱신
  * v1.8.9 · 수업모아 v4.5.9(무제한 초대 · 맞춤 추천 학교 지표 · 관리자 화면/API 캐시 예외) 앱 셸 새 버전
+ * v1.9.0 · 수업모아 v4.6.0(3일 무료 체험권 적립 표시 · 체험 타이머 제거) 앱 셸 새 버전
  */
-const VERSION = 'v1.8.9';
+const VERSION = 'v1.9.0';
 const SHELL_CACHE = 'afterschool-shell-' + VERSION;
 const DATA_CACHE = 'afterschool-data-' + VERSION;
 

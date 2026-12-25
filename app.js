@@ -1,5 +1,5 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.5.9)
+   수업모아 — 일당백하자! · app.js (v4.6.0)
    초·중·고 외부강사 공고(홈 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 스크랩 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.5.9';
+  var APP_VERSION = '4.6.0';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -9492,7 +9492,7 @@
     remaining: 0,
     isMember: false,
     isUnlimited: false,    /* v4.5.9 · 무제한 초대권(마스터 코드) — is_unlimited === true */
-    proExpiresAt: null,
+    proCoupons3d: 0,       /* v4.6.0 · 적립된 3일 무료 체험권 장수 (get_my_invite_state.pro_coupons_3d, 기본 0) */
     usedCount: 0,          /* v4.5.9 · 이 초대 링크로 가입한 누적 인원(total_used_count 우선, 없으면 used_count) */
     redeemBusy: false,
     autoRedeemTried: '',
@@ -9559,7 +9559,7 @@
     inviteState.remaining = 0;
     inviteState.isMember = false;
     inviteState.isUnlimited = false;
-    inviteState.proExpiresAt = null;
+    inviteState.proCoupons3d = 0;
     inviteState.usedCount = 0;
     inviteState.redeemBusy = false;
     inviteState.autoRedeemTried = '';
@@ -9576,8 +9576,10 @@
     if (isFinite(rc)) inviteState.remaining = Math.max(0, Math.floor(rc));
     if (data.is_member === true || data.is_member === 'true' || data.is_member === 1) inviteState.isMember = true;
     else if (data.is_member === false || data.is_member === 'false' || data.is_member === 0) inviteState.isMember = false;
-    inviteState.proExpiresAt = data.pro_expires_at ? String(data.pro_expires_at) : null;
     inviteState.isUnlimited = (data.is_unlimited === true);
+    /* v4.6.0 · 적립된 3일 무료 체험권 장수(pro_coupons_3d, 정수 · 기본 0) — 만료일·타이머 없음 */
+    var pc = Number(data.pro_coupons_3d);
+    inviteState.proCoupons3d = (isFinite(pc) && pc > 0) ? Math.floor(pc) : 0;
     /* v4.5.9 · 누적 가입 수는 total_used_count 우선, 없으면 used_count */
     var usedRaw = (data.total_used_count !== null && data.total_used_count !== undefined) ? data.total_used_count : data.used_count;
     var uc = Number(usedRaw);
@@ -9969,19 +9971,20 @@
     var unlimited = (inviteState.isUnlimited === true);
     var rem = Math.max(0, Number(inviteState.remaining) || 0);
     var used = Math.max(0, Math.floor(Number(inviteState.usedCount) || 0));
-    var exp = toDate(inviteState.proExpiresAt);
-    var proFuture = !!(exp && exp.getTime() > Date.now());
-    var untilTxt = '';
-    if (proFuture) {
-      var k = kstInfo(exp);
-      untilTxt = pad2(k.m) + '/' + pad2(k.d) + ' ' + pad2(k.hh) + ':' + pad2(k.mm);
-    }
+    /* v4.6.0 · 피클식 '3일 무료 체험권 N장' 적립 표시 — 타이머·날짜 표시 없음 */
+    var coupons = Math.max(0, Math.floor(Number(inviteState.proCoupons3d) || 0));
     /* v4.5.9 · 무제한 초대권은 '남은 초대 N장' 대신 '무제한 초대' 배지 + '이 링크로 N명 가입했어요'를 크게 따로 표시 */
     var quotaHTML = unlimited
       ? '<span class="invite-quota-badge is-unlimited" id="myInviteQuota">무제한 초대</span>'
       : '<span class="invite-quota-badge' + (rem <= 0 ? ' is-empty' : '') + '" id="myInviteQuota">남은 초대 ' + rem + '장</span>';
     var usedHTML = unlimited
       ? '<p class="invite-used-big" id="myInviteUsed">이 링크로 <b class="invite-used-num" id="myInviteUsedNum">' + used + '</b>명 가입했어요</p>'
+      : '';
+    var couponHTML = coupons > 0
+      ? '<div class="invite-coupon-box" id="myInviteCoupons">'
+        + '<p class="invite-coupon-title"><span aria-hidden="true">🎟️</span> 적립된 3일 무료 체험권 <b class="invite-coupon-num" id="myInviteCouponNum">' + coupons + '</b>장</p>'
+        + '<p class="invite-coupon-note">유료 기능 오픈 시 사용할 수 있어요</p>'
+        + '</div>'
       : '';
     return '<section class="settings-card invite-card" id="myInvitesCard" aria-labelledby="setInvites">'
       + '<h2 class="set-title" id="setInvites"><span aria-hidden="true">🎟️</span>내 초대권</h2>'
@@ -9990,8 +9993,8 @@
       +   quotaHTML
       + '</div>'
       + usedHTML
+      + couponHTML
       + '<p class="invite-reward-note">친구가 내 초대로 가입하면 3일 무료 혜택을 드려요</p>'
-      + (proFuture ? '<p class="invite-pro-badge" id="myInviteProBadge">🎁 3일 무료 혜택 적용 중 (' + esc(untilTxt) + '까지)</p>' : '')
       + '<div class="invite-actions">'
       +   '<button type="button" class="btn btn-ghost btn-sm invite-copy-btn" data-action="invite-copy-link">초대 링크 복사</button>'
       +   '<button type="button" class="btn btn-primary btn-sm invite-share-btn" data-action="invite-share">공유하기</button>'
