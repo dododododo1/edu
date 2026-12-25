@@ -15,6 +15,7 @@ const crypto = require('crypto');
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const PER_PAGE = 1000;
 const MAX_PAGES = 1000;
+const OWNER_INVITE_CODE = 'C6N26QL3';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -181,6 +182,23 @@ function buildRecentSignups(users, codes) {
   });
 }
 
+/* 오너 무제한 초대코드의 누적 사용 건수: invite_codes.total_used_count 우선, invite_uses 사용 건수와 비교해 큰 값. */
+function ownerInviteUsedCount(codes, uses) {
+  let fromUses = 0;
+  for (const use of uses) {
+    if (use && use.code === OWNER_INVITE_CODE) fromUses += 1;
+  }
+  let fromCode = 0;
+  for (const code of codes) {
+    if (code && code.code === OWNER_INVITE_CODE) {
+      const total = Number(code.total_used_count);
+      if (Number.isFinite(total) && total > 0) fromCode = Math.trunc(total);
+      break;
+    }
+  }
+  return Math.max(fromCode, fromUses);
+}
+
 function buildSummary(users, codes, uses) {
   const dateCounts = new Map();
   const hourCounts = new Map();
@@ -242,6 +260,8 @@ function buildSummary(users, codes, uses) {
     total_codes: codes.length,
     used_codes: usedCodes,
     total_invite_uses: uses.length,
+    owner_invite_code: OWNER_INVITE_CODE,
+    owner_invite_used_count: ownerInviteUsedCount(codes, uses),
     latest_signup_at: latestSignupAt,
     latest_invite_use_at: latestInviteUseAt,
     signups_by_date: signupsByDate,
@@ -288,9 +308,9 @@ module.exports = async function handler(req, res) {
       fetchRestRows(
         supabaseUrl,
         serviceRoleKey,
-        'invite_codes?select=is_member,remaining_count,created_at,user_id'
+        'invite_codes?select=is_member,remaining_count,created_at,user_id,code,total_used_count,is_unlimited'
       ),
-      fetchRestRows(supabaseUrl, serviceRoleKey, 'invite_uses?select=created_at')
+      fetchRestRows(supabaseUrl, serviceRoleKey, 'invite_uses?select=created_at,code')
     ]);
 
     res.status(200).json(buildSummary(users, codes, uses));
