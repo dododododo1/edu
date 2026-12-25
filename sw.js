@@ -13,8 +13,9 @@
  * v1.8.9 · 수업모아 v4.5.9(무제한 초대 · 맞춤 추천 학교 지표 · 관리자 화면/API 캐시 예외) 앱 셸 새 버전
  * v1.9.0 · 수업모아 v4.6.0(3일 무료 체험권 적립 표시 · 체험 타이머 제거) 앱 셸 새 버전
  * v1.9.1 · 수업모아 v4.6.1(방학 시간 표시: 방학: 09:30~10:50) 앱 셸 새 버전
+ * v1.9.2 · 수업모아 v4.6.2(무료 이용권 일 표시 · 오늘의 공유왕 배지·축하 팝업) 앱 셸 새 버전
  */
-const VERSION = 'v1.9.1';
+const VERSION = 'v1.9.2';
 const SHELL_CACHE = 'afterschool-shell-' + VERSION;
 const DATA_CACHE = 'afterschool-data-' + VERSION;
 

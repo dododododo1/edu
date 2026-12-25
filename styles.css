@@ -2943,3 +2943,103 @@ body.tab-home .main { padding: 0 16px 10px; }
 /* QA P2 — 모달 닫기(✕)·하단 닫기 버튼 터치 영역 최소 44×44px 보장 */
 .sheet-head .icon-btn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
 .sheet-foot .btn { min-height: 46px; }
+
+/* ==========================================================================
+   v4.6.2 · 오늘의 공유왕 배지 + 축하 팝업 (도도 님 확정 시안)
+   ========================================================================== */
+.invite-reward-badge {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 3px;
+  padding: 3px 9px; border-radius: 999px; flex: 0 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis;
+  background: #fef3c7; color: #b45309; border: 1px solid #fcd34d;
+  font-size: 11.5px; font-weight: 800; letter-spacing: -.01em; line-height: 1.2;
+  white-space: nowrap;
+}
+
+.shareking-layer {
+  position: fixed; inset: 0; z-index: 62;
+  display: flex; align-items: center; justify-content: center;
+  padding: 14px; overflow-y: auto;
+  background: rgba(15, 23, 42, .56);
+  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+  animation: fade .16s ease-out;
+}
+.shareking-modal {
+  position: relative; width: 100%; max-width: 342px; margin: auto;
+  background: #fff; border-radius: 26px; padding: 20px 20px 14px;
+  text-align: center; overflow: hidden;
+  box-shadow: 0 22px 55px rgba(15, 23, 42, .30);
+  animation: sharekingPop .22s cubic-bezier(.2, .8, .2, 1);
+}
+@keyframes sharekingPop { from { transform: translateY(14px) scale(.97); opacity: .6; } to { transform: none; opacity: 1; } }
+.shareking-confetti {
+  position: absolute; top: 0; left: 0; right: 0; height: 90px; pointer-events: none;
+  background:
+    radial-gradient(circle at 18% 28%, rgba(250, 204, 21, 0.38) 0 18px, transparent 19px),
+    radial-gradient(circle at 82% 24%, rgba(59, 130, 246, 0.22) 0 16px, transparent 17px),
+    radial-gradient(circle at 50% 0%, rgba(251, 191, 36, 0.20) 0 90px, transparent 91px);
+}
+.shareking-dot { position: absolute; border-radius: 50%; pointer-events: none; }
+.shareking-dot.d1 { width: 8px; height: 8px; background: #F59E0B; top: 42px; left: 46px; }
+.shareking-dot.d2 { width: 6px; height: 6px; background: #3B82F6; top: 58px; right: 54px; }
+.shareking-dot.d3 { width: 7px; height: 7px; background: #10B981; top: 104px; left: 34px; }
+.shareking-close {
+  position: absolute; top: 4px; right: 4px; z-index: 2;
+  width: 44px; height: 44px; padding: 0; border: none; background: transparent;
+  color: #9CA3AF; font-size: 22px; line-height: 1; cursor: pointer;
+}
+.shareking-pill {
+  position: relative; display: inline-block;
+  background: #FEF3C7; color: #B45309;
+  font-size: 12px; font-weight: 700; padding: 5px 12px; border-radius: 999px;
+  margin-bottom: 10px;
+}
+.shareking-crown {
+  width: 64px; height: 64px; margin: 0 auto 10px;
+  border-radius: 20px;
+  background: linear-gradient(145deg, #FFF7D6 0%, #FDE68A 100%);
+  border: 2px solid #F59E0B;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 32px; line-height: 1;
+  box-shadow: 0 10px 22px rgba(245, 158, 11, 0.24);
+  position: relative;
+}
+.shareking-title { margin: 0 0 6px; font-size: 22px; font-weight: 800; letter-spacing: -.03em; color: #111827; }
+.shareking-sub { margin: 0 0 12px; font-size: 14px; line-height: 1.5; color: #4B5563; word-break: keep-all; }
+.shareking-sub strong { color: #1F4FD8; font-weight: 800; }
+.shareking-rewards {
+  background: #F8FAFC; border: 1px solid #E5E7EB; border-radius: 18px;
+  padding: 8px 12px; margin-bottom: 12px; text-align: left;
+}
+.shareking-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 2px; }
+.shareking-row + .shareking-row { border-top: 1px dashed #E2E8F0; }
+.shareking-rleft { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.shareking-ico {
+  flex: none; width: 34px; height: 34px; border-radius: 11px;
+  display: flex; align-items: center; justify-content: center; font-size: 18px; line-height: 1;
+}
+.shareking-ico.blue { background: #DBEAFE; }
+.shareking-ico.gold { background: #FEF3C7; }
+.shareking-rtitle { font-size: 13.5px; font-weight: 700; color: #1E293B; letter-spacing: -.02em; word-break: keep-all; }
+.shareking-rdesc { font-size: 11.5px; color: #64748B; margin-top: 1px; letter-spacing: -.01em; word-break: keep-all; }
+.shareking-rval { flex: none; font-size: 15px; font-weight: 800; color: #1F4FD8; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.shareking-rval.gold { color: #B45309; }
+.shareking-summary {
+  display: flex; justify-content: space-between; align-items: center;
+  background: #EFF6FF; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px;
+  font-size: 12.5px; font-weight: 600; color: #1E40AF;
+}
+.shareking-summary b { font-size: 14px; font-weight: 800; color: #1D4ED8; }
+.shareking-note { margin: 0 0 12px; font-size: 11.5px; line-height: 1.45; color: #6B7280; word-break: keep-all; }
+.shareking-btn-primary {
+  width: 100%; height: 48px; border: none; border-radius: 14px;
+  background: #1F4FD8; color: #fff; font-size: 15px; font-weight: 800;
+  box-shadow: 0 8px 18px rgba(31, 79, 216, 0.28); cursor: pointer;
+}
+.shareking-btn-primary:active { background: #1A44BE; }
+.shareking-btn-close {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 40px; margin-top: 2px; padding: 8px 16px;
+  border: none; background: transparent; color: #64748B; font-size: 13px; font-weight: 600;
+  cursor: pointer;
+}
