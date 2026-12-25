@@ -9,7 +9,7 @@
  * v1.8.3 · 수업모아 v4.5.3(QA P0·P1 패치) 앱 셸 갱신
  * v1.8.4 · 수업모아 v4.5.4(초대 링크 환영 모달) 앱 셸 새 버전
  */
-const VERSION = 'v1.8.5';
+const VERSION = 'v1.8.6';
 const SHELL_CACHE = 'afterschool-shell-' + VERSION;
 const DATA_CACHE = 'afterschool-data-' + VERSION;
 

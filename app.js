@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.5.5';
+  var APP_VERSION = '4.5.6';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -9618,7 +9618,9 @@
   function finishInviteStateLoad() {
     if (isLoggedIn() && inviteState.known && !inviteState.tableMissing && inviteState.isMember === false) {
       var pending = readPendingInviteCode();
-      if (pending && inviteState.autoRedeemTried !== pending) {
+      if (isFullMember()) {
+        if (pending) savePendingInviteCode('');
+      } else if (pending && inviteState.autoRedeemTried !== pending) {
         inviteState.autoRedeemTried = pending;
         redeemInviteCode(pending, { auto: true });
       }
@@ -10522,6 +10524,11 @@
         authState.loading = false;
         var session = (res && res.data) ? res.data.session : null;
         handleAuthSession(session, 'INITIAL');
+        /* v4.5.6 · 저장된 세션이 만료돼 비로그인으로 확인된 경우에만 대기 중이던 초대 환영창을 1회 표시 */
+        if (!session && state.ui.pendingUrlInvite) {
+          state.ui.pendingUrlInvite = '';
+          openInviteLock();
+        }
       });
     }).catch(function () {
       authState.loading = false;
@@ -10529,6 +10536,10 @@
       recordLastError(authState.error);
       logAppError('auth_session_failed', '설정');
       refreshAuthViews();
+      if (state.ui.pendingUrlInvite) {
+        state.ui.pendingUrlInvite = '';
+        openInviteLock();
+      }
     });
   }
 
@@ -10675,10 +10686,16 @@
     state.subjectGroups = normalizeSubjectGroups(DEFAULT_SUBJECT_GROUPS);
     /* v4.4.6 · 첫 방문에도 사용법 모달·스플래시를 자동으로 띄우지 않는다 — 바로 홈 탭 (사용법은 설정에서 수동으로) */
     state.ui.onboarding = false;
-    /* v4.5.0 · ?invite=CODE 로 들어오면 초대코드를 임시 저장하고 초대 잠금 모달로 안내 */
+    /* v4.5.6 · ?invite=CODE 진입 시: 저장된 로그인 세션/리다이렉트가 있으면
+       세션 확인이 끝날 때까지 초대 화면을 절대 먼저 띄우지 않는다 (반짝임 0).
+       완전 비로그인일 때만 초대 환영 모달을 즉시 1회 띄운다. */
     var urlInvite = captureInviteFromUrl();
+    var maybeAuthed = hasStoredAuthSession() || hasAuthRedirectParams();
     render();
-    if (urlInvite) openInviteLock();
+    if (urlInvite) {
+      if (maybeAuthed) state.ui.pendingUrlInvite = urlInvite;
+      else openInviteLock();
+    }
     loadData();
     requestSubjectGroupsOverride();
     initAuth();
