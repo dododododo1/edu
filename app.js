@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.5.4';
+  var APP_VERSION = '4.5.5';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -2431,21 +2431,21 @@
       + '<div class="home-hero">'
       +   '<div class="home-hero-icon"><img src="./icon-192.png" alt="수업모아 로고" width="60" height="60"></div>'
       +   '<div class="home-hero-text">'
-      +     '<h1 class="home-hero-title"><span class="home-hero-brand">수업모아</span>를<br>폰에 추가해 두세요</h1>'
-      +     '<p class="home-hero-sub">한 번 눌러서 바로 열어요</p>'
+      +     '<h1 class="home-hero-title">방과후·강사 공고,<br>한 번에 관리</h1>'
+      +     '<p class="home-hero-sub">수업 동선에 맞는 공고부터 시간표까지</p>'
       +   '</div>'
       + '</div>'
       + '<div class="home-card">'
       +   '<div class="home-card-kicker"><span aria-hidden="true">✨</span> 눌러서 바로 둘러보기</div>'
-      +   homeCardRowHTML({ icon: '🗓️', title: '내 시간표와 겹치는지 확인', sub: '지원할 수업을 미리 넣어 보세요', tab: 'calendar' })
-      +   homeCardRowHTML({ icon: '📍', title: '내 근처 학교 공고 모아보기', sub: '전국 방과후·강사 공고 ' + fmtNum(total) + '건', tab: 'postings' })
-      +   homeCardRowHTML({ icon: '📄', title: '지원서 학교명·오타 점검', sub: '내기 전에 한 번에 확인해요', tab: 'postings', hint: 'appcheck' })
+      +   homeCardRowHTML({ icon: '📍', title: '요일·시간 맞춤 공고 찾기', sub: '전국 학교 공고 ' + fmtNum(total) + '건', tab: 'postings' })
+      +   homeCardRowHTML({ icon: '🗓️', title: '시간표 겹침 확인', sub: '지원 전에 바로 비교', tab: 'calendar' })
+      +   homeCardRowHTML({ icon: '📌', title: '마감·지원 관리', sub: '스크랩해 두고 놓치지 않기', tab: 'scraps' })
       + '</div>';
     html += inviteHomeBadgeHTML();
     /* v4.5.2 · 도도님 지시: 일반 브라우저든 설치된 앱(standalone)이든
        수업모아 바로가기 추가 버튼과 OS 안내는 항상 노출한다 */
     html += '<button type="button" class="home-install-btn" id="homeInstallBtn" data-action="home-install-add" aria-expanded="' + (installState.guideOpen ? 'true' : 'false') + '">'
-      + '<span class="home-install-label">수업모아 바로가기 추가</span>'
+      + '<span class="home-install-label">수업모아 홈 화면에 추가</span>'
       + '<span class="home-install-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v14"/><path d="M6 13l6 6 6-6"/></svg></span>'
       + '</button>'
       + '<div class="home-install-guide" id="homeInstallGuide" role="status" aria-live="polite"' + (installState.guideOpen ? '' : ' hidden') + '>'
@@ -2453,10 +2453,8 @@
       +   '<button type="button" class="home-install-guide-close" data-action="close-home-install-guide">닫기</button>'
       + '</div>'
       + '<div class="home-os-note" id="homeOsNote">'
-      +   '<span class="home-os-line"><span class="home-os-emoji" aria-hidden="true">📱</span> <b>갤럭시</b> 오른쪽 위 점 세 개(⋮) → <b class="home-os-nw">홈 화면에 추가</b></span>'
-      +   '<span class="home-os-line"><span class="home-os-emoji" aria-hidden="true">🌐</span> <b>삼성 인터넷</b> ≡ → <b class="home-os-nw">홈 화면에 추가</b></span>'
+      +   '<span class="home-os-line"><span class="home-os-emoji" aria-hidden="true">📱</span> <b>갤럭시</b> 메뉴(⋮ / ≡) → <b class="home-os-nw">홈 화면에 추가</b></span>'
       +   '<span class="home-os-line"><span class="home-os-emoji" aria-hidden="true">🍎</span> <b>아이폰</b> 공유(□↑) → <b class="home-os-nw">홈 화면에 추가</b></span>'
-      +   '<span class="home-os-line"><span class="home-os-emoji" aria-hidden="true">💬</span> <b>카톡</b>에서 열면 오른쪽 위 ⋮ → <b class="home-os-nw">Safari로 열기</b></span>'
       + '</div>';
     html += '</div>';
     return html;
