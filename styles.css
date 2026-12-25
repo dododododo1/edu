@@ -2709,7 +2709,7 @@ body.tab-home .main { padding: 0 16px 10px; }
 }
 .home-install-btn:active { background: #15191c; transform: translateY(1px); }
 .home-install-btn:focus-visible { outline: 3px solid #22d3ee; outline-offset: 2px; }
-.home-install-btn:disabled, .home-install-btn.is-done { cursor: default; background: #3a4046; box-shadow: 0 10px 20px rgba(15, 23, 42, .14); }
+.home-install-btn:disabled { cursor: default; background: #3a4046; box-shadow: 0 10px 20px rgba(15, 23, 42, .14); }
 .home-install-ic {
   flex: 0 0 auto; width: 26px; height: 26px; border-radius: 8px;
   background: #1f4a53; color: #22d3ee;

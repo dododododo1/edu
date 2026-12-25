@@ -1,5 +1,5 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.5.0)
+   수업모아 — 일당백하자! · app.js (v4.5.1)
    초·중·고 외부강사 공고(홈 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 스크랩 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.5.0';
+  var APP_VERSION = '4.5.1';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -32,7 +32,6 @@
   var LS_WATCH = 'afterschool.watchlinks.v1';
   var LS_ONBOARD = 'suupmoa.onboarded.v1';
   var LS_SETUP_DONE = 'suupmoa.setupDone.v1';
-  var LS_INSTALL_SPLASH = 'suupmoa.installSplash.v1';
   var LS_PENDING_INVITE = 'suupmoa.pendingInviteCode.v1';
   var INVITE_FREE_LIMIT = 10; /* v4.5.0 · 미리보기 제한: 정상 카드 10건 */
   var INVITE_BLUR_COUNT = 3;  /* v4.5.0 · 흐림 미리보기 카드 최대 3건 */
@@ -781,12 +780,14 @@
   /* ------------------------------------------------------------------ */
   /* v4.4.4 · 홈 화면에 바로가기 추가 (v4.4.6 홈 탭 버튼)                  */
   /*   - v4.4.5 전체 화면 스플래시·닫기 팝업은 제거, 홈 탭 큰 버튼 하나로 통일 */
-  /*   - 이미 홈 화면에 추가돼 열었으면(standalone·저장값) '✓ 추가 완료' 비활성 */
+  /*   - v4.5.1 · 완료(비활성) 상태 제거: 폰에 추가한 뒤 브라우저로 다시
+         열어도 버튼은 항상 '수업모아 바로가기 추가 ↓' 활성 상태로 둔다.
+         (저장값으로 막지 않는다. 실제 앱(standalone)으로 실행 중일 때만 숨김) */
   /*   - 안드로이드 크롬: beforeinstallprompt를 저장해 두었다가 클릭 시 설치창 */
   /*   - 그 밖의 브라우저: homeShortcutGuideText() 3종 인라인 안내 문구 표시   */
   /* ------------------------------------------------------------------ */
 
-  var installState = { deferredPrompt: null, accepted: false, installed: false, guideOpen: false };
+  var installState = { deferredPrompt: null, accepted: false, guideOpen: false };
 
   function isStandaloneMode() {
     try {
@@ -796,15 +797,6 @@
       if (window.navigator && window.navigator.standalone === true) return true;
     } catch (e2) {}
     return false;
-  }
-
-  /* v4.4.5에서 저장하던 값('installed')을 그대로 인정한다 */
-  function isInstallPreviouslyInstalled() {
-    try { return localStorage.getItem(LS_INSTALL_SPLASH) === 'installed'; } catch (e) { return false; }
-  }
-
-  function isHomeShortcutAdded() {
-    return !!(installState.installed || isInstallPreviouslyInstalled() || isStandaloneMode());
   }
 
   function isInAppBrowserUA() {
@@ -829,17 +821,6 @@
     return "브라우저 메뉴(⋮) → '홈 화면에 추가' 또는 '앱 설치'를 눌러 주세요.";
   }
 
-  function saveInstalledFlag() {
-    try { localStorage.setItem(LS_INSTALL_SPLASH, 'installed'); } catch (e) {}
-  }
-
-  function markInstalled() {
-    installState.installed = true;
-    installState.guideOpen = false;
-    saveInstalledFlag();
-    if (state.tab === 'home') renderView();
-  }
-
   function syncHomeInstallGuide() {
     var guide = document.getElementById('homeInstallGuide');
     if (!guide) return;
@@ -853,7 +834,6 @@
   }
 
   function onHomeInstallClick() {
-    if (isHomeShortcutAdded()) return;
     var dp = installState.deferredPrompt;
     if (dp && typeof dp.prompt === 'function') {
       installState.deferredPrompt = null;
@@ -870,7 +850,7 @@
         choicePromise.then(function (choice) {
           if (choice && choice.outcome === 'accepted') {
             installState.accepted = true;
-            markInstalled();
+            /* v4.5.1 · 토스트만 띄우고 버튼은 계속 활성 상태로 둔다 */
             toast('홈 화면에 수업모아를 추가했어요', 'ok');
           }
         }).catch(function () {});
@@ -895,7 +875,10 @@
       if (installState.guideOpen) { installState.guideOpen = false; syncHomeInstallGuide(); }
     });
     window.addEventListener('appinstalled', function () {
-      markInstalled();
+      /* v4.5.1 · 토스트만 띄우고 버튼은 계속 '수업모아 바로가기 추가 ↓' 활성 유지 */
+      installState.guideOpen = false;
+      syncHomeInstallGuide();
+      toast('홈 화면에 수업모아를 추가했어요', 'ok');
     });
   } catch (e) {}
 
@@ -2390,7 +2373,6 @@
   }
 
   function renderHomeTab() {
-    var added = isHomeShortcutAdded();
     var total = homeTotalPostings();
     var html = '<div class="home" id="homeTab">'
       + '<div class="home-hero">'
@@ -2407,11 +2389,9 @@
       +   homeCardRowHTML({ icon: '📄', title: '지원서 학교명·오타 점검', sub: '내기 전에 한 번에 확인해요', tab: 'postings', hint: 'appcheck' })
       + '</div>';
     html += inviteHomeBadgeHTML();
-    if (added) {
-      /* 이미 홈 화면에 추가해 열었으면 버튼을 '✓ 추가 완료' 비활성으로 두고 설치 안내는 뺀다 */
-      html += '<button type="button" class="home-install-btn is-done" id="homeInstallBtn" disabled aria-disabled="true">'
-        + '<span class="home-install-label">✓ 추가 완료</span></button>';
-    } else {
+    /* v4.5.1 · 브라우저 탭에서는 저장값과 관계없이 항상 활성 버튼을 보여 주고,
+       실제 앱(standalone)으로 실행 중일 때만 버튼을 숨긴다 */
+    if (!isStandaloneMode()) {
       html += '<button type="button" class="home-install-btn" id="homeInstallBtn" data-action="home-install-add" aria-expanded="' + (installState.guideOpen ? 'true' : 'false') + '">'
         + '<span class="home-install-label">수업모아 바로가기 추가</span>'
         + '<span class="home-install-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v14"/><path d="M6 13l6 6 6-6"/></svg></span>'
