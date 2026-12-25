@@ -1,5 +1,5 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.5.3)
+   수업모아 — 일당백하자! · app.js (v4.5.4)
    초·중·고 외부강사 공고(홈 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 스크랩 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.5.3';
+  var APP_VERSION = '4.5.4';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -9648,7 +9648,9 @@
   function openInviteLock() {
     if (isFullMember()) { toast('지금은 모든 공고를 볼 수 있어요', 'ok', 2000); return; }
     var cur = (state.ui.inviteLock && state.ui.inviteLock.code) ? state.ui.inviteLock.code : readPendingInviteCode();
-    state.ui.inviteLock = { code: normalizeInviteCode(cur), error: '', busy: false };
+    var curCode = normalizeInviteCode(cur);
+    /* v4.5.4 · ?invite= 링크·홈 배지로 들어와 초대코드가 채워진 채 열면 환영 모드 */
+    state.ui.inviteLock = { code: curCode, error: '', busy: false, welcome: !isLoggedIn() && !!curCode };
     /* v4.5.3 · 자동 포커스 제거 (모바일 키보드가 하단 로그인 버튼을 가리지 않게) */
     renderModal();
   }
@@ -9659,6 +9661,7 @@
     if (inviteState.appliedCode && inviteState.appliedCode !== norm) inviteState.appliedCode = '';
     if (state.ui.inviteLock) {
       state.ui.inviteLock.code = norm;
+      if (!norm && state.ui.inviteLock.welcome) state.ui.inviteLock.welcome = false; /* v4.5.4 · 코드를 지우면 기본 잠금 안내로 */
       if (state.ui.inviteLock.error) {
         state.ui.inviteLock.error = '';
         var errEl = document.getElementById('inviteLockError');
@@ -9771,9 +9774,36 @@
     var logged = isLoggedIn();
     var member = isFullMember();
     var loading = !!authState.loading;
-    var applied = !!(inviteState.appliedCode && code && inviteState.appliedCode === code);
+    /* v4.5.4 · 초대 링크(?invite=)로 들어와 초대코드가 미리 채워진 비로그인 상태 = 환영 모드 */
+    var welcome = !!(lock.welcome && !logged && !member && code);
+    var applied = !welcome && !!(inviteState.appliedCode && code && inviteState.appliedCode === code);
     var err = lock.error || '';
     var buttons;
+    if (welcome) {
+      /* v4.5.4 · 환영 모달 — 자물쇠 대신 🎉, 핵심 기능 3줄, 미리 채워진 초대코드. 서버 확인 전이므로 완료 배지는 띄우지 않는다. */
+      return '<div class="modal-backdrop" data-action="close-invite-lock"></div>'
+        + '<div class="sheet invite-lock-sheet invite-welcome-sheet" id="inviteLockModal" role="dialog" aria-modal="true" aria-labelledby="inviteLockTitle">'
+        + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">초대</span>'
+        +   '<button type="button" class="icon-btn" data-action="close-invite-lock" aria-label="닫기">' + ICON.x + '</button></div>'
+        + '<div class="sheet-body invite-lock-body invite-welcome-body">'
+        +   '<div class="invite-welcome-icon" aria-hidden="true">🎉</div>'
+        +   '<h2 class="sheet-title" id="inviteLockTitle">초대받으셨어요!</h2>'
+        +   '<ul class="invite-welcome-list">'
+        +     '<li><span class="invite-welcome-emoji" aria-hidden="true">📍</span><span>내 근처 방과후·강사 공고 한 번에 모아보기</span></li>'
+        +     '<li><span class="invite-welcome-emoji" aria-hidden="true">🗓️</span><span>내 시간표와 겹치는지 미리 확인</span></li>'
+        +     '<li><span class="invite-welcome-emoji" aria-hidden="true">📄</span><span>지원서 학교명·오타 점검</span></li>'
+        +   '</ul>'
+        +   '<label class="field"><span class="field-label">초대코드</span>'
+        +     '<input type="text" class="input invite-code-input" id="inviteCodeInput" value="' + esc(code) + '" placeholder="예: AB3K9M2P" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" aria-label="초대코드"></label>'
+        +   '<p class="invite-lock-hint invite-welcome-hint" id="inviteWelcomeHint">초대코드가 미리 입력돼 있어요</p>'
+        +   '<div class="form-error" id="inviteLockError"' + (err ? '' : ' hidden') + ' role="alert">' + esc(err) + '</div>'
+        + '</div>'
+        + '<div class="sheet-foot invite-lock-foot">'
+        +   '<button type="button" class="btn btn-ghost" data-action="close-invite-lock">닫기</button>'
+        +   '<button type="button" class="btn kakao-login-btn invite-kakao-login-btn" data-action="invite-kakao-login"' + (loading ? ' disabled' : '') + '>' + (loading ? '로그인 확인 중…' : '카카오로 바로 시작하기') + '</button>'
+        + '</div>'
+        + '</div>';
+    }
     if (!logged) {
       buttons = '<button type="button" class="btn btn-ghost" data-action="close-invite-lock">닫기</button>'
         + '<button type="button" class="btn kakao-login-btn invite-kakao-login-btn" data-action="invite-kakao-login"' + (loading ? ' disabled' : '') + '>' + (loading ? '로그인 확인 중…' : '초대코드 넣고 카카오로 로그인') + '</button>';

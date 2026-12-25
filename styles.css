@@ -2855,3 +2855,25 @@ body.tab-home .main { padding: 0 16px 10px; }
 .invite-lock-hint { margin: 8px 0 4px; font-size: 14px; font-weight: 500; line-height: 1.5; color: var(--muted); word-break: keep-all; }
 .invite-lock-foot .btn { flex: 1 1 0; min-width: 0; min-height: 46px; font-weight: 800; }
 .invite-lock-foot .invite-kakao-login-btn { flex: 2.1 1 0; padding-left: 8px; padding-right: 8px; font-size: 14px; letter-spacing: -.03em; line-height: 1.25; word-break: keep-all; }
+
+/* v4.5.4 · 초대 링크(?invite=) 환영 모달 — 🎉 + 핵심 기능 3줄 + 미리 채워진 초대코드 */
+.invite-welcome-sheet .sheet-body { padding-bottom: 12px; }
+.invite-welcome-icon {
+  width: 58px; height: 58px; margin: 0 auto 8px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 32% 28%, #fff8e1 0%, #ffe08a 58%, #ffc94d 100%);
+  box-shadow: 0 6px 16px rgba(245, 158, 11, .26), inset 0 0 0 1px rgba(255, 255, 255, .55);
+  font-size: 28px; line-height: 1;
+}
+.invite-welcome-body .sheet-title { font-size: 20px; font-weight: 800; margin-bottom: 10px; }
+.invite-welcome-list { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; text-align: left; }
+.invite-welcome-list li {
+  display: flex; align-items: center; gap: 9px; padding: 8px 12px;
+  background: #f4f8ff; border: 1px solid #dfeafb; border-radius: 12px;
+  font-size: 13.5px; font-weight: 700; line-height: 1.4; letter-spacing: -.02em;
+  color: var(--ink); word-break: keep-all;
+}
+.invite-welcome-emoji { flex: none; font-size: 16px; line-height: 1; }
+.invite-welcome-body .field { margin-top: 0; }
+.invite-welcome-body .invite-code-input { background-color: #f5f9ff; border-color: #bfdbfe; color: #12335f; }
+.invite-welcome-hint { margin-top: 6px; color: #1d4ed8; font-weight: 700; }

@@ -7,8 +7,9 @@
  * v1.8.1 · 수업모아 v4.5.1(홈 바로가기 버튼 항상 활성) 앱 셸 갱신
  * v1.8.2 · 수업모아 v4.5.2(standalone에서도 홈 바로가기 버튼 유지) 앱 셸 갱신
  * v1.8.3 · 수업모아 v4.5.3(QA P0·P1 패치) 앱 셸 갱신
+ * v1.8.4 · 수업모아 v4.5.4(초대 링크 환영 모달) 앱 셸 새 버전
  */
-const VERSION = 'v1.8.3';
+const VERSION = 'v1.8.4';
 const SHELL_CACHE = 'afterschool-shell-' + VERSION;
 const DATA_CACHE = 'afterschool-data-' + VERSION;
 
