@@ -5,8 +5,10 @@
  * v1.5.3 · 새 버전이 설치되면 열려 있던 탭도 새 화면으로 한 번만 바꿔 구버전 고착을 없앱니다.
  * v1.8.0 · 수업모아 v4.5.0(초대제·미리보기 제한) 앱 셸 갱신
  * v1.8.1 · 수업모아 v4.5.1(홈 바로가기 버튼 항상 활성) 앱 셸 갱신
+ * v1.8.2 · 수업모아 v4.5.2(standalone에서도 홈 바로가기 버튼 유지) 앱 셸 갱신
+ * v1.8.3 · 수업모아 v4.5.3(QA P0·P1 패치) 앱 셸 갱신
  */
-const VERSION = 'v1.8.2';
+const VERSION = 'v1.8.3';
 const SHELL_CACHE = 'afterschool-shell-' + VERSION;
 const DATA_CACHE = 'afterschool-data-' + VERSION;
 

@@ -2664,7 +2664,7 @@ body.tab-home .main { padding: 0 16px 10px; }
 }
 
 .home-card {
-  margin-top: 53px; padding: 11px 16px 3px;
+  margin-top: 42px; padding: 11px 16px 3px;
   background: #fff; border: 1px solid #e2e8f0; border-radius: 20px;
   box-shadow: 0 10px 26px rgba(30, 64, 175, .07);
 }
@@ -2699,7 +2699,7 @@ body.tab-home .main { padding: 0 16px 10px; }
 
 .home-install-btn {
   display: flex; align-items: center; justify-content: center; gap: 10px;
-  width: 100%; margin-top: 58px; min-height: 56px; padding: 12px 16px;
+  width: 100%; margin-top: 48px; min-height: 56px; padding: 12px 16px;
   background: #1f2428; color: #fff; border: 0; border-radius: 16px;
   font-family: var(--font); font-size: clamp(16px, 5.1vw, 20px); font-weight: 800;
   letter-spacing: -.03em; line-height: 1.2; cursor: pointer;
@@ -2732,12 +2732,13 @@ body.tab-home .main { padding: 0 16px 10px; }
 .home.is-guide-open .home-os-note { display: none; }
 
 .home-os-note {
-  margin-top: 57px; padding: 8px 14px;
+  margin-top: 48px; padding: 8px 14px;
   background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px;
   color: #1e3a8a; font-size: clamp(11.5px, 3.3vw, 12.5px); font-weight: 600;
   line-height: 1.42; letter-spacing: -.025em; word-break: keep-all;
 }
 .home-os-note b { font-weight: 800; }
+.home-os-note .home-os-nw { white-space: nowrap; }
 .home-os-line { display: block; }
 
 /* 6탭 하단 바 (v4.4.6) */
@@ -2851,5 +2852,6 @@ body.tab-home .main { padding: 0 16px 10px; }
   font-size: 20px !important; font-weight: 800; letter-spacing: .12em; text-align: center;
   text-transform: uppercase; font-variant-numeric: tabular-nums;
 }
-.invite-lock-hint { margin: 8px 0 4px; font-size: 12px; font-weight: 500; line-height: 1.5; color: var(--muted); word-break: keep-all; }
+.invite-lock-hint { margin: 8px 0 4px; font-size: 14px; font-weight: 500; line-height: 1.5; color: var(--muted); word-break: keep-all; }
 .invite-lock-foot .btn { flex: 1 1 0; min-width: 0; min-height: 46px; font-weight: 800; }
+.invite-lock-foot .invite-kakao-login-btn { flex: 2.1 1 0; padding-left: 8px; padding-right: 8px; font-size: 14px; letter-spacing: -.03em; line-height: 1.25; word-break: keep-all; }

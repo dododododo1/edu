@@ -1,5 +1,5 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.5.1)
+   수업모아 — 일당백하자! · app.js (v4.5.3)
    초·중·고 외부강사 공고(홈 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 스크랩 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.5.2';
+  var APP_VERSION = '4.5.3';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -785,6 +785,9 @@
          (저장값으로 막지 않는다. 실제 앱(standalone)으로 실행 중일 때만 숨김) */
   /*   - 안드로이드 크롬: beforeinstallprompt를 저장해 두었다가 클릭 시 설치창 */
   /*   - 그 밖의 브라우저: homeShortcutGuideText() 3종 인라인 안내 문구 표시   */
+  /*   - v4.5.3 · 안드로이드 네이버 앱(또는 beforeinstallprompt 없는 안드로이드)은
+         naversearchapp://addshortcut 스킴으로 바로가기 추가를 시도하고,
+         1초 안에 열리지 않으면 기존 인라인 안내로 복귀한다                  */
   /* ------------------------------------------------------------------ */
 
   var installState = { deferredPrompt: null, accepted: false, guideOpen: false };
@@ -811,14 +814,54 @@
     return /Macintosh/i.test(ua) && Number(nav.maxTouchPoints || 0) > 1;
   }
 
+  function isAndroidDeviceUA() {
+    var ua = String((window.navigator && window.navigator.userAgent) || '');
+    return /Android/i.test(ua);
+  }
+
+  function isNaverAppUA() {
+    var ua = String((window.navigator && window.navigator.userAgent) || '');
+    return /NAVER\(inapp|NAVER\(search|NAVER_APP|naverapp/i.test(ua);
+  }
+
+  /* v4.5.3 · 안드로이드 네이버 앱 바로가기 추가 스킴 (실패하면 인라인 안내로 자동 복귀) */
+  function naverAddShortcutUrl() {
+    var base = 'https://suupmoa.vercel.app/';
+    return 'naversearchapp://addshortcut?url=' + encodeURIComponent(base)
+      + '&icon=' + encodeURIComponent(base + 'icon-192.png')
+      + '&title=' + encodeURIComponent('수업모아')
+      + '&serviceCode=suupmoa&version=7';
+  }
+
+  function tryNaverAddShortcut() {
+    var frame = null;
+    installState.guideOpen = false;
+    syncHomeInstallGuide();
+    try {
+      frame = document.createElement('iframe');
+      frame.setAttribute('aria-hidden', 'true');
+      frame.setAttribute('data-role', 'naver-addshortcut');
+      frame.tabIndex = -1;
+      frame.style.display = 'none';
+      frame.src = naverAddShortcutUrl();
+      document.body.appendChild(frame);
+    } catch (e) { frame = null; }
+    setTimeout(function () {
+      try { if (frame && frame.parentNode) frame.parentNode.removeChild(frame); } catch (e) {}
+      /* 1초 안에 앱 전환(document.hidden)이 없으면 미설치로 보고 기존 인라인 안내를 보여 준다 */
+      installState.guideOpen = !(document.hidden || document.visibilityState === 'hidden');
+      syncHomeInstallGuide();
+    }, 1000);
+  }
+
   function homeShortcutGuideText() {
     if (isInAppBrowserUA()) {
-      return "우측 메뉴(⋮ 또는 ☰) → '다른 브라우저로 열기' 후 '홈 화면에 추가'를 눌러 주세요.";
+      return "오른쪽 위 점 세 개(⋮) 또는 ≡ → '다른 브라우저로 열기'(아이폰은 'Safari로 열기') 후 '홈 화면에 추가'를 눌러 주세요.";
     }
     if (isIOSDeviceUA()) {
-      return "하단 공유 버튼(□↑) → '홈 화면에 추가'를 눌러 주세요.";
+      return "사파리 아래 공유(□↑) → '홈 화면에 추가'를 눌러 주세요.";
     }
-    return "브라우저 메뉴(⋮) → '홈 화면에 추가' 또는 '앱 설치'를 눌러 주세요.";
+    return "오른쪽 위 점 세 개(⋮) 또는 삼성 인터넷 ≡ → '홈 화면에 추가'를 눌러 주세요.";
   }
 
   function syncHomeInstallGuide() {
@@ -834,6 +877,11 @@
   }
 
   function onHomeInstallClick() {
+    /* v4.5.3 · 안드로이드 네이버 앱은 네이버 바로가기 추가 스킴을 먼저 호출 */
+    if (isAndroidDeviceUA() && isNaverAppUA()) {
+      tryNaverAddShortcut();
+      return;
+    }
     var dp = installState.deferredPrompt;
     if (dp && typeof dp.prompt === 'function') {
       installState.deferredPrompt = null;
@@ -855,6 +903,11 @@
           }
         }).catch(function () {});
       }
+      return;
+    }
+    /* v4.5.3 · beforeinstallprompt가 없는 안드로이드는 네이버 스킴을 시도하고, 안 열리면 1초 뒤 인라인 안내로 복귀 */
+    if (isAndroidDeviceUA()) {
+      tryNaverAddShortcut();
       return;
     }
     installState.guideOpen = !installState.guideOpen;
@@ -2400,8 +2453,10 @@
       +   '<button type="button" class="home-install-guide-close" data-action="close-home-install-guide">닫기</button>'
       + '</div>'
       + '<div class="home-os-note" id="homeOsNote">'
-      +   '<span class="home-os-line"><span class="home-os-emoji" aria-hidden="true">📱</span> <b>갤럭시</b> 바탕화면에 안 보이면 <b>앱 모아둔 곳</b>에서 길게 눌러 꺼내세요.</span>'
-      +   '<span class="home-os-line"><span class="home-os-emoji" aria-hidden="true">🍎</span> <b>아이폰</b> 바탕화면에 바로 생겨요.</span>'
+      +   '<span class="home-os-line"><span class="home-os-emoji" aria-hidden="true">📱</span> <b>갤럭시</b> 오른쪽 위 점 세 개(⋮) → <b class="home-os-nw">홈 화면에 추가</b></span>'
+      +   '<span class="home-os-line"><span class="home-os-emoji" aria-hidden="true">🌐</span> <b>삼성 인터넷</b> ≡ → <b class="home-os-nw">홈 화면에 추가</b></span>'
+      +   '<span class="home-os-line"><span class="home-os-emoji" aria-hidden="true">🍎</span> <b>아이폰</b> 공유(□↑) → <b class="home-os-nw">홈 화면에 추가</b></span>'
+      +   '<span class="home-os-line"><span class="home-os-emoji" aria-hidden="true">💬</span> <b>카톡</b>에서 열면 오른쪽 위 ⋮ → <b class="home-os-nw">Safari로 열기</b></span>'
       + '</div>';
     html += '</div>';
     return html;
@@ -2530,12 +2585,14 @@
     }
 
     /* v4.4 · 상위 10장만 먼저 보여 주고 ‘더 보기 (N건)’ 버튼으로 펼침 */
-    /* v4.5.0 · 비로그인·미초대(미리보기 제한)는 최신 10건만 정상 노출 + 흐림 카드·잠금 안내 */
+    /* v4.5.0 · 비로그인·미초대(미리보기 제한)는 10건만 정상 노출 + 흐림 카드·잠금 안내 */
+    /* v4.5.3 · 결과가 10건 이하면 흐림·잠금 카드를 붙이지 않고 모든 카드를 그대로 보여 준다 */
     var REC_LIMIT = INVITE_FREE_LIMIT;
     var restricted = isPreviewRestricted();
-    var recShowAll = restricted ? false : !!state.ui.recShowAll;
+    var recLimited = restricted && recs.length > REC_LIMIT;
+    var recShowAll = restricted ? !recLimited : !!state.ui.recShowAll;
     var shownRecs = recShowAll ? recs : recs.slice(0, REC_LIMIT);
-    var recTail = restricted ? invitePreviewTailHTML(recs.slice(REC_LIMIT, REC_LIMIT + INVITE_BLUR_COUNT).map(function (r) { return r.p; })) : '';
+    var recTail = recLimited ? invitePreviewTailHTML(recs.slice(REC_LIMIT, REC_LIMIT + INVITE_BLUR_COUNT).map(function (r) { return r.p; })) : '';
     html += '<div class="result-bar"><span class="result-count">추천 공고 <b>' + recs.length + '</b>건</span>'
       + '<span class="result-hint">점수순 · 진행 중 공고만</span></div>'
       + '<div class="card-list" id="recommendList">' + shownRecs.map(function (r) {
@@ -2745,12 +2802,14 @@
     var f = state.ui.filters;
     var now = new Date();
     var items = filteredPostings();
-    /* v4.5.0 · 비로그인·미초대(미리보기 제한)는 최신 10건만 정상 카드 + 흐림 카드·잠금 안내 */
+    /* v4.5.0 · 비로그인·미초대(미리보기 제한)는 10건만 정상 카드 + 흐림 카드·잠금 안내 */
+    /* v4.5.3 · 결과가 10건 이하면 흐림·잠금 카드를 붙이지 않고 모든 카드를 그대로 보여 준다 */
     var restricted = isPreviewRestricted();
-    var shownItems = restricted ? items.slice(0, INVITE_FREE_LIMIT) : items;
+    var limited = restricted && items.length > INVITE_FREE_LIMIT;
+    var shownItems = limited ? items.slice(0, INVITE_FREE_LIMIT) : items;
     list.innerHTML = items.length
       ? shownItems.map(function (p) { return renderPostingCard(p, { now: now }); }).join('')
-        + (restricted ? invitePreviewTailHTML(items.slice(INVITE_FREE_LIMIT, INVITE_FREE_LIMIT + INVITE_BLUR_COUNT)) : '')
+        + (limited ? invitePreviewTailHTML(items.slice(INVITE_FREE_LIMIT, INVITE_FREE_LIMIT + INVITE_BLUR_COUNT)) : '')
       : postingsEmptyHTML();
 
     var totalHidden = state.postings.filter(function (p) { return p.hiddenByDefault; }).length;
@@ -9429,6 +9488,7 @@
     usedCount: 0,
     redeemBusy: false,
     autoRedeemTried: '',
+    appliedCode: '',     /* v4.5.3 · 서버(redeem ok)에서 확인된 초대코드만 기록 */
     error: '',
     lastCopiedLink: ''
   };
@@ -9494,6 +9554,7 @@
     inviteState.usedCount = 0;
     inviteState.redeemBusy = false;
     inviteState.autoRedeemTried = '';
+    inviteState.appliedCode = '';
     inviteState.error = '';
   }
 
@@ -9588,16 +9649,14 @@
     if (isFullMember()) { toast('지금은 모든 공고를 볼 수 있어요', 'ok', 2000); return; }
     var cur = (state.ui.inviteLock && state.ui.inviteLock.code) ? state.ui.inviteLock.code : readPendingInviteCode();
     state.ui.inviteLock = { code: normalizeInviteCode(cur), error: '', busy: false };
+    /* v4.5.3 · 자동 포커스 제거 (모바일 키보드가 하단 로그인 버튼을 가리지 않게) */
     renderModal();
-    try {
-      var inp = document.getElementById('inviteCodeInput');
-      if (inp && !inp.value) inp.focus();
-    } catch (e) {}
   }
 
   function onInviteCodeInput(el) {
     var norm = normalizeInviteCode(el.value);
     if (el.value !== norm) el.value = norm;
+    if (inviteState.appliedCode && inviteState.appliedCode !== norm) inviteState.appliedCode = '';
     if (state.ui.inviteLock) {
       state.ui.inviteLock.code = norm;
       if (state.ui.inviteLock.error) {
@@ -9680,6 +9739,7 @@
         inviteState.isMember = true;
         inviteState.known = true;
         inviteState.tableMissing = false;
+        inviteState.appliedCode = code; /* v4.5.3 · 서버 확인 완료된 코드만 '적용됐어요' 표시 */
         savePendingInviteCode('');
         inviteState.autoRedeemTried = '';
         state.ui.inviteLock = null;
@@ -9711,12 +9771,12 @@
     var logged = isLoggedIn();
     var member = isFullMember();
     var loading = !!authState.loading;
-    var pending = !!readPendingInviteCode();
+    var applied = !!(inviteState.appliedCode && code && inviteState.appliedCode === code);
     var err = lock.error || '';
     var buttons;
     if (!logged) {
       buttons = '<button type="button" class="btn btn-ghost" data-action="close-invite-lock">닫기</button>'
-        + '<button type="button" class="btn kakao-login-btn" data-action="invite-kakao-login"' + (loading ? ' disabled' : '') + '>' + (loading ? '로그인 확인 중…' : '카카오로 로그인') + '</button>';
+        + '<button type="button" class="btn kakao-login-btn invite-kakao-login-btn" data-action="invite-kakao-login"' + (loading ? ' disabled' : '') + '>' + (loading ? '로그인 확인 중…' : '초대코드 넣고 카카오로 로그인') + '</button>';
     } else if (member) {
       buttons = '<button type="button" class="btn btn-ghost btn-block" data-action="close-invite-lock">닫기</button>';
     } else {
@@ -9730,7 +9790,7 @@
       + '<div class="sheet-body invite-lock-body">'
       +   '<div class="invite-lock-icon" aria-hidden="true">🔒</div>'
       +   '<h2 class="sheet-title" id="inviteLockTitle">지인에게 초대받으면 전체 공고와 상세 정보를 볼 수 있어요</h2>'
-      +   (pending ? '<p class="invite-applied-badge" id="inviteAppliedBadge">초대코드가 적용됐어요</p>' : '')
+      +   (applied ? '<p class="invite-applied-badge" id="inviteAppliedBadge">초대코드가 적용됐어요</p>' : '')
       +   '<label class="field"><span class="field-label">초대코드</span>'
       +     '<input type="text" class="input invite-code-input" id="inviteCodeInput" value="' + esc(code) + '" placeholder="예: AB3K9M2P" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" aria-label="초대코드"></label>'
       +   '<p class="invite-lock-hint">' + (logged ? '초대코드를 넣고 ‘초대코드 확인하기’를 눌러 주세요.' : '초대코드를 넣고 카카오로 로그인하면 바로 확인돼요.') + '</p>'
@@ -9755,7 +9815,7 @@
       + '<div class="invite-blur-stack" aria-hidden="true">' + blur + '</div>'
       + '<div class="invite-lock-card" id="inviteLockCard" role="note">'
       +   '<h3 class="invite-lock-title">🔒 지인에게 초대받으면 전체 공고를 볼 수 있어요</h3>'
-      +   '<p class="invite-lock-sub">지금은 최신 10건만 미리 볼 수 있어요.</p>'
+      +   '<p class="invite-lock-sub">지금은 공고 10건까지만 미리 볼 수 있어요.</p>'
       +   '<button type="button" class="btn btn-primary btn-block invite-lock-btn" data-action="open-invite-lock">초대코드 입력 / 카카오 로그인</button>'
       + '</div>'
       + '</div>';
@@ -9765,7 +9825,7 @@
     if (!isPreviewRestricted()) return '';
     if (!readPendingInviteCode()) return '';
     return '<button type="button" class="invite-home-badge" id="inviteHomeBadge" data-action="open-invite-lock">'
-      + '<span aria-hidden="true">🎟️</span> 초대코드가 적용됐어요 <b>확인하기</b></button>';
+      + '<span aria-hidden="true">🎟️</span> 받은 초대코드 <b>확인하기</b></button>';
   }
 
   /* 설정 탭 상단 ‘내 초대권’ (로그인 정회원에게만 노출) */
