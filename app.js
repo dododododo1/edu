@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.5.1';
+  var APP_VERSION = '4.5.2';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -2389,22 +2389,20 @@
       +   homeCardRowHTML({ icon: '📄', title: '지원서 학교명·오타 점검', sub: '내기 전에 한 번에 확인해요', tab: 'postings', hint: 'appcheck' })
       + '</div>';
     html += inviteHomeBadgeHTML();
-    /* v4.5.1 · 브라우저 탭에서는 저장값과 관계없이 항상 활성 버튼을 보여 주고,
-       실제 앱(standalone)으로 실행 중일 때만 버튼을 숨긴다 */
-    if (!isStandaloneMode()) {
-      html += '<button type="button" class="home-install-btn" id="homeInstallBtn" data-action="home-install-add" aria-expanded="' + (installState.guideOpen ? 'true' : 'false') + '">'
-        + '<span class="home-install-label">수업모아 바로가기 추가</span>'
-        + '<span class="home-install-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v14"/><path d="M6 13l6 6 6-6"/></svg></span>'
-        + '</button>'
-        + '<div class="home-install-guide" id="homeInstallGuide" role="status" aria-live="polite"' + (installState.guideOpen ? '' : ' hidden') + '>'
-        +   '<span class="home-install-guide-text" id="homeInstallGuideText">' + esc(homeShortcutGuideText()) + '</span>'
-        +   '<button type="button" class="home-install-guide-close" data-action="close-home-install-guide">닫기</button>'
-        + '</div>'
-        + '<div class="home-os-note" id="homeOsNote">'
-        +   '<span class="home-os-line"><span class="home-os-emoji" aria-hidden="true">📱</span> <b>갤럭시</b> 바탕화면에 안 보이면 <b>앱 모아둔 곳</b>에서 길게 눌러 꺼내세요.</span>'
-        +   '<span class="home-os-line"><span class="home-os-emoji" aria-hidden="true">🍎</span> <b>아이폰</b> 바탕화면에 바로 생겨요.</span>'
-        + '</div>';
-    }
+    /* v4.5.2 · 도도님 지시: 일반 브라우저든 설치된 앱(standalone)이든
+       수업모아 바로가기 추가 버튼과 OS 안내는 항상 노출한다 */
+    html += '<button type="button" class="home-install-btn" id="homeInstallBtn" data-action="home-install-add" aria-expanded="' + (installState.guideOpen ? 'true' : 'false') + '">'
+      + '<span class="home-install-label">수업모아 바로가기 추가</span>'
+      + '<span class="home-install-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v14"/><path d="M6 13l6 6 6-6"/></svg></span>'
+      + '</button>'
+      + '<div class="home-install-guide" id="homeInstallGuide" role="status" aria-live="polite"' + (installState.guideOpen ? '' : ' hidden') + '>'
+      +   '<span class="home-install-guide-text" id="homeInstallGuideText">' + esc(homeShortcutGuideText()) + '</span>'
+      +   '<button type="button" class="home-install-guide-close" data-action="close-home-install-guide">닫기</button>'
+      + '</div>'
+      + '<div class="home-os-note" id="homeOsNote">'
+      +   '<span class="home-os-line"><span class="home-os-emoji" aria-hidden="true">📱</span> <b>갤럭시</b> 바탕화면에 안 보이면 <b>앱 모아둔 곳</b>에서 길게 눌러 꺼내세요.</span>'
+      +   '<span class="home-os-line"><span class="home-os-emoji" aria-hidden="true">🍎</span> <b>아이폰</b> 바탕화면에 바로 생겨요.</span>'
+      + '</div>';
     html += '</div>';
     return html;
   }
