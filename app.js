@@ -1,5 +1,5 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.6.0)
+   수업모아 — 일당백하자! · app.js (v4.6.1)
    초·중·고 외부강사 공고(홈 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 스크랩 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.6.0';
+  var APP_VERSION = '4.6.1';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -1567,7 +1567,7 @@
       var day = Number(s.day);
       var st = parseTimeToMin(s.start), en = parseTimeToMin(s.end);
       if (!(day >= 1 && day <= 7) || st === null || en === null || en <= st) return;
-      out.push({ day: day, start: s.start, end: s.end });
+      out.push({ day: day, start: s.start, end: s.end, vacNote: schedVacationText(s) });
     });
     return out;
   }
@@ -1596,7 +1596,7 @@
             ev: null, virtual: true, postingId: p.id, id: p.id, ymd: ymd, day: day,
             start: s.start, end: s.end, vacation: false, evType: 'class',
             school: displaySchoolName(p) || '학교', subject: defaultSubject(p),
-            note: p.title || '', term: 'semester'
+            note: p.title || '', term: 'semester', vacNote: s.vacNote || ''
           });
         });
       });
@@ -2190,6 +2190,18 @@
     var st = parseTimeToMin(s.start), en = parseTimeToMin(s.end);
     return st !== null && en !== null && en > st;
   }
+  /* v4.6.1 · 방학 시간 표시 — vacationStart/vacationEnd(또는 vacationNote)가 있을 때만 '방학: 09:30~10:50'.
+     둘 다 없는 기존 공고는 빈 문자열이라 화면에 아무것도 더하지 않는다. */
+  function schedVacationText(s) {
+    if (!s) return '';
+    var vs = (s.vacationStart !== null && s.vacationStart !== undefined) ? String(s.vacationStart).trim() : '';
+    var ve = (s.vacationEnd !== null && s.vacationEnd !== undefined) ? String(s.vacationEnd).trim() : '';
+    var note = (s.vacationNote !== null && s.vacationNote !== undefined) ? String(s.vacationNote).trim() : '';
+    if (vs && ve) return '방학: ' + vs + '~' + ve;
+    if (note) return '방학: ' + note;
+    if (vs || ve) return '방학: ' + (vs || '?') + '~' + (ve || '?');
+    return '';
+  }
 
   function shortLevelLabel(level) {
     if (!level) return '';
@@ -2224,10 +2236,13 @@
       if (!s) return;
       var dayOk = schedHasDay(s);
       var timeOk = schedHasTime(s);
-      if (dayOk && timeOk) parts.push(DAY_NAMES[Number(s.day)] + ' ' + s.start + '~' + s.end);
-      else if (dayOk && !timeOk) parts.push(DAY_NAMES[Number(s.day)] + ' · 시간 확인 필요');
-      else if (!dayOk && timeOk) parts.push('요일 확인 · ' + s.start + '~' + s.end);
-      else parts.push('시간 확인 필요');
+      var vacTxt = schedVacationText(s);
+      var base;
+      if (dayOk && timeOk) base = DAY_NAMES[Number(s.day)] + ' ' + s.start + '~' + s.end;
+      else if (dayOk && !timeOk) base = DAY_NAMES[Number(s.day)] + ' · 시간 확인 필요';
+      else if (!dayOk && timeOk) base = '요일 확인 · ' + s.start + '~' + s.end;
+      else base = '시간 확인 필요';
+      parts.push(vacTxt ? (base + ' (' + vacTxt + ')') : base);
     });
     return parts.join(', ') || '시간표 미기재';
   }
@@ -3672,7 +3687,8 @@
         var schoolLabel = shortSchool(e.school);
         var inner = '<span class="tt-ev-time">' + esc(hasTime ? timeTxt : '종일') + '</span>'
           + '<span class="tt-ev-school">' + tagHTML + '<span class="tt-ev-sname">' + esc(schoolLabel) + '</span></span>'
-          + (e.subject ? '<span class="tt-ev-subject">' + esc(e.subject) + '</span>' : '');
+          + (e.subject ? '<span class="tt-ev-subject">' + esc(e.subject) + '</span>' : '')
+          + (e.vacNote ? '<span class="tt-ev-vac">' + esc(e.vacNote) + '</span>' : '');
         var ampm = am ? '오전' : '오후';
         if (e.example) {
           var exAria = (e.tag ? e.tag + ' ' : '') + fmtYmdMdDow(e.ymd) + ' '
@@ -3684,7 +3700,8 @@
         var vacTxt = e.vacation ? '방학 ' : '';
         var aria = (e.virtual ? '미리 보기 ' : '') + fmtYmdMdDow(e.ymd) + ' '
           + (hasTime ? ((e.start && e.end ? (ampm + ' ' + e.start + '부터 ' + e.end + '까지') : timeTxt)) : '종일')
-          + ', ' + virtTxt + vacTxt + (e.school || '수업') + (e.subject ? ', ' + e.subject : '') + (e.ev && e.ev.kind === 'single' ? ', 단발' : '');
+          + ', ' + virtTxt + vacTxt + (e.school || '수업') + (e.subject ? ', ' + e.subject : '')
+          + (e.vacNote ? ', ' + e.vacNote : '') + (e.ev && e.ev.kind === 'single' ? ', 단발' : '');
         var action = e.virtual ? 'open-detail' : 'edit-event';
         var dataId = e.virtual ? e.postingId : e.id;
         return '<button type="button" class="' + cls + '" data-action="' + action + '" data-id="' + esc(dataId) + '" data-ymd="' + esc(e.ymd) + '" aria-label="' + esc(aria) + '" title="' + esc(aria) + '">' + inner + '</button>';
@@ -4348,10 +4365,12 @@
         var cls = timeKnown ? ampm : 'unknown';
         var dayTxt = dayKnown ? DAY_NAMES[Number(s.day)] + '요일' : '요일 확인 필요';
         var timeTxt = timeKnown ? (s.start + ' ~ ' + s.end) : '시간 확인 필요';
+        var vacTxt = schedVacationText(s);
         return '<div class="sched-item ' + cls + '">'
           + '<span class="s-day">' + esc(dayTxt) + '</span>'
           + '<span class="s-time' + (timeKnown ? '' : ' is-unknown') + '">' + esc(timeTxt) + '</span>'
           + (timeKnown ? '<span class="ampm-badge ' + ampm + '">' + (ampm === 'am' ? '오전' : '오후') + '</span>' : '')
+          + (vacTxt ? '<span class="s-vac">' + esc(vacTxt) + '</span>' : '')
           + (s.note ? '<span class="s-note">' + esc(s.note) + '</span>' : '')
           + '</div>';
       }).join('') + '</div>';
@@ -4482,6 +4501,8 @@
           var timeKnown = schedHasTime(s);
           var label = (dayKnown ? DAY_NAMES[Number(s.day)] + '요일' : '요일 확인 필요')
             + ' · ' + (timeKnown ? (s.start + '~' + s.end) : '시간 확인 필요');
+          var vacChip = schedVacationText(s);
+          if (vacChip) label += ' (' + vacChip + ')';
           return '<button type="button" class="chip small' + (i === d.preset ? ' on' : '') + '" data-action="detail-preset" data-idx="' + i + '">' + esc(label) + '</button>';
         }).join('') + '</div></div>';
     }
