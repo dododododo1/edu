@@ -1,5 +1,5 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.4.6)
+   수업모아 — 일당백하자! · app.js (v4.5.0)
    초·중·고 외부강사 공고(홈 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 스크랩 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.4.6';
+  var APP_VERSION = '4.5.0';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -33,6 +33,9 @@
   var LS_ONBOARD = 'suupmoa.onboarded.v1';
   var LS_SETUP_DONE = 'suupmoa.setupDone.v1';
   var LS_INSTALL_SPLASH = 'suupmoa.installSplash.v1';
+  var LS_PENDING_INVITE = 'suupmoa.pendingInviteCode.v1';
+  var INVITE_FREE_LIMIT = 10; /* v4.5.0 · 미리보기 제한: 정상 카드 10건 */
+  var INVITE_BLUR_COUNT = 3;  /* v4.5.0 · 흐림 미리보기 카드 최대 3건 */
   var INSTALL_SPLASH_ICON = './icon-192.png';
   var SUBJECT_GROUPS_URL = './data/subject-groups.json';
 
@@ -708,6 +711,7 @@
       errorReport: null,
       resultDates: null,
       loginPrompt: null,
+      inviteLock: null, /* v4.5.0 · 초대 잠금 모달 { code, error, busy } */
       detailId: null,
       detailAdd: false,
       detailDraft: null,
@@ -2402,6 +2406,7 @@
       +   homeCardRowHTML({ icon: '📍', title: '내 근처 학교 공고 모아보기', sub: '전국 방과후·강사 공고 ' + fmtNum(total) + '건', tab: 'postings' })
       +   homeCardRowHTML({ icon: '📄', title: '지원서 학교명·오타 점검', sub: '내기 전에 한 번에 확인해요', tab: 'postings', hint: 'appcheck' })
       + '</div>';
+    html += inviteHomeBadgeHTML();
     if (added) {
       /* 이미 홈 화면에 추가해 열었으면 버튼을 '✓ 추가 완료' 비활성으로 두고 설치 안내는 뺀다 */
       html += '<button type="button" class="home-install-btn is-done" id="homeInstallBtn" disabled aria-disabled="true">'
@@ -2547,18 +2552,21 @@
     }
 
     /* v4.4 · 상위 10장만 먼저 보여 주고 ‘더 보기 (N건)’ 버튼으로 펼침 */
-    var REC_LIMIT = 10;
-    var recShowAll = !!state.ui.recShowAll;
+    /* v4.5.0 · 비로그인·미초대(미리보기 제한)는 최신 10건만 정상 노출 + 흐림 카드·잠금 안내 */
+    var REC_LIMIT = INVITE_FREE_LIMIT;
+    var restricted = isPreviewRestricted();
+    var recShowAll = restricted ? false : !!state.ui.recShowAll;
     var shownRecs = recShowAll ? recs : recs.slice(0, REC_LIMIT);
+    var recTail = restricted ? invitePreviewTailHTML(recs.slice(REC_LIMIT, REC_LIMIT + INVITE_BLUR_COUNT).map(function (r) { return r.p; })) : '';
     html += '<div class="result-bar"><span class="result-count">추천 공고 <b>' + recs.length + '</b>건</span>'
       + '<span class="result-hint">점수순 · 진행 중 공고만</span></div>'
       + '<div class="card-list" id="recommendList">' + shownRecs.map(function (r) {
         return renderRecommendCard(r, now);
-      }).join('') + '</div>';
-    if (recs.length > shownRecs.length) {
+      }).join('') + recTail + '</div>';
+    if (!restricted && recs.length > shownRecs.length) {
       var remain = recs.length - shownRecs.length;
       html += '<button type="button" class="btn btn-ghost btn-block more-recs-btn" data-action="recommend-show-more">더 보기 (' + remain + '건)</button>';
-    } else if (recShowAll && recs.length > REC_LIMIT) {
+    } else if (!restricted && recShowAll && recs.length > REC_LIMIT) {
       html += '<p class="rec-end-note">추천 공고 ' + recs.length + '건을 모두 보여 주고 있어요.</p>';
     }
 
@@ -2759,8 +2767,12 @@
     var f = state.ui.filters;
     var now = new Date();
     var items = filteredPostings();
+    /* v4.5.0 · 비로그인·미초대(미리보기 제한)는 최신 10건만 정상 카드 + 흐림 카드·잠금 안내 */
+    var restricted = isPreviewRestricted();
+    var shownItems = restricted ? items.slice(0, INVITE_FREE_LIMIT) : items;
     list.innerHTML = items.length
-      ? items.map(function (p) { return renderPostingCard(p, { now: now }); }).join('')
+      ? shownItems.map(function (p) { return renderPostingCard(p, { now: now }); }).join('')
+        + (restricted ? invitePreviewTailHTML(items.slice(INVITE_FREE_LIMIT, INVITE_FREE_LIMIT + INVITE_BLUR_COUNT)) : '')
       : postingsEmptyHTML();
 
     var totalHidden = state.postings.filter(function (p) { return p.hiddenByDefault; }).length;
@@ -3775,6 +3787,9 @@
     var html = '<section class="section-head"><h1 class="page-title">설정</h1>'
       + '<p class="page-sub">맞춤 추천 조건</p></section>'
       + (state.postingsError ? errorBannerHTML('공고 데이터를 불러오지 못했어요.', state.postingsError) : '');
+
+    /* v4.5.0 · 설정 탭 상단 — 내 초대권 (로그인 정회원에게만) */
+    html += inviteCardHTML();
 
     /* v4.4.6 · 첫 방문은 홈 탭에서 시작 — 설정 조건을 아직 안 골랐으면 설정 안내 */
     if (!isSetupDone()) {
@@ -4850,7 +4865,7 @@
   }
 
   function isAnyModalOpen() {
-    return !!(state.ui.onboarding || state.ui.confirm || state.ui.eventForm || state.ui.watchlinksOpen || state.ui.draftHelper || state.ui.icsPreview || state.ui.icsGuide || state.ui.detailId || state.ui.errorReport || state.ui.resultDates || state.ui.loginPrompt || state.ui.timetableWide);
+    return !!(state.ui.onboarding || state.ui.confirm || state.ui.eventForm || state.ui.watchlinksOpen || state.ui.draftHelper || state.ui.icsPreview || state.ui.icsGuide || state.ui.detailId || state.ui.errorReport || state.ui.resultDates || state.ui.loginPrompt || state.ui.timetableWide || state.ui.inviteLock);
   }
 
   var modalHistoryActive = false;
@@ -4884,6 +4899,7 @@
     state.ui.errorReport = null;
     state.ui.resultDates = null;
     state.ui.loginPrompt = null;
+    state.ui.inviteLock = null;
     state.ui.timetableWide = false;
     state.ui.detailId = null;
     state.ui.detailAdd = false;
@@ -4904,6 +4920,7 @@
     if (state.ui.errorReport) html = renderErrorReportModal();
     else if (state.ui.resultDates) html = renderResultDatesModal();
     else if (state.ui.loginPrompt) html = renderLoginPromptModal();
+    else if (state.ui.inviteLock) html = renderInviteLockModal();
     else if (state.ui.onboarding) html = renderOnboardingModal();
     else if (state.ui.confirm) html = renderConfirmModal();
     else if (state.ui.eventForm) html = renderEventFormModal();
@@ -5007,6 +5024,7 @@
     state.ui.errorReport = null;
     state.ui.resultDates = null;
     state.ui.loginPrompt = null;
+    state.ui.inviteLock = null;
     state.ui.calMenuOpen = false;
     state.ui.timetableWide = false;
     state.ui.recShowAll = false;
@@ -8813,6 +8831,13 @@
     },
     'close-login-prompt': function () { state.ui.loginPrompt = null; renderModal(); },
     'login-prompt-kakao': function () { onAuthKakaoLogin(); },
+    /* v4.5.0 · 초대코드 잠금 모달 · 내 초대권 */
+    'open-invite-lock': function () { openInviteLock(); },
+    'close-invite-lock': function () { state.ui.inviteLock = null; renderModal(); },
+    'invite-redeem': function () { onInviteRedeemClick(); },
+    'invite-kakao-login': function () { onInviteKakaoLoginClick(); },
+    'invite-copy-link': function () { onInviteCopyLink(); },
+    'invite-share': function () { onInviteShare(); },
     'onboarding-start': function () { dismissOnboarding(true); },
     'onboarding-close': function () { dismissOnboarding(false); },
     'onboarding-add-lesson': function () { startWithAddLesson(); },
@@ -8843,7 +8868,11 @@
     'close-ics-preview': function () { state.ui.icsPreview = null; renderModal(); },
     'ics-apply': function () { icsApplyPreview(); },
     'reload-data': function () { loadData(); },
-    'open-detail': function (el) { openDetail(el.getAttribute('data-id')); },
+    'open-detail': function (el) {
+      /* v4.5.0 · 비로그인·미초대는 상세 정보 대신 초대 잠금 모달 */
+      if (isPreviewRestricted()) { openInviteLock(); return; }
+      openDetail(el.getAttribute('data-id'));
+    },
     'close-modal': function () { closeModal(); },
     'toggle-scrap': function (el) { if (!requireLogin()) return; toggleScrapAction(el.getAttribute('data-id')); },
     'scrap-filter': function (el) {
@@ -9116,6 +9145,7 @@
       if (state.ui.resultDates) { state.ui.resultDates = null; renderModal(); return; }
       if (state.ui.errorReport) { state.ui.errorReport = null; renderModal(); return; }
       if (state.ui.loginPrompt) { state.ui.loginPrompt = null; renderModal(); return; }
+      if (state.ui.inviteLock) { state.ui.inviteLock = null; renderModal(); return; }
       if (state.ui.watchlinksOpen) { state.ui.watchlinksOpen = false; renderModal(); return; }
       if (state.ui.draftHelper) { state.ui.draftHelper = null; renderModal(); return; }
       if (state.ui.timetableWide) { state.ui.timetableWide = false; renderModal(); return; }
@@ -9152,6 +9182,7 @@
       return;
     }
     if (t.id === 'addressSearch') { state.ui.addressQuery = t.value; return; }
+    if (t.id === 'inviteCodeInput') { onInviteCodeInput(t); return; }
     if (t.id === 'errorReportMsg' && state.ui.errorReport) { state.ui.errorReport.message = t.value; return; }
     if (t.id === 'ef-auto') { if (state.ui.eventForm) state.ui.eventForm.autoText = t.value; return; }
     if (t.id === 'ef-file') return;
@@ -9305,6 +9336,7 @@
       if (t.id === 'schoolSearch') { ev.preventDefault(); return; }
       if (t.id === 'dongSearch') { ev.preventDefault(); applyDongQuery(); return; }
       if (t.id === 'addressSearch') { ev.preventDefault(); applyAddressQuery(); return; }
+      if (t.id === 'inviteCodeInput') { ev.preventDefault(); onInviteRedeemClick(); return; }
     }
   });
 
@@ -9397,6 +9429,448 @@
       +   '<button type="button" class="btn btn-ghost" data-action="close-login-prompt">닫기</button>'
       +   '<button type="button" class="btn kakao-login-btn" data-action="login-prompt-kakao"' + (loading ? ' disabled' : '') + '>' + (loading ? '로그인 확인 중…' : '카카오로 로그인') + '</button>'
       + '</div></div>';
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* v4.5.0 · 초대제 + 미리보기 제한 + 초대 보상 3일 무료권                */
+  /*   - 비로그인 / 로그인해도 초대 전(is_member=false) → 미리보기 제한      */
+  /*   - 초대코드는 카카오 로그인 전후로 이어지도록 localStorage에 임시 저장  */
+  /*   - 남은 초대 장수는 숫자 배지만 조용히 표시 (설명 문구 없음)          */
+  /* ------------------------------------------------------------------ */
+
+  var inviteState = {
+    loading: false,
+    loadingFor: '',
+    loaded: false,
+    known: false,          /* RPC 응답으로 is_member 여부를 확인했는지 */
+    tableMissing: false,   /* SQL 미적용(404/PGRST205) 안전 처리 */
+    code: '',
+    remaining: 0,
+    isMember: false,
+    proExpiresAt: null,
+    usedCount: 0,
+    redeemBusy: false,
+    autoRedeemTried: '',
+    error: '',
+    lastCopiedLink: ''
+  };
+
+  var INVITE_ERR_TEXT = {
+    invalid_code: '올바르지 않은 초대코드예요. 다시 확인해 주세요.',
+    no_remaining: '이 초대권은 모두 사용됐어요. 다른 지인에게 초대를 받아 주세요.',
+    self_invite: '본인 초대코드는 사용할 수 없어요.'
+  };
+  var INVITE_ERR_DEFAULT = '초대코드를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.';
+
+  function normalizeInviteCode(v) {
+    return String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  }
+  function readPendingInviteCode() {
+    try { return normalizeInviteCode(localStorage.getItem(LS_PENDING_INVITE) || ''); } catch (e) { return ''; }
+  }
+  function savePendingInviteCode(code) {
+    var c = normalizeInviteCode(code);
+    try {
+      if (c) localStorage.setItem(LS_PENDING_INVITE, c);
+      else localStorage.removeItem(LS_PENDING_INVITE);
+    } catch (e) {}
+  }
+  function inviteRedeemErrorMessage(code) {
+    var k = String(code || '');
+    return INVITE_ERR_TEXT[k] || INVITE_ERR_DEFAULT;
+  }
+  function isMissingInviteTableError(err) {
+    if (!err) return false;
+    var code = String(err.code || err.error_code || '');
+    var msg = String(err.message || '') + ' ' + String(err.details || '') + ' ' + String(err.hint || '');
+    if (code === 'PGRST205' || code === 'PGRST202' || code === '42P01' || code === '42883' || code === '404') return true;
+    if (err.status === 404) return true;
+    if (/could not find the (table|function)|schema cache|does not exist|not found/i.test(msg)) return true;
+    return false;
+  }
+
+  /* 접근 제어: 정회원이면 전체 열람, 비로그인·미초대면 미리보기 제한 */
+  function isFullMember() {
+    if (!isLoggedIn()) return false;
+    if (inviteState.tableMissing) return true; /* SQL 미적용 시 기존 로그인 사용자만 임시 허용 */
+    if (inviteState.isMember === true) return true;
+    if (!inviteState.known) return true;       /* 확인 전·일시 오류 시 기존 로그인 사용자를 막지 않음 */
+    return false;
+  }
+  function isPreviewRestricted() {
+    if (!isLoggedIn()) return true;
+    if (inviteState.tableMissing) return false;
+    return inviteState.known && inviteState.isMember !== true;
+  }
+
+  function resetInviteState() {
+    inviteState.loading = false;
+    inviteState.loadingFor = '';
+    inviteState.loaded = false;
+    inviteState.known = false;
+    inviteState.tableMissing = false;
+    inviteState.code = '';
+    inviteState.remaining = 0;
+    inviteState.isMember = false;
+    inviteState.proExpiresAt = null;
+    inviteState.usedCount = 0;
+    inviteState.redeemBusy = false;
+    inviteState.autoRedeemTried = '';
+    inviteState.error = '';
+  }
+
+  function applyInviteStateData(data) {
+    if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { data = null; } }
+    if (Array.isArray(data)) data = data.length ? data[0] : null;
+    if (!data || typeof data !== 'object') return;
+    if (typeof data.code === 'string' && data.code) inviteState.code = normalizeInviteCode(data.code);
+    var rc = Number(data.remaining_count);
+    if (isFinite(rc)) inviteState.remaining = Math.max(0, Math.floor(rc));
+    if (data.is_member === true || data.is_member === 'true' || data.is_member === 1) inviteState.isMember = true;
+    else if (data.is_member === false || data.is_member === 'false' || data.is_member === 0) inviteState.isMember = false;
+    inviteState.proExpiresAt = data.pro_expires_at ? String(data.pro_expires_at) : null;
+    var uc = Number(data.used_count);
+    inviteState.usedCount = (isFinite(uc) && uc > 0) ? Math.floor(uc) : 0;
+    inviteState.known = true;
+  }
+
+  /* 로그인한 사용자의 초대 상태 조회(RPC). SQL 미적용(404/PGRST205)이면 조용히 tableMissing */
+  function loadInviteState(force) {
+    if (!isLoggedIn()) return;
+    var client = authState.client;
+    if (!client || typeof client.rpc !== 'function') return;
+    var uid = authState.user.id;
+    if (inviteState.loading && inviteState.loadingFor === uid && !force) return;
+    inviteState.loading = true;
+    inviteState.loadingFor = uid;
+    var p;
+    try { p = client.rpc('get_my_invite_state'); } catch (e) { p = Promise.reject(e); }
+    Promise.resolve(p).then(function (res) {
+      if (!isLoggedIn() || authState.user.id !== uid) return;
+      inviteState.loading = false;
+      inviteState.loadingFor = '';
+      inviteState.loaded = true;
+      var err = res && res.error;
+      if (err) {
+        if (isMissingInviteTableError(err)) {
+          inviteState.tableMissing = true;
+          inviteState.known = true;
+          inviteState.error = '';
+        } else {
+          inviteState.error = 'invite_state_failed';
+          inviteState.known = false;
+        }
+        finishInviteStateLoad();
+        return;
+      }
+      inviteState.tableMissing = false;
+      inviteState.error = '';
+      applyInviteStateData(res ? res.data : null);
+      finishInviteStateLoad();
+    }, function () {
+      if (!isLoggedIn() || authState.user.id !== uid) return;
+      inviteState.loading = false;
+      inviteState.loadingFor = '';
+      inviteState.loaded = true;
+      inviteState.error = 'invite_state_failed';
+      inviteState.known = false;
+      finishInviteStateLoad();
+    });
+  }
+
+  function finishInviteStateLoad() {
+    if (isLoggedIn() && inviteState.known && !inviteState.tableMissing && inviteState.isMember === false) {
+      var pending = readPendingInviteCode();
+      if (pending && inviteState.autoRedeemTried !== pending) {
+        inviteState.autoRedeemTried = pending;
+        redeemInviteCode(pending, { auto: true });
+      }
+    }
+    if (state.ui.inviteLock && isFullMember()) { state.ui.inviteLock = null; renderModal(); }
+    refreshInviteViews();
+  }
+
+  function refreshInviteViews() {
+    try {
+      if (state.ui.inviteLock) renderModal();
+      if (state.tab === 'postings') { updatePostingsResults(); return; }
+      if (state.tab === 'recommend' || state.tab === 'settings' || state.tab === 'scraps' || state.tab === 'home') {
+        if (!state.ui.detailId && !state.ui.onboarding && !state.ui.confirm && !state.ui.loginPrompt && !state.ui.inviteLock) renderView();
+      }
+    } catch (e) {}
+  }
+
+  function setInviteLockError(msg) {
+    if (!state.ui.inviteLock) state.ui.inviteLock = { code: readPendingInviteCode(), error: '', busy: false };
+    state.ui.inviteLock.error = msg || '';
+    state.ui.inviteLock.busy = false;
+  }
+
+  function openInviteLock() {
+    if (isFullMember()) { toast('지금은 모든 공고를 볼 수 있어요', 'ok', 2000); return; }
+    var cur = (state.ui.inviteLock && state.ui.inviteLock.code) ? state.ui.inviteLock.code : readPendingInviteCode();
+    state.ui.inviteLock = { code: normalizeInviteCode(cur), error: '', busy: false };
+    renderModal();
+    try {
+      var inp = document.getElementById('inviteCodeInput');
+      if (inp && !inp.value) inp.focus();
+    } catch (e) {}
+  }
+
+  function onInviteCodeInput(el) {
+    var norm = normalizeInviteCode(el.value);
+    if (el.value !== norm) el.value = norm;
+    if (state.ui.inviteLock) {
+      state.ui.inviteLock.code = norm;
+      if (state.ui.inviteLock.error) {
+        state.ui.inviteLock.error = '';
+        var errEl = document.getElementById('inviteLockError');
+        if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
+      }
+    }
+    savePendingInviteCode(norm);
+  }
+
+  function onInviteRedeemClick() {
+    var input = document.getElementById('inviteCodeInput');
+    var code = input ? normalizeInviteCode(input.value) : (state.ui.inviteLock ? normalizeInviteCode(state.ui.inviteLock.code) : '');
+    if (state.ui.inviteLock) state.ui.inviteLock.code = code;
+    if (!code) {
+      if (!state.ui.inviteLock) state.ui.inviteLock = { code: '', error: '', busy: false };
+      state.ui.inviteLock.error = '초대코드를 입력해 주세요.';
+      state.ui.inviteLock.busy = false;
+      renderModal();
+      return;
+    }
+    savePendingInviteCode(code);
+    if (!isLoggedIn()) { onAuthKakaoLogin(); return; }
+    redeemInviteCode(code);
+  }
+
+  function onInviteKakaoLoginClick() {
+    var input = document.getElementById('inviteCodeInput');
+    var code = input ? normalizeInviteCode(input.value) : (state.ui.inviteLock ? normalizeInviteCode(state.ui.inviteLock.code) : '');
+    if (code) savePendingInviteCode(code);
+    if (state.ui.inviteLock) state.ui.inviteLock.code = code;
+    onAuthKakaoLogin();
+  }
+
+  function redeemInviteCode(rawCode, opts) {
+    opts = opts || {};
+    var code = normalizeInviteCode(rawCode);
+    if (!code) return;
+    if (!isLoggedIn()) { savePendingInviteCode(code); onAuthKakaoLogin(); return; }
+    if (inviteState.redeemBusy) return;
+    var client = authState.client;
+    if (!client || typeof client.rpc !== 'function') {
+      setInviteLockError(INVITE_ERR_DEFAULT);
+      renderModal();
+      return;
+    }
+    inviteState.redeemBusy = true;
+    if (!state.ui.inviteLock) state.ui.inviteLock = { code: code, error: '', busy: true };
+    state.ui.inviteLock.code = code;
+    state.ui.inviteLock.error = '';
+    state.ui.inviteLock.busy = true;
+    renderModal();
+    var p;
+    try { p = client.rpc('redeem_invite_code', { p_code: code }); } catch (e) { p = Promise.reject(e); }
+    Promise.resolve(p).then(function (res) {
+      inviteState.redeemBusy = false;
+      if (state.ui.inviteLock) state.ui.inviteLock.busy = false;
+      var err = res && res.error;
+      if (err) {
+        if (isMissingInviteTableError(err)) {
+          inviteState.tableMissing = true;
+          inviteState.known = true;
+          inviteState.loaded = true;
+          state.ui.inviteLock = null;
+          toast('지금은 초대코드 없이도 모든 공고를 볼 수 있어요', 'warn', 2400);
+          renderModal();
+          refreshInviteViews();
+          return;
+        }
+        setInviteLockError(INVITE_ERR_DEFAULT);
+        renderModal();
+        return;
+      }
+      var d = res ? res.data : null;
+      if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e2) { d = null; } }
+      if (Array.isArray(d)) d = d.length ? d[0] : null;
+      if (!d || typeof d !== 'object') d = {};
+      if (d.ok) {
+        inviteState.isMember = true;
+        inviteState.known = true;
+        inviteState.tableMissing = false;
+        savePendingInviteCode('');
+        inviteState.autoRedeemTried = '';
+        state.ui.inviteLock = null;
+        toast('초대가 확인됐어요! 이제 모든 공고를 볼 수 있어요', 'ok', 3000);
+        renderModal();
+        loadInviteState(true);
+        refreshInviteViews();
+        return;
+      }
+      var msg = inviteRedeemErrorMessage(d.error);
+      if (opts.auto) {
+        if (!state.ui.inviteLock) state.ui.inviteLock = { code: code, error: '', busy: false };
+        state.ui.inviteLock.code = code;
+        state.ui.inviteLock.error = msg;
+      } else {
+        setInviteLockError(msg);
+      }
+      renderModal();
+    }, function () {
+      inviteState.redeemBusy = false;
+      setInviteLockError(INVITE_ERR_DEFAULT);
+      renderModal();
+    });
+  }
+
+  function renderInviteLockModal() {
+    var lock = state.ui.inviteLock || { code: readPendingInviteCode(), error: '', busy: false };
+    var code = normalizeInviteCode(lock.code || '');
+    var logged = isLoggedIn();
+    var member = isFullMember();
+    var loading = !!authState.loading;
+    var pending = !!readPendingInviteCode();
+    var err = lock.error || '';
+    var buttons;
+    if (!logged) {
+      buttons = '<button type="button" class="btn btn-ghost" data-action="close-invite-lock">닫기</button>'
+        + '<button type="button" class="btn kakao-login-btn" data-action="invite-kakao-login"' + (loading ? ' disabled' : '') + '>' + (loading ? '로그인 확인 중…' : '카카오로 로그인') + '</button>';
+    } else if (member) {
+      buttons = '<button type="button" class="btn btn-ghost btn-block" data-action="close-invite-lock">닫기</button>';
+    } else {
+      buttons = '<button type="button" class="btn btn-ghost" data-action="close-invite-lock">닫기</button>'
+        + '<button type="button" class="btn btn-primary" data-action="invite-redeem"' + (lock.busy ? ' disabled' : '') + '>' + (lock.busy ? '확인 중…' : '초대코드 확인하기') + '</button>';
+    }
+    return '<div class="modal-backdrop" data-action="close-invite-lock"></div>'
+      + '<div class="sheet invite-lock-sheet" id="inviteLockModal" role="dialog" aria-modal="true" aria-labelledby="inviteLockTitle">'
+      + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">초대코드</span>'
+      +   '<button type="button" class="icon-btn" data-action="close-invite-lock" aria-label="닫기">' + ICON.x + '</button></div>'
+      + '<div class="sheet-body invite-lock-body">'
+      +   '<div class="invite-lock-icon" aria-hidden="true">🔒</div>'
+      +   '<h2 class="sheet-title" id="inviteLockTitle">지인에게 초대받으면 전체 공고와 상세 정보를 볼 수 있어요</h2>'
+      +   (pending ? '<p class="invite-applied-badge" id="inviteAppliedBadge">초대코드가 적용됐어요</p>' : '')
+      +   '<label class="field"><span class="field-label">초대코드</span>'
+      +     '<input type="text" class="input invite-code-input" id="inviteCodeInput" value="' + esc(code) + '" placeholder="예: AB3K9M2P" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" aria-label="초대코드"></label>'
+      +   '<p class="invite-lock-hint">' + (logged ? '초대코드를 넣고 ‘초대코드 확인하기’를 눌러 주세요.' : '초대코드를 넣고 카카오로 로그인하면 바로 확인돼요.') + '</p>'
+      +   '<div class="form-error" id="inviteLockError"' + (err ? '' : ' hidden') + ' role="alert">' + esc(err) + '</div>'
+      + '</div>'
+      + '<div class="sheet-foot invite-lock-foot">' + buttons + '</div>'
+      + '</div>';
+  }
+
+  /* 목록 하단: 11번째 이후 흐림 카드 + 잠금 안내 카드 */
+  function invitePreviewTailHTML(extraItems) {
+    extraItems = extraItems || [];
+    var blur = extraItems.map(function (p) {
+      if (!p) return '';
+      return '<div class="card posting-card invite-blur-card" aria-hidden="true">'
+        + '<div class="card-top"><div class="card-meta">' + esc(cardMetaText(p)) + '</div></div>'
+        + '<h3 class="card-title">' + esc(p.title || '(제목 없음)') + '</h3>'
+        + '<div class="card-school"><span class="card-school-name">' + esc(displaySchoolName(p) || '학교명 미상') + '</span></div>'
+        + '</div>';
+    }).join('');
+    return '<div class="invite-preview-tail" id="invitePreviewTail">'
+      + '<div class="invite-blur-stack" aria-hidden="true">' + blur + '</div>'
+      + '<div class="invite-lock-card" id="inviteLockCard" role="note">'
+      +   '<h3 class="invite-lock-title">🔒 지인에게 초대받으면 전체 공고를 볼 수 있어요</h3>'
+      +   '<p class="invite-lock-sub">지금은 최신 10건만 미리 볼 수 있어요.</p>'
+      +   '<button type="button" class="btn btn-primary btn-block invite-lock-btn" data-action="open-invite-lock">초대코드 입력 / 카카오 로그인</button>'
+      + '</div>'
+      + '</div>';
+  }
+
+  function inviteHomeBadgeHTML() {
+    if (!isPreviewRestricted()) return '';
+    if (!readPendingInviteCode()) return '';
+    return '<button type="button" class="invite-home-badge" id="inviteHomeBadge" data-action="open-invite-lock">'
+      + '<span aria-hidden="true">🎟️</span> 초대코드가 적용됐어요 <b>확인하기</b></button>';
+  }
+
+  /* 설정 탭 상단 ‘내 초대권’ (로그인 정회원에게만 노출) */
+  function inviteCardHTML() {
+    if (!isLoggedIn() || !isFullMember() || inviteState.tableMissing) return '';
+    var code = inviteState.code;
+    if (!code) return '';
+    var rem = Math.max(0, Number(inviteState.remaining) || 0);
+    var exp = toDate(inviteState.proExpiresAt);
+    var proFuture = !!(exp && exp.getTime() > Date.now());
+    var untilTxt = '';
+    if (proFuture) {
+      var k = kstInfo(exp);
+      untilTxt = pad2(k.m) + '/' + pad2(k.d) + ' ' + pad2(k.hh) + ':' + pad2(k.mm);
+    }
+    return '<section class="settings-card invite-card" id="myInvitesCard" aria-labelledby="setInvites">'
+      + '<h2 class="set-title" id="setInvites"><span aria-hidden="true">🎟️</span>내 초대권</h2>'
+      + '<div class="invite-code-row">'
+      +   '<span class="invite-code" id="myInviteCode">' + esc(code) + '</span>'
+      +   '<span class="invite-quota-badge' + (rem <= 0 ? ' is-empty' : '') + '" id="myInviteQuota">남은 초대 ' + rem + '장</span>'
+      + '</div>'
+      + '<p class="invite-reward-note">친구가 내 초대로 가입하면 3일 무료 혜택을 드려요</p>'
+      + (proFuture ? '<p class="invite-pro-badge" id="myInviteProBadge">🎁 3일 무료 혜택 적용 중 (' + esc(untilTxt) + '까지)</p>' : '')
+      + '<div class="invite-actions">'
+      +   '<button type="button" class="btn btn-ghost btn-sm invite-copy-btn" data-action="invite-copy-link">초대 링크 복사</button>'
+      +   '<button type="button" class="btn btn-primary btn-sm invite-share-btn" data-action="invite-share">공유하기</button>'
+      + '</div>'
+      + '</section>';
+  }
+
+  function inviteLinkUrl() {
+    var code = inviteState.code || '';
+    var enc = encodeURIComponent(code);
+    try {
+      if (window.location && /^https?:$/.test(window.location.protocol)) {
+        return window.location.origin + window.location.pathname + '?invite=' + enc;
+      }
+    } catch (e) {}
+    return 'https://suupmoa.vercel.app/?invite=' + enc;
+  }
+
+  function onInviteCopyLink() {
+    var url = inviteLinkUrl();
+    copyPlainText(url, function (ok) {
+      if (ok) { inviteState.lastCopiedLink = url; toast('초대 링크를 복사했어요', 'ok'); }
+      else toast('초대 링크를 복사하지 못했어요', 'error');
+    });
+  }
+
+  function onInviteShare() {
+    var url = inviteLinkUrl();
+    var text = '수업모아 — 일당백하자! 방과후·늘봄 강사 공고 모아보기';
+    function fallback() {
+      copyPlainText(url, function (ok) {
+        if (ok) { inviteState.lastCopiedLink = url; toast('초대 링크를 복사했어요', 'ok'); }
+        else toast('공유하지 못했어요', 'error');
+      });
+    }
+    try {
+      if (navigator.share) {
+        Promise.resolve(navigator.share({ title: '수업모아 초대', text: text, url: url })).catch(function (err) {
+          if (err && err.name === 'AbortError') return;
+          fallback();
+        });
+        return;
+      }
+    } catch (e) {}
+    fallback();
+  }
+
+  /* ?invite=CODE 로 들어온 경우 임시 저장하고 주소에서 invite 파라미터만 정리 */
+  function captureInviteFromUrl() {
+    var code = '';
+    try {
+      var u = new URL(window.location.href);
+      code = normalizeInviteCode(u.searchParams.get('invite') || '');
+      if (!code) return '';
+      savePendingInviteCode(code);
+      u.searchParams.delete('invite');
+      var q = u.searchParams.toString();
+      history.replaceState(null, '', u.pathname + (q ? '?' + q : '') + u.hash);
+    } catch (e) { return code; }
+    return code;
   }
 
   /* --- 간편 오류 제보 모달 --- */
@@ -9957,13 +10431,16 @@
     if (user) {
       cleanupAuthRedirectUrl();
       fetchAuthProfile(user.id);
+      loadInviteState(true); /* v4.5.0 · 로그인되면 내 초대 상태를 확인하고, 저장된 초대코드가 있으면 자동 확인 */
       scheduleUsageSync(600); /* v4.3 · 로그인 상태에서만 익명 통계 upsert */
       if (state.ui.loginPrompt) { state.ui.loginPrompt = null; closedPrompt = true; } /* 로그인되면 안내 팝업 닫기 */
     } else {
       authState.profile = null;
+      resetInviteState();
       if (state.ui.statsOpen) state.ui.statsOpen = false;
     }
     refreshAuthViews();
+    refreshInviteViews();
     if (closedPrompt) renderModal();
   }
 
@@ -10132,7 +10609,10 @@
     state.subjectGroups = normalizeSubjectGroups(DEFAULT_SUBJECT_GROUPS);
     /* v4.4.6 · 첫 방문에도 사용법 모달·스플래시를 자동으로 띄우지 않는다 — 바로 홈 탭 (사용법은 설정에서 수동으로) */
     state.ui.onboarding = false;
+    /* v4.5.0 · ?invite=CODE 로 들어오면 초대코드를 임시 저장하고 초대 잠금 모달로 안내 */
+    var urlInvite = captureInviteFromUrl();
     render();
+    if (urlInvite) openInviteLock();
     loadData();
     requestSubjectGroupsOverride();
     initAuth();

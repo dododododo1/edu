@@ -2773,3 +2773,83 @@ body.tab-home .main { padding: 0 16px 10px; }
   .tab { font-size: 10px; }
   .tab .tab-ico { height: 20px; font-size: 17px; line-height: 20px; }
 }
+
+/* ==========================================================================
+   v4.5.0 · 초대제 · 미리보기 제한 · 내 초대권
+   ========================================================================== */
+
+/* 목록 하단 흐림 카드 + 잠금 안내 카드 */
+.invite-preview-tail { position: relative; margin-top: 4px; }
+.invite-blur-stack {
+  display: flex; flex-direction: column; gap: 10px;
+  max-height: 300px; overflow: hidden;
+  filter: blur(3px); opacity: .6; pointer-events: none; user-select: none;
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, .55) 0%, rgba(0, 0, 0, 0) 96%);
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, .55) 0%, rgba(0, 0, 0, 0) 96%);
+}
+.invite-blur-card { pointer-events: none; }
+.invite-lock-card {
+  position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%);
+  margin: 0 auto; max-width: 340px; padding: 18px 16px 14px;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: 18px;
+  box-shadow: 0 14px 34px rgba(30, 64, 175, .18);
+  text-align: center;
+}
+.invite-lock-title { margin: 0 0 4px; font-size: 15px; font-weight: 800; line-height: 1.4; letter-spacing: -.03em; color: var(--ink); word-break: keep-all; }
+.invite-lock-sub { margin: 0 0 12px; font-size: 12.5px; font-weight: 600; line-height: 1.45; color: var(--muted); word-break: keep-all; }
+.invite-lock-btn { min-height: 46px; font-size: 14px; font-weight: 800; }
+
+/* 홈 — ?invite=CODE 로 들어왔을 때 작은 안내 배지 */
+.invite-home-badge {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  width: 100%; margin-top: 14px; min-height: 40px; padding: 8px 12px;
+  background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 12px;
+  color: #065f46; font-family: inherit; font-size: 12.5px; font-weight: 700; letter-spacing: -.02em;
+  cursor: pointer;
+}
+.invite-home-badge b { font-weight: 800; text-decoration: underline; }
+.invite-home-badge:active { background: #d1fae5; }
+
+/* 설정 탭 — 내 초대권 */
+.invite-card { border-color: #c7e0ff; background: linear-gradient(180deg, #f5faff 0%, #ffffff 70%); }
+.invite-code-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 6px; }
+.invite-code {
+  font-family: 'GmarketSans', var(--font); font-size: 26px; font-weight: 800;
+  letter-spacing: .08em; color: #12335f; line-height: 1.1;
+  padding: 4px 12px; background: #fff; border: 1px dashed #9cc4f5; border-radius: 12px;
+}
+.invite-quota-badge {
+  display: inline-flex; align-items: center; min-height: 28px; padding: 3px 10px;
+  background: #e0f2fe; color: #075985; border-radius: 999px;
+  font-size: 12.5px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap;
+}
+.invite-quota-badge.is-empty { background: #eef2f6; color: #94a3b8; opacity: .75; }
+.invite-reward-note { margin: 2px 0 10px; font-size: 12.5px; font-weight: 600; line-height: 1.5; color: var(--ink-2); word-break: keep-all; }
+.invite-pro-badge {
+  display: inline-flex; margin: 0 0 10px; padding: 6px 10px;
+  background: #fff7ed; border: 1px solid #fed7aa; border-radius: 10px;
+  color: #9a3412; font-size: 12px; font-weight: 700; line-height: 1.4;
+}
+.invite-actions { display: flex; gap: 8px; }
+.invite-actions .btn { flex: 1 1 0; min-width: 0; min-height: 44px; font-weight: 800; }
+
+/* 초대 잠금 모달 */
+.invite-lock-body { text-align: center; }
+.invite-lock-icon {
+  width: 52px; height: 52px; margin: 2px auto 8px; border-radius: 16px;
+  display: flex; align-items: center; justify-content: center;
+  background: #e8f2ff; font-size: 26px; line-height: 1;
+}
+.invite-lock-body .sheet-title { font-size: 18px; word-break: keep-all; }
+.invite-applied-badge {
+  display: inline-flex; margin: 4px 0 10px; padding: 5px 10px;
+  background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 999px;
+  color: #065f46; font-size: 12px; font-weight: 800;
+}
+.invite-lock-body .field { text-align: left; margin-top: 8px; }
+.invite-code-input {
+  font-size: 20px !important; font-weight: 800; letter-spacing: .12em; text-align: center;
+  text-transform: uppercase; font-variant-numeric: tabular-nums;
+}
+.invite-lock-hint { margin: 8px 0 4px; font-size: 12px; font-weight: 500; line-height: 1.5; color: var(--muted); word-break: keep-all; }
+.invite-lock-foot .btn { flex: 1 1 0; min-width: 0; min-height: 46px; font-weight: 800; }
