@@ -1,12 +1,12 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.6.3)
-   초·중·고 외부강사 공고(홈 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 스크랩 · 설정) PWA
+   수업모아 — 일당백하자! · app.js (v4.6.4)
+   초·중·고 외부강사 공고(홈 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 저장 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
    - 저장: localStorage
        · afterschool.settings.v1 : 첫 화면·추천 조건·기준 위치·이동 버퍼 등
        · afterschool.events.v1   : 내 캘린더 수업 일정
-       · afterschool.scraps.v1   : 스크랩한 공고 · 지원 완료 체크
+       · afterschool.scraps.v1   : 저장한 공고 · 지원 완료 체크
    - 보안: 데이터의 모든 문자열은 esc()로 이스케이프해서만 innerHTML에 넣는다.
            docs의 <br>만 줄바꿈으로 안전 변환하고 나머지 태그는 전부 텍스트로 표시.
    ========================================================================== */
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.6.3';
+  var APP_VERSION = '4.6.4';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -207,13 +207,13 @@
     bookmarkFill: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 4h11a1 1 0 0 1 1 1v15l-6.5-4-6.5 4V5a1 1 0 0 1 1-1z"/></svg>'
   };
 
-  /* v4.4.6 · 하단 탭바 6탭 (시안 v7): 홈 | 맞춤 추천 | 전체 공고 | 내 캘린더 | 스크랩 | 설정 */
+  /* v4.4.6 · 하단 탭바 6탭 (시안 v7): 홈 | 맞춤 추천 | 전체 공고 | 내 캘린더 | 저장 | 설정 */
   var TABS = [
     { id: 'home', label: '홈', icon: '🏠' },
     { id: 'recommend', label: '맞춤 추천', icon: '✨' },
     { id: 'postings', label: '전체 공고', icon: '📋' },
     { id: 'calendar', label: '내 캘린더', icon: '📅' },
-    { id: 'scraps', label: '스크랩', icon: '🔖' },
+    { id: 'scraps', label: '저장', icon: '🔖' },
     { id: 'settings', label: '설정', icon: '⚙️' }
   ];
 
@@ -585,7 +585,7 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* 스크랩 (afterschool.scraps.v1)                                       */
+  /* 저장 (afterschool.scraps.v1 — 기존 저장 키 그대로 호환)                  */
   /* ------------------------------------------------------------------ */
 
   function normalizeScraps(raw) {
@@ -619,7 +619,7 @@
       scheduleUsageSync(); /* v4.3 · 변경 시(최대 1회/분) 익명 통계 upsert */
       return true;
     } catch (e) {
-      toast('스크랩을 저장하지 못했어요 (저장 공간 확인)', 'error');
+      toast('저장 목록에 담지 못했어요 (저장 공간 확인)', 'error');
       return false;
     }
   }
@@ -1470,6 +1470,11 @@
     var pct = rateToPercentNum(rate);
     return pct === null ? '' : fmtNum(pct) + '%';
   }
+  /* v4.6.4 · QA P2 — 참여율 100% 초과는 같은 학생이 여러 강좌를 듣는 중복 수강을 포함한 값 */
+  function rateIsOver100(rate) {
+    var pct = rateToPercentNum(rate);
+    return pct !== null && pct > 100;
+  }
 
   function schoolMetrics(p) {
     var sc = getSchoolForPosting(p);
@@ -1494,7 +1499,7 @@
       } else {
         display = fmtMetricNum(v);
       }
-      items.push({ key: d.key, label: d.label, unit: d.unit, value: v, display: display, hl: !!d.hl });
+      items.push({ key: d.key, label: d.label, unit: d.unit, value: v, display: display, hl: !!d.hl, over: (d.key === 'aslParticipationRate' && rateIsOver100(v)) });
     });
     var year = sc.metricsYear;
     if (typeof year === 'string') year = year.trim();
@@ -1502,18 +1507,24 @@
     return { school: sc, year: year, items: items, hasMetrics: items.length > 0 };
   }
 
-  /* 공고 카드용 학교 한 줄 메타: 학교명(크게) + 전교생 650명 · 방과후 참여율 48%(작게, 값이 있을 때만) */
+  /* 공고 카드용 학교 한 줄 메타: 학교명(크게) + 전교생 650명 · 방과후 참여율 48%(작게)
+     v4.6.4 · QA P2 — 참여율 100% 초과는 '(중복 수강 포함)'을 붙이고, 지표가 없는 학교는 '지표 없음'으로 구분 */
   function cardSchoolLineHTML(p) {
     var sc = getSchoolForPosting(p);
     var name = displaySchoolName(p) || '학교명 미상';
     var meta = [];
     if (sc) {
       if (isFiniteNum(sc.students)) meta.push('전교생 ' + esc(fmtMetricNum(sc.students)) + '명');
-      if (isFiniteNum(sc.aslParticipationRate)) meta.push('방과후 참여율 ' + esc(rateToPercentText(sc.aslParticipationRate)));
+      if (isFiniteNum(sc.aslParticipationRate)) {
+        var over = rateIsOver100(sc.aslParticipationRate);
+        meta.push('방과후 참여율 ' + esc(rateToPercentText(sc.aslParticipationRate))
+          + (over ? ' <span class="rate-extra">(중복 수강 포함)</span>' : ''));
+      }
     }
-    return '<div class="card-school"><span class="card-school-name">' + esc(name) + '</span>'
-      + (meta.length ? '<span class="card-school-meta">' + meta.join('<span class="dot-sep">·</span>') + '</span>' : '')
-      + '</div>';
+    var metaHTML = meta.length
+      ? '<span class="card-school-meta">' + meta.join('<span class="dot-sep">·</span>') + '</span>'
+      : '<span class="card-school-meta is-none">지표 없음</span>';
+    return '<div class="card-school"><span class="card-school-name">' + esc(name) + '</span>' + metaHTML + '</div>';
   }
 
   /* ------------------------------------------------------------------ */
@@ -1835,7 +1846,7 @@
       if (!getScrap(p.id)) { state.scraps.push({ id: p.id, applied: false, savedAt: new Date().toISOString() }); added++; }
     });
     if (added) { saveScraps(); renderTabbar(); }
-    toast(added ? ('미리 보기 공고 ' + added + '건을 스크랩에 담았어요') : '이미 모두 스크랩에 담겨 있어요', added ? 'ok' : 'warn');
+    toast(added ? ('미리 보기 공고 ' + added + '건을 저장했어요') : '이미 모두 저장한 공고예요', added ? 'ok' : 'warn');
   }
 
   /* 직선거리: 기준 위치(구·시·군 / 동 / 특정 주소지·학교) → 없으면 같은 요일 내 수업 중 가장 가까운 곳 */
@@ -2405,7 +2416,7 @@
 
   function bookmarkBtnHTML(p, extraClass) {
     var on = isScrapped(p.id);
-    return '<button type="button" class="bookmark-btn' + (on ? ' is-on' : '') + (extraClass ? ' ' + extraClass : '') + '" data-action="toggle-scrap" data-id="' + esc(p.id) + '" aria-label="' + (on ? '스크랩 해제' : '스크랩 저장') + '" aria-pressed="' + (on ? 'true' : 'false') + '" title="' + (on ? '스크랩 해제' : '스크랩 저장') + '">' + (on ? ICON.bookmarkFill : ICON.bookmark) + '</button>';
+    return '<button type="button" class="bookmark-btn' + (on ? ' is-on' : '') + (extraClass ? ' ' + extraClass : '') + '" data-action="toggle-scrap" data-id="' + esc(p.id) + '" aria-label="' + (on ? '저장 해제' : '저장하기') + '" aria-pressed="' + (on ? 'true' : 'false') + '" title="' + (on ? '저장 해제' : '저장하기') + '">' + (on ? ICON.bookmarkFill : ICON.bookmark) + '</button>';
   }
 
   function scrapAppliedHTML(p) {
@@ -2538,17 +2549,17 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* 탭 0: 스크랩 (첫 화면 기본값)                                         */
+  /* 탭 0: 저장 (첫 화면 기본값)                                          */
   /* ------------------------------------------------------------------ */
 
-  /* v4.4 · 비로그인 사용자가 ‘스크랩’ 탭에 들어왔을 때의 친절한 안내 화면 (팝업으로 막지 않는다) */
+  /* v4.4 · 비로그인 사용자가 ‘저장’ 탭에 들어왔을 때의 친절한 안내 화면 (팝업으로 막지 않는다) */
   function renderScrapsGuestHTML() {
     var loading = !!authState.loading;
-    return '<section class="section-head"><h1 class="page-title">스크랩</h1><p class="page-sub">저장한 공고를 마감 빠른 순으로</p></section>'
+    return '<section class="section-head"><h1 class="page-title">저장</h1><p class="page-sub">저장한 공고를 마감 빠른 순으로</p></section>'
       + '<div class="guest-card" id="scrapGuestCard">'
       +   '<div class="guest-icon">' + ICON.bookmark + '</div>'
-      +   '<h3 class="guest-title">로그인하면 스크랩을 여기에 모아 둘 수 있어요</h3>'
-      +   '<p class="guest-desc">공고 카드의 북마크를 누르면 저장되고, 마감 빠른 순으로 정리돼요.<br>스크랩 저장·지원 완료·서류 할 일은 카카오 로그인 후에 쓸 수 있어요.</p>'
+      +   '<h3 class="guest-title">로그인하면 저장한 공고를 여기에 모아 둘 수 있어요</h3>'
+      +   '<p class="guest-desc">공고 카드의 북마크를 누르면 저장되고, 마감 빠른 순으로 정리돼요.<br>공고 저장·지원 완료·서류 할 일은 카카오 로그인 후에 쓸 수 있어요.</p>'
       +   '<button type="button" class="btn btn-block kakao-login-btn guest-login-btn" data-action="login-prompt-kakao"' + (loading ? ' disabled' : '') + '>' + (loading ? '로그인 확인 중…' : '카카오로 로그인') + '</button>'
       +   '<p class="guest-note">맞춤 추천·전체 공고 보기는 로그인 없이도 그대로 할 수 있어요.</p>'
       + '</div>';
@@ -2589,7 +2600,7 @@
       +   '<div class="home-card-kicker"><span aria-hidden="true">✨</span> 눌러서 바로 둘러보기</div>'
       +   homeCardRowHTML({ icon: '📍', title: '요일·시간 맞춤 공고 찾기', sub: '전국 학교 공고 ' + fmtNum(total) + '건', tab: 'postings' })
       +   homeCardRowHTML({ icon: '🗓️', title: '시간표 겹침 확인', sub: '지원 전에 바로 비교', tab: 'calendar' })
-      +   homeCardRowHTML({ icon: '📌', title: '마감·지원 관리', sub: '스크랩해 두고 놓치지 않기', tab: 'scraps' })
+      +   homeCardRowHTML({ icon: '📌', title: '마감·지원 관리', sub: '저장해 두고 놓치지 않기', tab: 'scraps' })
       + '</div>';
     /* v4.5.8 · 홈 중간 초대 배지(#inviteHomeBadge) 완전 제거 — 어떤 경우에도 홈에는 초대 배지·표시가 나타나지 않는다 */
     /* v4.5.2 · 도도님 지시: 일반 브라우저든 설치된 앱(standalone)이든
@@ -2614,7 +2625,7 @@
 
   function renderScrapsTab() {
     if (state.postingsError) {
-      return '<section class="section-head"><h1 class="page-title">스크랩</h1></section>'
+      return '<section class="section-head"><h1 class="page-title">저장</h1></section>'
         + emptyStateHTML(ICON.alert, '공고 데이터를 불러오지 못했어요',
           '인터넷 연결을 확인한 뒤 다시 시도해 주세요.<br>' + (state.postingsError ? '오류: ' + esc(state.postingsError) : ''),
           '<button type="button" class="btn btn-primary" data-action="reload-data">' + ICON.refresh + '다시 불러오기</button>');
@@ -2629,15 +2640,15 @@
     var done = resolved.filter(function (x) { return !!x.scrap.applied; }).length;
     var open = total - done;
 
-    var html = '<section class="section-head"><h1 class="page-title">스크랩</h1><p class="page-sub">저장한 공고를 마감 빠른 순으로</p></section>'
-      + summaryCardHTML('스크랩', '전체 <b class="snum">' + total + '</b>건 · 미지원 <b class="snum">' + open + '</b>건 · 지원완료 <b class="snum mint">' + done + '</b>건')
+    var html = '<section class="section-head"><h1 class="page-title">저장</h1><p class="page-sub">저장한 공고를 마감 빠른 순으로</p></section>'
+      + summaryCardHTML('저장', '전체 <b class="snum">' + total + '</b>건 · 미지원 <b class="snum">' + open + '</b>건 · 지원완료 <b class="snum mint">' + done + '</b>건')
       + '<div class="scrap-tools">'
       +   '<button type="button" class="btn btn-ghost btn-sm" data-action="open-draft-helper">' + ICON.save + '초안 도우미</button>'
       +   '<button type="button" class="btn btn-ghost btn-sm" data-action="open-watchlinks">' + ICON.bookmark + '관심 게시판 링크</button>'
       + '</div>';
 
     if (!total) {
-      html += emptyStateHTML(ICON.bookmark, '아직 스크랩한 공고가 없어요',
+      html += emptyStateHTML(ICON.bookmark, '아직 저장한 공고가 없어요',
         '공고 카드 우측 상단의 북마크를 누르면<br>여기에 모아서 마감 빠른 순으로 볼 수 있어요.',
         '<button type="button" class="btn btn-primary" data-action="nav-tab" data-tab="postings">전체 공고 보기</button>'
         + '<button type="button" class="btn btn-ghost" data-action="nav-tab" data-tab="recommend">맞춤 추천 보기</button>');
@@ -2663,12 +2674,12 @@
       + '</div>';
 
     if (!items.length) {
-      html += emptyStateHTML(ICON.checkCircle, '해당하는 스크랩 공고가 없어요', '다른 버튼을 눌러 전체 스크랩을 확인해 보세요.',
-        '<button type="button" class="btn btn-ghost" data-action="scrap-filter" data-filter="all">전체 스크랩 보기</button>');
+      html += emptyStateHTML(ICON.checkCircle, '해당하는 저장 공고가 없어요', '다른 버튼을 눌러 전체 저장 공고를 확인해 보세요.',
+        '<button type="button" class="btn btn-ghost" data-action="scrap-filter" data-filter="all">전체 저장 공고 보기</button>');
       return html;
     }
 
-    html += '<div class="result-bar"><span class="result-count">스크랩 <b>' + items.length + '</b>건</span><span class="result-hint">마감 빠른 순 · 지난 공고는 아래로</span></div>'
+    html += '<div class="result-bar"><span class="result-count">저장 <b>' + items.length + '</b>건</span><span class="result-hint">마감 빠른 순 · 지난 공고는 아래로</span></div>'
       + '<div class="card-list" id="scrapList">' + items.map(function (x) {
         return renderPostingCard(x.p, { now: new Date(), scrapView: true });
       }).join('') + '</div>';
@@ -3616,7 +3627,7 @@
           }).join('') + '</div>'
         + '<div class="preview-banner-actions">'
         +   (pvJumpOffset !== null ? '<button type="button" class="btn btn-primary btn-sm preview-jump-btn" data-action="cal-week" data-offset="' + pvJumpOffset + '">시작 주 보기 (' + esc(fmtYmdShort(weekInfo(pvJumpOffset).monday)) + ' 주)</button>' : '')
-        +   '<button type="button" class="btn ' + (pvJumpOffset !== null ? 'btn-ghost' : 'btn-primary') + ' btn-sm" data-action="preview-scrap-all">' + ICON.bookmark + '모두 스크랩</button>'
+        +   '<button type="button" class="btn ' + (pvJumpOffset !== null ? 'btn-ghost' : 'btn-primary') + ' btn-sm" data-action="preview-scrap-all">' + ICON.bookmark + '모두 저장</button>'
         +   '<button type="button" class="btn btn-ghost btn-sm" data-action="preview-close">미리보기 닫기</button>'
         + '</div>'
         + '</div>';
@@ -4037,6 +4048,8 @@
         + '</section>';
     }
     html += '<p class="privacy-note settings-privacy" id="privacyNote">서비스 개선을 위해 개인정보 없는 익명 이용 통계만 수집합니다.</p>';
+    /* v4.6.4 · QA P2 — 홈 화면 설치 통계(pwa_install_events)의 익명 기기 식별자 안내 1줄 */
+    html += '<p class="privacy-note settings-privacy" id="installPrivacyNote">홈 화면 설치 통계 수집을 위해 익명 기기 식별자(UUID)가 저장됩니다.</p>';
 
     /* v4.4 · sticky ‘조건 적용’ 바가 맨 아래 입력칸(이동 시간 여유)을 가리지 않도록 하단 여백 확보 */
     html += '<div class="settings-apply-spacer" aria-hidden="true"></div>';
@@ -4226,7 +4239,7 @@
     var applied = !!(sc && sc.applied);
     return '<div class="detail-applied-row scrap-ui">'
       + '<label class="applied-check' + (applied ? ' is-on' : '') + '"><input type="checkbox" data-scrap-applied="' + esc(p.id) + '"' + (applied ? ' checked' : '') + '><span class="applied-box" aria-hidden="true">' + ICON.check + '</span><span class="applied-label">지원 완료</span></label>'
-      + '<span class="detail-scrap-hint">' + (sc ? '스크랩에 저장됨' : '스크랩 저장 전') + '</span>'
+      + '<span class="detail-scrap-hint">' + (sc ? '저장됨' : '저장 전') + '</span>'
       + '</div>';
   }
 
@@ -4293,7 +4306,7 @@
       body += '<div class="docs-box"' + (items.length ? ' style="margin-top:8px"' : '') + '>' + textWithBreaks(docsText) + '</div>';
     }
     body += '<div class="doc-fit-actions"><button type="button" class="btn btn-ghost btn-sm" data-action="detail-doc-todos">' + ICON.check + '제출서류·마감 할 일로 담기</button></div>';
-    body += '<p class="doc-fit-note">공고에 적힌 제출서류를 정리했어요. 할 일로 담으면 스크랩·내 캘린더 아래에서 체크할 수 있어요.</p>';
+    body += '<p class="doc-fit-note">공고에 적힌 제출서류를 정리했어요. 할 일로 담으면 저장·내 캘린더 아래에서 체크할 수 있어요.</p>';
     return head + body + '</div>';
   }
 
@@ -4523,7 +4536,7 @@
     /* 제출서류 요약 + v4.4 지원서 점검(자동 점검 + 빈칸 점검 통합 1개 카드) */
     html += postingDocFitHTML(p);
     html += renderAppCheckCardHTML(p);
-    /* v4.4.1 · 초안 도우미 진입은 공고 상세에서 제거(스크랩 탭 ‘초안 도우미’에서만 노출) */
+    /* v4.4.1 · 초안 도우미 진입은 공고 상세에서 제거(저장 탭 ‘초안 도우미’에서만 노출) */
 
     /* 공고 요약 */
     if (p.descExcerpt) {
@@ -4558,27 +4571,34 @@
     var info = schoolMetrics(p);
     var sc = info.school;
     var sampleTag = (state.meta && state.meta.sample) ? ' · 샘플 데이터' : '';
+    var schoolLabel = esc(displaySchoolName(p) || '학교');
 
     if (!info.hasMetrics) {
-      return '<div class="block"><div class="school-info-card">'
-        + '<div class="school-info-head"><span class="school-info-name">학교알리미 지표</span></div>'
-        + '<div class="school-info-slot">' + ICON.info + '학교알리미 지표 수집 중 / 미연동</div>'
-        + '<div class="school-info-sub">' + esc(displaySchoolName(p) || '학교') + '의 전교생 수·방과후 참여율 등 지표가 수집되면 여기에 표시돼요.</div>'
+      /* v4.6.4 · QA P2 — 지표 필드가 없는 학교(유치원·특수학교 등)는 빈칸 대신 '지표 없음'으로 명확히 구분 */
+      return '<div class="block"><div class="school-info-card" id="schoolMetricsCard">'
+        + '<div class="school-info-head"><span class="school-info-name">학교알리미 지표</span>'
+        + '<span class="school-info-id is-none" id="schoolMetricsNone">지표 없음</span></div>'
+        + '<div class="school-info-slot is-none">' + ICON.info + '지표 없음</div>'
+        + '<div class="school-info-sub">' + schoolLabel + ' — 학교알리미에 전교생·방과후 참여율 지표가 없어요.</div>'
         + '</div></div>';
     }
 
     var caption = (info.year !== null ? esc(info.year) + '년 공시' : '공시연도 미상') + sampleTag;
+    var hasOver = false;
     var grid = info.items.map(function (it) {
-      return '<div class="metric' + (it.hl ? ' hl' : '') + '">'
+      if (it.over) hasOver = true;
+      return '<div class="metric' + (it.hl ? ' hl' : '') + (it.over ? ' is-over' : '') + '">'
         + '<span class="metric-label">' + esc(it.label) + '</span>'
         + '<span class="metric-value">' + esc(it.display) + '<small>' + esc(it.unit) + '</small></span>'
+        + (it.over ? '<span class="metric-extra">중복 수강 포함</span>' : '')
         + '</div>';
     }).join('');
 
-    return '<div class="block"><div class="school-info-card">'
+    return '<div class="block"><div class="school-info-card" id="schoolMetricsCard">'
       + '<div class="school-info-head"><span class="school-info-name">학교알리미 지표</span>'
       + '<span class="school-info-id">' + caption + '</span></div>'
       + '<div class="metric-grid">' + grid + '</div>'
+      + (hasOver ? '<p class="school-info-rate-note" id="schoolRateOverNote">방과후 참여율이 100%를 넘으면 같은 학생이 여러 강좌를 듣는 중복 수강을 포함한 값이에요.</p>' : '')
       + '<div class="school-info-sub">출처: 학교알리미 공시자료' + (sc && sc.name ? ' · ' + esc(sc.name) : '') + '</div>'
       + '</div></div>';
   }
@@ -5109,6 +5129,9 @@
     }
   });
 
+  /* v4.6.4 · QA P2 — 같은 내용이면 모달 DOM을 다시 만들지 않는다.
+     (loadData의 두 번의 render()가 ?invite 첫 진입 환영 시트를 다시 그려 슬라이드가 반복되던 문제) */
+  var modalRenderedHTML = null;
   function renderModal() {
     var root = $('#modalRoot');
     if (!root) return;
@@ -5127,6 +5150,8 @@
     else if (state.ui.timetableWide) html = renderWideTimetableModal();
     else if (state.ui.detailId) html = renderDetailModal();
     else if (state.ui.rewardPopup) html = renderRewardPopupModal();
+    if (modalRenderedHTML !== null && html === modalRenderedHTML) return;
+    modalRenderedHTML = html;
     root.innerHTML = html;
     if (state.ui.eventForm) syncDateInputHints(root);
     var open = !!html;
@@ -6545,7 +6570,7 @@
         var watchlinks = Array.isArray(data.watchlinks) ? normalizeWatchlinks(data.watchlinks) : null;
         state.ui.confirm = {
           title: '백업 가져오기',
-          message: '가져온 데이터로 내 캘린더 일정 ' + events.length + '개' + (scraps ? ', 스크랩 ' + scraps.length + '개' : '') + (docs ? ', 보유 서류 ' + docs.length + '개' : '') + (todos ? ', 할 일 ' + todos.length + '개' : '') + (watchlinks ? ', 관심 링크 ' + watchlinks.length + '개' : '') + (settings ? '와 설정' : '') + '를 덮어쓸까요?',
+          message: '가져온 데이터로 내 캘린더 일정 ' + events.length + '개' + (scraps ? ', 저장 ' + scraps.length + '개' : '') + (docs ? ', 보유 서류 ' + docs.length + '개' : '') + (todos ? ', 할 일 ' + todos.length + '개' : '') + (watchlinks ? ', 관심 링크 ' + watchlinks.length + '개' : '') + (settings ? '와 설정' : '') + '를 덮어쓸까요?',
           confirmLabel: '가져오기',
           tone: 'primary',
           onConfirm: function () {
@@ -6571,7 +6596,7 @@
               state.settings = normalizeSettings(settings);
               saveSettings();
             }
-            toast('백업을 가져왔어요 (일정 ' + events.length + '개' + (scraps ? ', 스크랩 ' + scraps.length + '개' : '') + ')');
+            toast('백업을 가져왔어요 (일정 ' + events.length + '개' + (scraps ? ', 저장 ' + scraps.length + '개' : '') + ')');
           }
         };
         renderModal();
@@ -6928,7 +6953,7 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* 스크랩 동작                                                          */
+  /* 저장 동작                                                            */
   /* ------------------------------------------------------------------ */
 
   function refreshScrapUI() {
@@ -6943,8 +6968,8 @@
     $all(sel).forEach(function (b) {
       b.classList.toggle('is-on', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
-      b.setAttribute('aria-label', on ? '스크랩 해제' : '스크랩 저장');
-      b.setAttribute('title', on ? '스크랩 해제' : '스크랩 저장');
+      b.setAttribute('aria-label', on ? '저장 해제' : '저장하기');
+      b.setAttribute('title', on ? '저장 해제' : '저장하기');
       b.innerHTML = on ? ICON.bookmarkFill : ICON.bookmark;
     });
   }
@@ -6956,11 +6981,11 @@
     if (was) {
       state.scraps = state.scraps.filter(function (s) { return s.id !== id; });
       saveScraps();
-      toast('스크랩에서 뺐어요');
+      toast('저장을 해제했어요');
     } else {
       state.scraps.push({ id: id, applied: false, savedAt: new Date().toISOString() });
       saveScraps();
-      toast('스크랩에 저장했어요', 'ok');
+      toast('저장했어요', 'ok');
     }
     renderTabbar();
     if (state.tab === 'scraps' && !state.ui.detailId) {
@@ -7417,7 +7442,7 @@
     if (!added.length) { toast('이미 할 일로 담겨 있어요'); return; }
     renderView();
     renderModal();
-    toast('제출서류 ' + added.length + '개를 할 일로 담았어요' + (due ? ' (마감 ' + due.slice(5).replace('-', '/') + ')' : '') + ' — 스크랩·내 캘린더 하단에서 체크해요', 'ok');
+    toast('제출서류 ' + added.length + '개를 할 일로 담았어요' + (due ? ' (마감 ' + due.slice(5).replace('-', '/') + ')' : '') + ' — 저장·내 캘린더 하단에서 체크해요', 'ok');
   }
 
   /* 안내문에서 날짜·서류 추출 */
@@ -9011,7 +9036,7 @@
     'close-postings-hint': function () { state.ui.postingsHint = null; renderView(); },
     'nav-tab': function (el) {
       var tab = el.getAttribute('data-tab');
-      /* v4.4 · 비로그인도 스크랩 탭에 들어가 안내 카드 + 카카오 로그인 버튼을 본다(팝업으로 막지 않음) */
+      /* v4.4 · 비로그인도 저장 탭에 들어가 안내 카드 + 카카오 로그인 버튼을 본다(팝업으로 막지 않음) */
       switchTab(tab);
     },
     'recommend-show-more': function () {
@@ -9413,7 +9438,7 @@
       return;
     }
 
-    /* 스크랩 지원 완료 체크 */
+    /* 저장 지원 완료 체크 */
     if (t.getAttribute && t.getAttribute('data-scrap-applied')) {
       /* v4.3 · 비로그인이면 체크를 되돌리고 로그인 안내 팝업 */
       if (!requireLogin()) { t.checked = false; return; }
@@ -9630,7 +9655,7 @@
       + '<div class="sheet-body login-prompt-body">'
       +   '<div class="login-prompt-icon">' + ICON.shield + '</div>'
       +   '<h2 class="sheet-title" id="lpTitle">로그인하면 쓸 수 있어요</h2>'
-      +   '<p class="login-prompt-desc">스크랩 저장 · 내 캘린더에 추가 · 지원 완료 · 서류 할 일 담기는<br>카카오 로그인 후에 쓸 수 있어요.</p>'
+      +   '<p class="login-prompt-desc">공고 저장 · 내 캘린더에 추가 · 지원 완료 · 서류 할 일 담기는<br>카카오 로그인 후에 쓸 수 있어요.</p>'
       +   '<p class="login-prompt-sub">맞춤 추천, 전체 공고 보기, 예시 스케줄 구경은 로그인 없이도 그대로 할 수 있어요.</p>'
       +   (errText ? '<p class="auth-err">' + esc(errText) + ' <button type="button" class="link-inline" data-action="open-error-report">오류 제보하기</button></p>' : '')
       + '</div>'
@@ -10074,7 +10099,8 @@
     return '<div class="invite-preview-tail" id="invitePreviewTail">'
       + '<div class="invite-blur-stack" aria-hidden="true">' + blur + '</div>'
       + '<div class="invite-lock-card" id="inviteLockCard" role="note">'
-      +   '<h3 class="invite-lock-title">🔒 지인에게 초대받으면 전체 공고를 볼 수 있어요</h3>'
+      +   '<span class="invite-lock-label" id="inviteLockLabel">🔒 잠금</span>'
+      +   '<h3 class="invite-lock-title">지인에게 초대받으면 전체 공고를 볼 수 있어요</h3>'
       +   '<p class="invite-lock-sub">지금은 공고 10건까지만 미리 볼 수 있어요.</p>'
       +   '<button type="button" class="btn btn-primary btn-block invite-lock-btn" data-action="open-invite-lock">초대코드 입력 / 카카오 로그인</button>'
       + '</div>'
@@ -10221,6 +10247,7 @@
       +   '</div>'
       +   '<div class="shareking-summary"><span>현재 쌓인 무료 이용권</span><b>총 ' + total + '일</b></div>'
       +   '<p class="shareking-note">유료 기능이 열리면 그때부터 원하실 때 사용돼요.<br>지금은 날짜가 줄어들지 않아요.</p>'
+      +   '<p class="shareking-criteria" id="shareKingCriteria">오늘 가장 많이 초대해 주신 분께 드려요<br>초대장은 다시 ' + rem + '장으로 채워 드려요</p>'
       +   '<button type="button" class="shareking-btn-primary" data-action="reward-popup-go">내 초대권 보러 가기</button>'
       +   '<button type="button" class="shareking-btn-close" data-action="reward-popup-close">닫기</button>'
       + '</div></div>';
@@ -10263,6 +10290,8 @@
       + usedHTML
       + couponHTML
       + '<p class="invite-reward-note">친구가 내 초대로 가입하면 3일 무료 혜택을 드려요</p>'
+      /* v4.6.4 · QA P2 — 오늘의 공유왕에게만 선정 기준·초대장 채움 설명 한 줄 (일반 회원 카드 문구는 그대로) */
+      + (rewardBadge ? '<p class="invite-shareking-note" id="myInviteShareKingNote">오늘 가장 많이 초대해 주신 분께 드리는 혜택이에요 · 초대장은 다시 ' + rem + '장으로 채워 드려요</p>' : '')
       + '<div class="invite-actions">'
       +   '<button type="button" class="btn btn-ghost btn-sm invite-copy-btn" data-action="invite-copy-link">초대 링크 복사</button>'
       +   '<button type="button" class="btn btn-primary btn-sm invite-share-btn" data-action="invite-share">공유하기</button>'
@@ -10565,7 +10594,7 @@
     html += '<section class="stat-panel" id="statTrend"><h2 class="stat-title">최근 7일 가입 추이</h2><div class="stat-days">' + signupBars + '</div></section>';
     html += '<section class="stat-panel" id="statAverages"><h2 class="stat-title">사용자별 평균 · 합계</h2><div class="stat-metrics">'
       + '<div class="stat-metric"><span>등록 학교</span><b>평균 ' + fmtAvg(st.sums.school, st.userCount) + ' · 합계 ' + fmtNum(st.sums.school) + '</b></div>'
-      + '<div class="stat-metric"><span>스크랩</span><b>평균 ' + fmtAvg(st.sums.scrap, st.userCount) + ' · 합계 ' + fmtNum(st.sums.scrap) + '</b></div>'
+      + '<div class="stat-metric"><span>저장</span><b>평균 ' + fmtAvg(st.sums.scrap, st.userCount) + ' · 합계 ' + fmtNum(st.sums.scrap) + '</b></div>'
       + '<div class="stat-metric"><span>지원 완료</span><b>평균 ' + fmtAvg(st.sums.applied, st.userCount) + ' · 합계 ' + fmtNum(st.sums.applied) + '</b></div>'
       + '</div></section>';
     html += '<div class="stat-two">'

@@ -222,7 +222,7 @@ a { color: var(--brand-dark); }
   border-radius: 12px;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 3px;
-  font-size: 11px; font-weight: 500; letter-spacing: -.01em;
+  font-size: 12px; font-weight: 500; letter-spacing: -.01em;
   cursor: pointer;
   position: relative;
   transition: color .15s;
@@ -331,7 +331,8 @@ a { color: var(--brand-dark); }
   margin: 0 0 6px;
   font-size: 17px; font-weight: 700; line-height: 1.4; letter-spacing: -.02em; color: var(--ink);
   overflow-wrap: anywhere;
-  display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  /* v4.6.4 · QA P2 — 방학 시간이 붙은 긴 제목이 2줄에서 잘리지 않게 3줄까지 */
+  display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
 
 /* v4.3.1 · 학교명은 크고 진하게, 전교생·참여율 같은 부수 메타는 작고 차분하게 */
@@ -347,6 +348,9 @@ a { color: var(--brand-dark); }
   font-size: 11.5px; font-weight: 500; color: var(--muted); letter-spacing: -.01em;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
 }
+/* v4.6.4 · QA P2 — 참여율 100% 초과 보조 설명 · 지표 없는 학교 구분 */
+.card-school-meta .rate-extra { font-size: 11px; font-weight: 600; color: var(--muted-2); }
+.card-school-meta.is-none { color: var(--muted-2); font-weight: 600; }
 .dot-sep { margin: 0 5px; color: #C9CFD6; }
 
 /* 강사료: payText 긴 문장은 2줄 말줄임(전문은 title 툴팁·상세 모달), "시급" 같은 단답은 payAmount와 합쳐 표시 */
@@ -365,7 +369,8 @@ a { color: var(--brand-dark); }
 }
 .card-sched-text {
   flex: 1 1 auto; min-width: 0;
-  display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical;
+  /* v4.6.4 · QA P2 — '(방학: 09:30~10:50)' 같은 일정이 2줄에서 잘리지 않게 3줄까지 */
+  display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical;
   overflow: hidden; overflow-wrap: anywhere; word-break: keep-all;
 }
 
@@ -850,6 +855,11 @@ select.input:focus, .input:focus { background-color: var(--surface); border-colo
 .metric.hl { background: var(--brand-soft); }
 .metric.hl .metric-value { color: var(--brand-dark); }
 .metric.hl .metric-value small { color: var(--brand-dark); opacity: .8; }
+/* v4.6.4 · QA P2 — 참여율 100% 초과(중복 수강 포함) 표시 · 지표 없음 상태 */
+.metric-extra { font-size: 10.5px; font-weight: 700; color: var(--brand-dark); line-height: 1.3; letter-spacing: -.01em; }
+.school-info-rate-note { margin: 8px 0 0; font-size: 11.5px; font-weight: 600; line-height: 1.45; color: var(--brand-dark); word-break: keep-all; }
+.school-info-id.is-none { background: #eef1f4; color: var(--muted); }
+.school-info-slot.is-none { background: var(--surface-2); color: var(--muted); }
 
 .divider { border: none; border-top: 1px solid var(--line); margin: 16px 0; }
 
@@ -1103,7 +1113,7 @@ details.manual-details summary { cursor: pointer; font-size: 12.5px; font-weight
 .brand-slogan { color: var(--brand); font-weight: 700; }
 
 /* 5탭 하단 바 */
-.tab { font-size: 10.5px; padding: 0 1px; white-space: nowrap; letter-spacing: -.02em; }
+.tab { font-size: 12px; padding: 0 1px; white-space: nowrap; letter-spacing: -.02em; }
 .tab svg { width: 22px; height: 22px; }
 .tab .tab-label { white-space: nowrap; max-width: 100%; overflow: hidden; }
 .tab.is-active { color: var(--brand-dark); }
@@ -1113,7 +1123,8 @@ details.manual-details summary { cursor: pointer; font-size: 12.5px; font-weight
 .btn-primary {
   background: var(--cta);
   color: var(--cta-ink);
-  border-color: transparent;
+  /* v4.6.4 · QA P2 — 노란 버튼 테두리 대비(흰 배경 대비 3.3:1) · 글자는 검정(15.98:1) 그대로 */
+  border-color: #B08800;
   font-weight: 800;
   box-shadow: 0 2px 0 rgba(0, 0, 0, .04);
 }
@@ -1180,7 +1191,7 @@ details.manual-details summary { cursor: pointer; font-size: 12.5px; font-weight
 .detail-bookmark { margin-right: 0; }
 .sheet-head-actions { display: flex; align-items: center; gap: 2px; }
 
-/* 스크랩 · 지원 완료 */
+/* 저장 · 지원 완료 */
 .applied-badge {
   display: inline-flex; align-items: center; padding: 3px 7px; border-radius: 999px;
   background: var(--mint-soft); color: var(--mint-dark);
@@ -1425,7 +1436,7 @@ details.manual-details summary { cursor: pointer; font-size: 12.5px; font-weight
 .doc-fit-actions .btn { min-height: 38px; padding: 0 12px; font-size: 12px; gap: 5px; }
 .doc-fit-actions .btn svg { width: 14px; height: 14px; }
 
-/* 서류·기한 할 일 (스크랩 · 내 캘린더 하단) */
+/* 서류·기한 할 일 (저장 · 내 캘린더 하단) */
 .todo-section { padding: 14px 14px 12px; margin-top: 16px; }
 .todo-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 .todo-title { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; font-weight: 800; color: var(--ink); letter-spacing: -.01em; flex: 1; min-width: 0; }
@@ -2239,7 +2250,7 @@ input[type="date"].input.is-empty { color: transparent; }
 .tt-example .tt-ev.split .tt-ev-subject { font-size: 8.5px; }
 
 /* ==========================================================================
-   v4.4 · 점검 8건 (통합 점검 카드 · 경고 1줄 접힘 · 빈 화면 정리 · 비로그인 스크랩 안내 · sticky 여백 · 추천 10장)
+   v4.4 · 점검 8건 (통합 점검 카드 · 경고 1줄 접힘 · 빈 화면 정리 · 비로그인 저장 안내 · sticky 여백 · 추천 10장)
    ========================================================================== */
 
 /* 상세 상단 경고 1줄 요약 접힘 */
@@ -2274,7 +2285,7 @@ input[type="date"].input.is-empty { color: transparent; }
 .example-cta-wrap { margin-top: 12px; }
 .example-cta-wrap .ex-cta { font-weight: 700; }
 
-/* 비로그인 스크랩 안내 카드 */
+/* 비로그인 저장 안내 카드 */
 .guest-card {
   background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
   padding: 22px 16px 18px; text-align: center; box-shadow: var(--shadow);
@@ -2293,7 +2304,7 @@ input[type="date"].input.is-empty { color: transparent; }
 /* 맞춤 추천 카드 간소화 + 더 보기 */
 .rec-card { padding: 13px 15px; }
 .rec-card .card-top { margin-bottom: 3px; }
-.rec-card .card-title { font-size: 15.5px; margin-bottom: 3px; -webkit-line-clamp: 2; line-clamp: 2; }
+.rec-card .card-title { font-size: 15.5px; margin-bottom: 3px; -webkit-line-clamp: 3; line-clamp: 3; }
 .rec-card .card-school { margin-bottom: 5px; }
 .rec-card .card-school-name { font-size: 14px; }
 .rec-facts { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; margin-bottom: 5px; }
@@ -2728,8 +2739,9 @@ body.tab-home .main { padding: 0 16px 10px; }
 .home-install-guide[hidden] { display: none; }
 .home-install-guide-text { flex: 1 1 auto; min-width: 0; word-break: keep-all; }
 .home-install-guide-close {
-  flex: 0 0 auto; min-height: 34px; padding: 4px 8px;
-  background: transparent; border: 0; border-radius: 8px;
+  /* v4.6.4 · QA P2 — 터치 영역 44×44 이상(음수 여백으로 줄 높이는 그대로) */
+  flex: 0 0 auto; min-width: 44px; min-height: 44px; margin: -5px -4px -5px 0; padding: 4px 10px;
+  background: transparent; border: 0; border-radius: 10px;
   color: #1d4ed8; font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer;
 }
 .home-install-guide-close:active { background: rgba(29, 78, 216, .08); }
@@ -2754,7 +2766,7 @@ body.tab-home .main { padding: 0 16px 10px; }
 
 /* 6탭 하단 바 (v4.4.6) */
 .tabbar { grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 3px 2px calc(3px + var(--safe-b)); }
-.tab { color: #64748b; gap: 2px; min-height: 53px; font-size: 11px; font-weight: 600; letter-spacing: -.035em; }
+.tab { color: #64748b; gap: 2px; min-height: 53px; font-size: 12px; font-weight: 600; letter-spacing: -.035em; }
 .tab .tab-ico { display: inline-flex; align-items: center; justify-content: center; height: 22px; font-size: 19px; line-height: 22px; }
 .tab.is-active { color: #2563eb; font-weight: 800; }
 
@@ -2767,8 +2779,9 @@ body.tab-home .main { padding: 0 16px 10px; }
 .postings-hint > svg { flex: 0 0 auto; width: 18px; height: 18px; margin-top: 1px; }
 .postings-hint-text { flex: 1 1 auto; min-width: 0; word-break: keep-all; }
 .postings-hint-close {
-  flex: 0 0 auto; width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center;
-  background: transparent; border: 0; border-radius: 8px; color: #1d4ed8; cursor: pointer;
+  /* v4.6.4 · QA P2 — 터치 영역 44×44 이상(음수 여백으로 배너 높이는 그대로) */
+  flex: 0 0 auto; width: 44px; height: 44px; margin: -7px -6px -7px 0; display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; border: 0; border-radius: 10px; color: #1d4ed8; cursor: pointer;
 }
 .postings-hint-close svg { width: 15px; height: 15px; }
 
@@ -2783,7 +2796,7 @@ body.tab-home .main { padding: 0 16px 10px; }
   .home-install-btn { margin-top: 36px; min-height: 52px; gap: 8px; }
   .home-os-note { margin-top: 10px; padding: 8px 12px 9px; }
   .home-add-note { margin-top: 8px; }
-  .tab { font-size: 10px; }
+  .tab { font-size: 11px; }
   .tab .tab-ico { height: 20px; font-size: 17px; line-height: 20px; }
 }
 
@@ -2803,10 +2816,17 @@ body.tab-home .main { padding: 0 16px 10px; }
 .invite-blur-card { pointer-events: none; }
 .invite-lock-card {
   position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%);
-  margin: 0 auto; max-width: 340px; padding: 18px 16px 14px;
+  margin: 0 auto; max-width: 340px; padding: 16px 16px 14px;
   background: var(--surface); border: 1px solid var(--line-strong); border-radius: 18px;
   box-shadow: 0 14px 34px rgba(30, 64, 175, .18);
   text-align: center;
+}
+/* v4.6.4 · QA P2 — 잠금 카드 라벨 정리: 🔒 잠금 배지를 제목 위에 분리 */
+.invite-lock-label {
+  display: inline-flex; align-items: center; gap: 3px; margin-bottom: 7px;
+  padding: 3px 10px; border-radius: 999px;
+  background: #fef3c7; border: 1px solid #fcd34d;
+  color: #92400e; font-size: 11.5px; font-weight: 800; letter-spacing: -.01em; line-height: 1.25;
 }
 .invite-lock-title { margin: 0 0 4px; font-size: 15px; font-weight: 800; line-height: 1.4; letter-spacing: -.03em; color: var(--ink); word-break: keep-all; }
 .invite-lock-sub { margin: 0 0 12px; font-size: 12.5px; font-weight: 600; line-height: 1.45; color: var(--muted); word-break: keep-all; }
@@ -2839,7 +2859,9 @@ body.tab-home .main { padding: 0 16px 10px; }
   font-family: 'GmarketSans', var(--font); font-size: 26px; font-weight: 800; color: #2563eb;
   line-height: 1; padding: 0 1px; font-variant-numeric: tabular-nums;
 }
-.invite-reward-note { margin: 2px 0 10px; font-size: 12.5px; font-weight: 600; line-height: 1.5; color: var(--ink-2); word-break: keep-all; }
+.invite-reward-note { margin: 2px 0 6px; font-size: 12.5px; font-weight: 600; line-height: 1.5; color: var(--ink-2); word-break: keep-all; }
+/* v4.6.4 · QA P2 — 오늘의 공유왕 선정 기준 한 줄 안내 */
+.invite-shareking-note { margin: 0 0 10px; font-size: 11.5px; font-weight: 600; line-height: 1.45; color: var(--muted); word-break: keep-all; }
 /* v4.6.0 · 적립된 3일 무료 체험권 — 타이머·날짜 없이 보유 장수만 표시 */
 .invite-coupon-box {
   margin: 8px 0 10px; padding: 11px 14px;
@@ -3030,7 +3052,9 @@ body.tab-home .main { padding: 0 16px 10px; }
   font-size: 12.5px; font-weight: 600; color: #1E40AF;
 }
 .shareking-summary b { font-size: 14px; font-weight: 800; color: #1D4ED8; }
-.shareking-note { margin: 0 0 12px; font-size: 11.5px; line-height: 1.45; color: #6B7280; word-break: keep-all; }
+.shareking-note { margin: 0 0 6px; font-size: 11.5px; line-height: 1.45; color: #6B7280; word-break: keep-all; }
+/* v4.6.4 · QA P2 — 오늘의 공유왕 선정 기준(오늘 가장 많이 초대) + 초대장 채움 설명 */
+.shareking-criteria { margin: 0 0 10px; font-size: 11.5px; font-weight: 600; line-height: 1.45; color: #475569; word-break: keep-all; }
 .shareking-btn-primary {
   width: 100%; height: 48px; border: none; border-radius: 14px;
   background: #1F4FD8; color: #fff; font-size: 15px; font-weight: 800;
@@ -3039,7 +3063,7 @@ body.tab-home .main { padding: 0 16px 10px; }
 .shareking-btn-primary:active { background: #1A44BE; }
 .shareking-btn-close {
   display: inline-flex; align-items: center; justify-content: center;
-  min-height: 40px; margin-top: 2px; padding: 8px 16px;
+  min-height: 44px; margin-top: 0; padding: 8px 16px;
   border: none; background: transparent; color: #64748B; font-size: 13px; font-weight: 600;
   cursor: pointer;
 }
