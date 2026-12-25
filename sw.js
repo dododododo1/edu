@@ -10,8 +10,9 @@
  * v1.8.4 · 수업모아 v4.5.4(초대 링크 환영 모달) 앱 셸 새 버전
  * v1.8.7 · 수업모아 v4.5.7(홈 초대 배지 흔들림 CLS 수정) 앱 셸 갱신
  * v1.8.8 · 수업모아 v4.5.8(자동로그인 복구 · 홈 외 5탭 상단 초대/로그인 알약 · 초기 CLS 수정) 앱 셸 갱신
+ * v1.8.9 · 수업모아 v4.5.9(무제한 초대 · 맞춤 추천 학교 지표 · 관리자 화면/API 캐시 예외) 앱 셸 새 버전
  */
-const VERSION = 'v1.8.8';
+const VERSION = 'v1.8.9';
 const SHELL_CACHE = 'afterschool-shell-' + VERSION;
 const DATA_CACHE = 'afterschool-data-' + VERSION;
 
@@ -130,6 +131,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (url.origin !== self.location.origin) return;
+
+  /* v1.8.9 · 관리자 API(/api/…)와 관리자 화면(/admin.html · /admin-manifest.json)은
+     캐시에 저장하거나 cache-first로 응답하지 않고 네트워크로 바로 보낸다. */
+  if (url.pathname.indexOf('/api/') === 0 || url.pathname.indexOf('/admin') === 0) return;
 
   if (/\/data\//.test(url.pathname)) {
     event.respondWith(networkFirstData(req));

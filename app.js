@@ -1,5 +1,5 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.5.8)
+   수업모아 — 일당백하자! · app.js (v4.5.9)
    초·중·고 외부강사 공고(홈 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 스크랩 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.5.8';
+  var APP_VERSION = '4.5.9';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -2643,7 +2643,7 @@
       + '<div class="card-top"><div class="card-meta">' + esc(cardMetaText(p)) + '</div>'
       + '<div class="card-top-right"><span class="ddl ddl-' + dl.status + '">' + esc(dl.short) + '</span>' + bookmarkBtnHTML(p) + '</div></div>'
       + '<h3 class="card-title">' + esc(p.title || '(제목 없음)') + '</h3>'
-      + '<div class="card-school"><span class="card-school-name">' + esc(displaySchoolName(p) || '학교명 미상') + '</span></div>'
+      + cardSchoolLineHTML(p) /* v4.5.9 · 전체 공고와 동일하게 전교생·방과후 참여율 표시 복구 */
       + '<div class="rec-facts">' + compactSubjectChipsHTML(p)
       +   '<span class="rec-sched">' + esc(cardSchedText(p)) + '</span>'
       + '</div>'
@@ -9491,8 +9491,9 @@
     code: '',
     remaining: 0,
     isMember: false,
+    isUnlimited: false,    /* v4.5.9 · 무제한 초대권(마스터 코드) — is_unlimited === true */
     proExpiresAt: null,
-    usedCount: 0,
+    usedCount: 0,          /* v4.5.9 · 이 초대 링크로 가입한 누적 인원(total_used_count 우선, 없으면 used_count) */
     redeemBusy: false,
     autoRedeemTried: '',
     appliedCode: '',     /* v4.5.3 · 서버(redeem ok)에서 확인된 초대코드만 기록 */
@@ -9557,6 +9558,7 @@
     inviteState.code = '';
     inviteState.remaining = 0;
     inviteState.isMember = false;
+    inviteState.isUnlimited = false;
     inviteState.proExpiresAt = null;
     inviteState.usedCount = 0;
     inviteState.redeemBusy = false;
@@ -9575,7 +9577,10 @@
     if (data.is_member === true || data.is_member === 'true' || data.is_member === 1) inviteState.isMember = true;
     else if (data.is_member === false || data.is_member === 'false' || data.is_member === 0) inviteState.isMember = false;
     inviteState.proExpiresAt = data.pro_expires_at ? String(data.pro_expires_at) : null;
-    var uc = Number(data.used_count);
+    inviteState.isUnlimited = (data.is_unlimited === true);
+    /* v4.5.9 · 누적 가입 수는 total_used_count 우선, 없으면 used_count */
+    var usedRaw = (data.total_used_count !== null && data.total_used_count !== undefined) ? data.total_used_count : data.used_count;
+    var uc = Number(usedRaw);
     inviteState.usedCount = (isFinite(uc) && uc > 0) ? Math.floor(uc) : 0;
     inviteState.known = true;
   }
@@ -9915,6 +9920,11 @@
   function appbarAuthHTML() {
     var st = appbarAuthState();
     if (st === 'member') {
+      /* v4.5.9 · 무제한 초대권(마스터 코드)은 남은 장수 대신 '🎟️ 무제한'으로 표시 */
+      if (inviteState.isUnlimited === true) {
+        return '<button type="button" class="appbar-pill appbar-invite-pill appbar-unlimited-pill" id="appbarInviteBtn" data-action="appbar-invite-go" aria-label="내 초대권 · 무제한 초대">'
+          + '<span aria-hidden="true">🎟️</span> 무제한</button>';
+      }
       var rem = Math.max(0, Number(inviteState.remaining) || 0);
       return '<button type="button" class="appbar-pill appbar-invite-pill" id="appbarInviteBtn" data-action="appbar-invite-go" aria-label="내 초대권 · 남은 초대 ' + rem + '장">'
         + '<span aria-hidden="true">🎟️</span> 초대 <span class="appbar-invite-num" id="appbarInviteNum">' + rem + '</span></button>';
@@ -9956,7 +9966,9 @@
     if (!isLoggedIn() || !isFullMember() || inviteState.tableMissing) return '';
     var code = inviteState.code;
     if (!code) return '';
+    var unlimited = (inviteState.isUnlimited === true);
     var rem = Math.max(0, Number(inviteState.remaining) || 0);
+    var used = Math.max(0, Math.floor(Number(inviteState.usedCount) || 0));
     var exp = toDate(inviteState.proExpiresAt);
     var proFuture = !!(exp && exp.getTime() > Date.now());
     var untilTxt = '';
@@ -9964,12 +9976,20 @@
       var k = kstInfo(exp);
       untilTxt = pad2(k.m) + '/' + pad2(k.d) + ' ' + pad2(k.hh) + ':' + pad2(k.mm);
     }
+    /* v4.5.9 · 무제한 초대권은 '남은 초대 N장' 대신 '무제한 초대' 배지 + '이 링크로 N명 가입했어요'를 크게 따로 표시 */
+    var quotaHTML = unlimited
+      ? '<span class="invite-quota-badge is-unlimited" id="myInviteQuota">무제한 초대</span>'
+      : '<span class="invite-quota-badge' + (rem <= 0 ? ' is-empty' : '') + '" id="myInviteQuota">남은 초대 ' + rem + '장</span>';
+    var usedHTML = unlimited
+      ? '<p class="invite-used-big" id="myInviteUsed">이 링크로 <b class="invite-used-num" id="myInviteUsedNum">' + used + '</b>명 가입했어요</p>'
+      : '';
     return '<section class="settings-card invite-card" id="myInvitesCard" aria-labelledby="setInvites">'
       + '<h2 class="set-title" id="setInvites"><span aria-hidden="true">🎟️</span>내 초대권</h2>'
       + '<div class="invite-code-row">'
       +   '<span class="invite-code" id="myInviteCode">' + esc(code) + '</span>'
-      +   '<span class="invite-quota-badge' + (rem <= 0 ? ' is-empty' : '') + '" id="myInviteQuota">남은 초대 ' + rem + '장</span>'
+      +   quotaHTML
       + '</div>'
+      + usedHTML
       + '<p class="invite-reward-note">친구가 내 초대로 가입하면 3일 무료 혜택을 드려요</p>'
       + (proFuture ? '<p class="invite-pro-badge" id="myInviteProBadge">🎁 3일 무료 혜택 적용 중 (' + esc(untilTxt) + '까지)</p>' : '')
       + '<div class="invite-actions">'

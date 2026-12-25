@@ -2823,6 +2823,18 @@ body.tab-home .main { padding: 0 16px 10px; }
   font-size: 12.5px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap;
 }
 .invite-quota-badge.is-empty { background: #eef2f6; color: #94a3b8; opacity: .75; }
+/* v4.5.9 · 무제한 초대권: '무제한 초대' 배지 + '이 링크로 N명 가입했어요' 크게 별도 표시 */
+.invite-quota-badge.is-unlimited { background: #dbeafe; color: #1d4ed8; }
+.invite-used-big {
+  margin: 8px 0 8px; padding: 11px 14px;
+  background: #ffffff; border: 1px solid #bfdbfe; border-radius: 14px;
+  font-size: 17px; font-weight: 800; line-height: 1.3; letter-spacing: -.02em;
+  color: #12335f; word-break: keep-all;
+}
+.invite-used-num {
+  font-family: 'GmarketSans', var(--font); font-size: 26px; font-weight: 800; color: #2563eb;
+  line-height: 1; padding: 0 1px; font-variant-numeric: tabular-nums;
+}
 .invite-reward-note { margin: 2px 0 10px; font-size: 12.5px; font-weight: 600; line-height: 1.5; color: var(--ink-2); word-break: keep-all; }
 .invite-pro-badge {
   display: inline-flex; margin: 0 0 10px; padding: 6px 10px;
@@ -2908,6 +2920,7 @@ body.tab-home .main { padding: 0 16px 10px; }
   background: #2563eb; color: #fff; font-size: 10.5px; font-weight: 800;
   line-height: 1; letter-spacing: 0; font-variant-numeric: tabular-nums;
 }
+.appbar-unlimited-pill { letter-spacing: -.02em; }
 .appbar-lock-pill { border-color: #fed7aa; background: #fff7ed; color: #9a3412; }
 .appbar-lock-pill:active { background: #ffedd5; }
 
