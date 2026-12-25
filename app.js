@@ -1,5 +1,5 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.6.2)
+   수업모아 — 일당백하자! · app.js (v4.6.3)
    초·중·고 외부강사 공고(홈 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 스크랩 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.6.2';
+  var APP_VERSION = '4.6.3';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -920,6 +920,139 @@
     syncHomeInstallGuide();
   }
 
+  /* ------------------------------------------------------------------ */
+  /* v4.6.3 · PWA 홈 화면 설치 추적 (public.pwa_install_events)            */
+  /*   - appinstalled: 홈 화면 설치가 끝났을 때 1회 전송                   */
+  /*   - standalone_open: 설치된 앱(standalone)으로 열 때 기기당 1일 1회   */
+  /*   - 네트워크·4xx·5xx·CORS·오프라인 실패는 조용히 무시(콘솔 오류 0)    */
+  /* ------------------------------------------------------------------ */
+  var LS_PWA_DEVICE_ID = 'suupmoa_device_id';
+  var LS_PWA_OPEN_DATE = 'suupmoa_pwa_open_date';
+  var pwaAppInstalledSent = false;
+
+  function pwaDeviceId() {
+    var id = '';
+    try { id = localStorage.getItem(LS_PWA_DEVICE_ID) || ''; } catch (e) { id = ''; }
+    if (id) return id;
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') id = String(window.crypto.randomUUID());
+    } catch (e2) { id = ''; }
+    if (!id) {
+      id = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+        var r = Math.random() * 16 | 0;
+        var v = (c === 'x') ? r : ((r & 0x3) | 0x8);
+        return v.toString(16);
+      });
+    }
+    try { localStorage.setItem(LS_PWA_DEVICE_ID, id); } catch (e3) {}
+    return id;
+  }
+
+  function pwaPlatform() {
+    try {
+      var nav = window.navigator || {};
+      var ua = String(nav.userAgent || '');
+      if (/Android/i.test(ua)) return 'android';
+      if (/iPhone|iPad|iPod/i.test(ua)) return 'ios';
+      if (/Macintosh/i.test(ua) && Number(nav.maxTouchPoints || 0) > 1) return 'ios';
+      if (/Windows NT|Macintosh|X11|Linux|CrOS/i.test(ua)) return 'desktop';
+    } catch (e) {}
+    return 'unknown';
+  }
+
+  function pwaTodayKey() {
+    var d = new Date();
+    var m = d.getMonth() + 1;
+    var day = d.getDate();
+    return d.getFullYear() + '-' + (m < 10 ? '0' + m : m) + '-' + (day < 10 ? '0' + day : day);
+  }
+
+  function pwaStoredAccessToken() {
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (!k || !/^sb-.*-auth-token/i.test(k)) continue;
+        var raw = localStorage.getItem(k);
+        if (!raw) continue;
+        try {
+          var obj = JSON.parse(raw);
+          if (obj && typeof obj.access_token === 'string' && obj.access_token) return obj.access_token;
+        } catch (e2) {}
+      }
+    } catch (e) {}
+    return '';
+  }
+
+  /* 로그인 세션 확인이 끝난 뒤에 보내 사용자 ID·토큰을 payload에 담는다 (최대 1.5초 기다림) */
+  function pwaWhenAuthSettled(cb) {
+    var waited = 0;
+    function run() {
+      var pending = false;
+      try { pending = !!(authState && authState.loading); } catch (e) {}
+      if (pending && waited < 1500) {
+        waited += 100;
+        setTimeout(run, 100);
+        return;
+      }
+      try { cb(); } catch (e2) {}
+    }
+    run();
+  }
+
+  function sendPwaInstallEvent(eventType) {
+    try {
+      if (eventType !== 'appinstalled' && eventType !== 'standalone_open') return;
+      var cfg = getAuthConfig();
+      if (!cfg.configured || !cfg.url) return;
+      var deviceId = pwaDeviceId();
+      if (!deviceId) return;
+      var user = (authState && authState.user) ? authState.user : null;
+      var session = (authState && authState.session) ? authState.session : null;
+      var token = (session && session.access_token) ? String(session.access_token) : '';
+      if (!token) token = pwaStoredAccessToken();
+      if (!token) token = cfg.anon;
+      var payload = {
+        device_id: deviceId,
+        user_id: (user && user.id) ? user.id : null,
+        event_type: eventType,
+        platform: pwaPlatform(),
+        app_version: APP_VERSION
+      };
+      var res = fetch(cfg.url.replace(/\/+$/, '') + '/rest/v1/pwa_install_events', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': cfg.anon,
+          'Authorization': 'Bearer ' + token,
+          'Prefer': 'return=minimal'
+        },
+        body: JSON.stringify(payload),
+        keepalive: true
+      });
+      if (res && typeof res.catch === 'function') res.catch(function () {});
+    } catch (e) {}
+  }
+
+  function trackPwaAppInstalled() {
+    try {
+      if (pwaAppInstalledSent) return;
+      pwaAppInstalledSent = true;
+      pwaWhenAuthSettled(function () { sendPwaInstallEvent('appinstalled'); });
+    } catch (e) {}
+  }
+
+  function trackPwaStandaloneOpen() {
+    try {
+      if (isStandaloneMode() !== true) return;
+      var today = pwaTodayKey();
+      var last = '';
+      try { last = localStorage.getItem(LS_PWA_OPEN_DATE) || ''; } catch (e) { last = ''; }
+      if (last === today) return;
+      try { localStorage.setItem(LS_PWA_OPEN_DATE, today); } catch (e2) {}
+      pwaWhenAuthSettled(function () { sendPwaInstallEvent('standalone_open'); });
+    } catch (e3) {}
+  }
+
   /* 설치창을 띄울 수 있을 때(안드로이드 크롬 등)와 설치가 끝났을 때를 기억해 둔다 */
   try {
     window.addEventListener('beforeinstallprompt', function (e) {
@@ -933,6 +1066,7 @@
       installState.guideOpen = false;
       syncHomeInstallGuide();
       toast('홈 화면에 수업모아를 추가했어요', 'ok');
+      trackPwaAppInstalled(); /* v4.6.3 · 설치 완료 1회 전송 */
     });
   } catch (e) {}
 
@@ -10067,7 +10201,7 @@
       +   '<span class="shareking-dot d2" aria-hidden="true"></span>'
       +   '<span class="shareking-dot d3" aria-hidden="true"></span>'
       +   '<button type="button" class="shareking-close" data-action="reward-popup-close" aria-label="닫기">×</button>'
-      +   '<div class="shareking-pill">12월 25일 특별 감사</div>'
+      +   '<div class="shareking-pill">오늘의 공유왕 특별 감사</div>'
       +   '<div class="shareking-crown" aria-hidden="true">👑</div>'
       +   '<h1 class="shareking-title" id="shareKingTitle">오늘의 공유왕!</h1>'
       +   '<p class="shareking-sub">' + subHTML + '</p>'
@@ -10609,6 +10743,7 @@
     loading: false,
     client: null,
     user: null,
+    session: null, /* v4.6.3 · PWA 설치 이벤트 Authorization Bearer 토큰용 */
     profile: null,
     error: ''
   };
@@ -10755,6 +10890,7 @@
   function handleAuthSession(session, event) {
     var user = session && session.user ? session.user : null;
     authState.user = user;
+    authState.session = session || null;
     /* v4.3 · 사용자가 바뀌면 관리자 판별·익명 통계 동기화 상태를 새로 맞춘다 */
     adminState.checkedFor = ''; adminState.checking = false; adminState.isAdmin = false;
     usageSync.lastAt = 0; usageSync.lastHash = ''; usageSync.disabled = false; usageSync.pending = false;
@@ -10869,6 +11005,7 @@
         if (!session || !session.user) return;
         if (isLoggedIn() && authState.user && authState.user.id === session.user.id) {
           authState.user = session.user;
+          authState.session = session;
           authState.error = '';
           refreshAuthViews();
           return;
@@ -10927,13 +11064,14 @@
 
   function onAuthLogout() {
     if (!authState.client) {
-      authState.user = null; authState.profile = null; refreshAuthViews(); return;
+      authState.user = null; authState.session = null; authState.profile = null; refreshAuthViews(); return;
     }
     authState.loading = true;
     refreshAuthViews();
     Promise.resolve(authState.client.auth.signOut()).then(function () {
       authState.loading = false;
       authState.user = null;
+      authState.session = null;
       authState.profile = null;
       adminState.checkedFor = ''; adminState.isAdmin = false;
       state.ui.statsOpen = false;
@@ -11057,6 +11195,7 @@
     loadData();
     requestSubjectGroupsOverride();
     initAuth();
+    trackPwaStandaloneOpen(); /* v4.6.3 · 설치된 앱으로 열면 기기당 1일 1회 전송 */
   }
 
   if (document.readyState === 'loading') {
