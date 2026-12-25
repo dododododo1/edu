@@ -5,7 +5,8 @@
  *
  * GET /api/admin-summary
  *   - 인증: x-admin-token 헤더 또는 Authorization: Bearer <ADMIN_SUMMARY_TOKEN>
- *   - 응답: 가입자 수·초대 현황·가입 추이(건수/시각)만 반환. 이메일·이름·UID 등 개인정보는 절대 포함하지 않음.
+ *   - 응답: 가입자 수·초대 현황·가입 추이(건수/시각)와 최신 가입 50건(마스킹된 이름)·마스킹 라벨만 반환.
+ *     이메일·이름 원문·UID 등 개인정보는 절대 포함하지 않음.
  *   - 환경변수: ADMIN_SUMMARY_TOKEN, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (서버에서만 읽음)
  */
 
@@ -127,6 +128,59 @@ async function fetchRestRows(supabaseUrl, serviceRoleKey, tableAndQuery) {
   return rows;
 }
 
+/* 개인정보 원문 노출 금지: 이름은 첫 글자 + '*' + 끝 글자로만 (2자 이하는 첫 글자 + '*'). */
+function maskName(raw) {
+  if (typeof raw !== 'string') return '';
+  const chars = Array.from(raw.trim());
+  if (chars.length === 0) return '';
+  if (chars.length <= 2) return chars[0] + '*';
+  return chars[0] + '*' + chars[chars.length - 1];
+}
+
+function kstIsoWithOffset(iso) {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  return new Date(ms + KST_OFFSET_MS).toISOString().slice(0, 19) + '+09:00';
+}
+
+function userLabel(user, provider) {
+  const meta = (user && user.user_metadata) || {};
+  const candidates = [meta.name, meta.full_name, meta.nickname];
+  for (const candidate of candidates) {
+    const masked = maskName(candidate);
+    if (masked) return masked;
+  }
+  return provider === 'kakao' ? '카카오 가입' : '가입자';
+}
+
+function buildRecentSignups(users, codes) {
+  const memberByUserId = new Map();
+  for (const code of codes) {
+    if (code && typeof code.user_id === 'string') {
+      memberByUserId.set(code.user_id, code.is_member === true);
+    }
+  }
+
+  const sorted = users
+    .filter((user) => user && typeof user.created_at === 'string' && Number.isFinite(Date.parse(user.created_at)))
+    .slice()
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+
+  return sorted.slice(0, 50).map((user) => {
+    const appMeta = user.app_metadata || {};
+    const provider =
+      typeof appMeta.provider === 'string' && appMeta.provider.trim()
+        ? appMeta.provider.trim()
+        : 'unknown';
+    return {
+      at: kstIsoWithOffset(user.created_at),
+      provider,
+      label: userLabel(user, provider),
+      is_member: memberByUserId.get(user.id) === true
+    };
+  });
+}
+
 function buildSummary(users, codes, uses) {
   const dateCounts = new Map();
   const hourCounts = new Map();
@@ -191,7 +245,8 @@ function buildSummary(users, codes, uses) {
     latest_signup_at: latestSignupAt,
     latest_invite_use_at: latestInviteUseAt,
     signups_by_date: signupsByDate,
-    signups_by_hour_kst: signupsByHourKst
+    signups_by_hour_kst: signupsByHourKst,
+    recent_signups: buildRecentSignups(users, codes)
   };
 }
 
@@ -233,7 +288,7 @@ module.exports = async function handler(req, res) {
       fetchRestRows(
         supabaseUrl,
         serviceRoleKey,
-        'invite_codes?select=is_member,remaining_count,created_at'
+        'invite_codes?select=is_member,remaining_count,created_at,user_id'
       ),
       fetchRestRows(supabaseUrl, serviceRoleKey, 'invite_uses?select=created_at')
     ]);
