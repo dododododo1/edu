@@ -32,7 +32,7 @@
   <meta name="suupmoa-supabase-url" content="https://yffxswfnyjfboimsjgzg.supabase.co">
   <meta name="suupmoa-supabase-anon-key" content="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlmZnhzd2ZueWpmYm9pbXNqZ3pnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNDU5MDEsImV4cCI6MjExMzYyMTkwMX0.HItPGlgiO7s4YQ1otTEGp3r-a9twoq9c7vNLaczpjds">
 </head>
-<body>
+<body class="tab-home">
   <a class="skip-link" href="#view">본문으로 바로가기</a>
 
   <div class="app" id="app">
@@ -45,12 +45,16 @@
             <div class="brand-sub" id="dataStamp">데이터 불러오는 중…</div>
           </div>
         </div>
-        <button type="button" class="icon-btn" data-action="reload-data" aria-label="데이터 새로고침" title="데이터 새로고침">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M20 11a8 8 0 1 0-2.3 6.1"/>
-            <path d="M20 4v7h-7"/>
-          </svg>
-        </button>
+        <!-- v4.5.8 · 홈 외 5개 탭 전용: ↻ 왼쪽 작은 알약(초대 N / 로그인). 폭 고정 자리라 확인 중에도 움직임 0px -->
+        <div class="appbar-actions">
+          <div class="appbar-auth-slot" id="appbarAuthSlot"></div>
+          <button type="button" class="icon-btn" data-action="reload-data" aria-label="데이터 새로고침" title="데이터 새로고침">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 11a8 8 0 1 0-2.3 6.1"/>
+              <path d="M20 4v7h-7"/>
+            </svg>
+          </button>
+        </div>
       </div>
     </header>
 
@@ -62,7 +66,15 @@
       </div>
     </main>
 
-    <nav class="tabbar" id="tabbar" aria-label="주요 화면"></nav>
+    <!-- v4.5.8 · 첫 로딩 CLS 0: 하단 6탭 바 골격을 미리 배치(홈 첫 렌더와 같은 마크업·높이) -->
+    <nav class="tabbar" id="tabbar" aria-label="주요 화면">
+      <button type="button" class="tab is-active" data-action="nav-tab" data-tab="home" aria-current="page"><span class="tab-ico" aria-hidden="true">🏠</span><span class="tab-label">홈</span></button>
+      <button type="button" class="tab" data-action="nav-tab" data-tab="recommend"><span class="tab-ico" aria-hidden="true">✨</span><span class="tab-label">맞춤 추천</span></button>
+      <button type="button" class="tab" data-action="nav-tab" data-tab="postings"><span class="tab-ico" aria-hidden="true">📋</span><span class="tab-label">전체 공고</span></button>
+      <button type="button" class="tab" data-action="nav-tab" data-tab="calendar"><span class="tab-ico" aria-hidden="true">📅</span><span class="tab-label">내 캘린더</span></button>
+      <button type="button" class="tab" data-action="nav-tab" data-tab="scraps"><span class="tab-ico" aria-hidden="true">🔖</span><span class="tab-label">스크랩</span></button>
+      <button type="button" class="tab" data-action="nav-tab" data-tab="settings"><span class="tab-ico" aria-hidden="true">⚙️</span><span class="tab-label">설정</span></button>
+    </nav>
   </div>
 
   <div id="modalRoot" aria-hidden="true"></div>

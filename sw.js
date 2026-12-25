@@ -9,8 +9,9 @@
  * v1.8.3 · 수업모아 v4.5.3(QA P0·P1 패치) 앱 셸 갱신
  * v1.8.4 · 수업모아 v4.5.4(초대 링크 환영 모달) 앱 셸 새 버전
  * v1.8.7 · 수업모아 v4.5.7(홈 초대 배지 흔들림 CLS 수정) 앱 셸 갱신
+ * v1.8.8 · 수업모아 v4.5.8(자동로그인 복구 · 홈 외 5탭 상단 초대/로그인 알약 · 초기 CLS 수정) 앱 셸 갱신
  */
-const VERSION = 'v1.8.7';
+const VERSION = 'v1.8.8';
 const SHELL_CACHE = 'afterschool-shell-' + VERSION;
 const DATA_CACHE = 'afterschool-data-' + VERSION;
 

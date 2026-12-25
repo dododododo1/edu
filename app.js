@@ -1,5 +1,5 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.5.7)
+   수업모아 — 일당백하자! · app.js (v4.5.8)
    초·중·고 외부강사 공고(홈 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 스크랩 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.5.7';
+  var APP_VERSION = '4.5.8';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -2441,7 +2441,7 @@
       +   homeCardRowHTML({ icon: '🗓️', title: '시간표 겹침 확인', sub: '지원 전에 바로 비교', tab: 'calendar' })
       +   homeCardRowHTML({ icon: '📌', title: '마감·지원 관리', sub: '스크랩해 두고 놓치지 않기', tab: 'scraps' })
       + '</div>';
-    html += inviteHomeBadgeHTML();
+    /* v4.5.8 · 홈 중간 초대 배지(#inviteHomeBadge) 완전 제거 — 어떤 경우에도 홈에는 초대 배지·표시가 나타나지 않는다 */
     /* v4.5.2 · 도도님 지시: 일반 브라우저든 설치된 앱(standalone)이든
        수업모아 바로가기 추가 버튼과 OS 안내는 항상 노출한다 */
     html += '<button type="button" class="home-install-btn" id="homeInstallBtn" data-action="home-install-add" aria-expanded="' + (installState.guideOpen ? 'true' : 'false') + '">'
@@ -2452,6 +2452,8 @@
       +   '<span class="home-install-guide-text" id="homeInstallGuideText">' + esc(homeShortcutGuideText()) + '</span>'
       +   '<button type="button" class="home-install-guide-close" data-action="close-home-install-guide">닫기</button>'
       + '</div>'
+      /* v4.5.8 · 레레 님 지시 — 홈 버튼 바로 아래 1줄 안내(로그인·설정 저장 안내) */
+      + '<p class="home-add-note" id="homeAddNote">폰에 추가해 써야 로그인·설정이 그대로 저장돼요</p>'
       + '<div class="home-os-note" id="homeOsNote">'
       +   '<span class="home-os-line"><span class="home-os-emoji" aria-hidden="true">📱</span> <b>갤럭시</b> 메뉴(⋮ / ≡) → <b class="home-os-nw">홈 화면에 추가</b></span>'
       +   '<span class="home-os-line"><span class="home-os-emoji" aria-hidden="true">🍎</span> <b>아이폰</b> 공유(□↑) → <b class="home-os-nw">홈 화면에 추가</b></span>'
@@ -4978,6 +4980,8 @@
   /* ------------------------------------------------------------------ */
 
   function renderAppbar() {
+    /* v4.5.8 · 홈 외 5개 탭 오른쪽 작은 알약(🎟️ 초대 N / 로그인) — 세션 확인 전에는 빈 자리(폭 고정) */
+    renderAppbarAuth();
     var stamp = $('#dataStamp');
     if (!stamp) return;
     if (state.loading) { stamp.textContent = '데이터 불러오는 중…'; return; }
@@ -8868,6 +8872,11 @@
     'login-prompt-kakao': function () { onAuthKakaoLogin(); },
     /* v4.5.0 · 초대코드 잠금 모달 · 내 초대권 */
     'open-invite-lock': function () { openInviteLock(); },
+    /* v4.5.8 · 상단 알약: 정회원은 설정 > 내 초대권으로, 그 밖에는 초대/로그인 모달 */
+    'appbar-invite-go': function () {
+      if (isLoggedIn() && isFullMember()) { goMyInvites(); return; }
+      openInviteLock();
+    },
     'close-invite-lock': function () { state.ui.inviteLock = null; renderModal(); },
     'invite-redeem': function () { onInviteRedeemClick(); },
     'invite-kakao-login': function () { onInviteKakaoLoginClick(); },
@@ -9631,9 +9640,10 @@
 
   function refreshInviteViews() {
     try {
+      renderAppbarAuth();
       if (state.ui.inviteLock) renderModal();
       if (state.tab === 'postings') { updatePostingsResults(); return; }
-      if (state.tab === 'recommend' || state.tab === 'settings' || state.tab === 'scraps' || state.tab === 'home') {
+      if (state.tab === 'recommend' || state.tab === 'settings' || state.tab === 'scraps') {
         if (!state.ui.detailId && !state.ui.onboarding && !state.ui.confirm && !state.ui.loginPrompt && !state.ui.inviteLock) renderView();
       }
     } catch (e) {}
@@ -9659,9 +9669,14 @@
     var norm = normalizeInviteCode(el.value);
     if (el.value !== norm) el.value = norm;
     if (inviteState.appliedCode && inviteState.appliedCode !== norm) inviteState.appliedCode = '';
+    var switchedToLock = false;
     if (state.ui.inviteLock) {
       state.ui.inviteLock.code = norm;
-      if (!norm && state.ui.inviteLock.welcome) state.ui.inviteLock.welcome = false; /* v4.5.4 · 코드를 지우면 기본 잠금 안내로 */
+      if (!norm && state.ui.inviteLock.welcome) {
+        /* v4.5.4 · 코드를 지우면 기본 잠금 안내로 */
+        state.ui.inviteLock.welcome = false;
+        switchedToLock = true; /* v4.5.8 · QA P2 — 환영 모달 힌트·버튼 문구 잔상 없이 즉시 기본 🔒 잠금 모달로 전환 */
+      }
       if (state.ui.inviteLock.error) {
         state.ui.inviteLock.error = '';
         var errEl = document.getElementById('inviteLockError');
@@ -9669,6 +9684,11 @@
       }
     }
     savePendingInviteCode(norm);
+    if (switchedToLock) {
+      renderModal();
+      var inp = document.getElementById('inviteCodeInput');
+      if (inp) { try { inp.focus({ preventScroll: true }); } catch (e) { try { inp.focus(); } catch (e2) {} } }
+    }
   }
 
   function onInviteRedeemClick() {
@@ -9708,11 +9728,23 @@
       return;
     }
     inviteState.redeemBusy = true;
-    if (!state.ui.inviteLock) state.ui.inviteLock = { code: code, error: '', busy: true };
-    state.ui.inviteLock.code = code;
-    state.ui.inviteLock.error = '';
-    state.ui.inviteLock.busy = true;
-    renderModal();
+    var autoMode = !!opts.auto;
+    /* v4.5.8 · 자동 확인(auto: 로그인 상태에서 저장된 초대코드 자동 적용)은 모달을 새로 열지 않는다.
+       기로그인 기기에 ?invite= 로 들어와도 초대코드 창이 1프레임도 반짝이지 않게 조용히 처리.
+       사용자가 직접 연 잠금 모달이 있으면 그 모달의 로딩 상태만 바꿔 준다. */
+    if (!autoMode) {
+      if (!state.ui.inviteLock) state.ui.inviteLock = { code: code, error: '', busy: true };
+      state.ui.inviteLock.code = code;
+      state.ui.inviteLock.error = '';
+      state.ui.inviteLock.busy = true;
+      renderModal();
+    } else if (state.ui.inviteLock) {
+      state.ui.inviteLock.code = code;
+      state.ui.inviteLock.error = '';
+      state.ui.inviteLock.busy = true;
+      renderModal();
+    }
+    renderAppbarAuth(); /* v4.5.8 · 자동 redeem 진행 중에는 상단 알약을 숨겨(빈 자리) 반짝임을 막는다 */
     var p;
     try { p = client.rpc('redeem_invite_code', { p_code: code }); } catch (e) { p = Promise.reject(e); }
     Promise.resolve(p).then(function (res) {
@@ -9725,13 +9757,17 @@
           inviteState.known = true;
           inviteState.loaded = true;
           state.ui.inviteLock = null;
+          recordLastError('invite_redeem_table_missing');
           toast('지금은 초대코드 없이도 모든 공고를 볼 수 있어요', 'warn', 2400);
           renderModal();
           refreshInviteViews();
           return;
         }
-        setInviteLockError(INVITE_ERR_DEFAULT);
-        renderModal();
+        /* v4.5.8 · 실패는 조용히 삼키지 않는다 — 오류 코드·상태 기록 + 로그 + 사용자 안내 */
+        recordLastError('invite_redeem_failed: ' + String(err.code || err.message || 'unknown'));
+        logAppError('invite_redeem_' + String(err.code || err.message || 'failed').slice(0, 40), currentTabLabel());
+        if (autoMode && !state.ui.inviteLock) toast(INVITE_ERR_DEFAULT, 'error', 3200);
+        else { setInviteLockError(INVITE_ERR_DEFAULT); renderModal(); }
         return;
       }
       var d = res ? res.data : null;
@@ -9743,7 +9779,7 @@
         inviteState.known = true;
         inviteState.tableMissing = false;
         inviteState.appliedCode = code; /* v4.5.3 · 서버 확인 완료된 코드만 '적용됐어요' 표시 */
-        savePendingInviteCode('');
+        savePendingInviteCode(''); /* v4.5.8 · 서버 확인(ok) 성공 시에만 저장된 초대코드 정리 */
         inviteState.autoRedeemTried = '';
         state.ui.inviteLock = null;
         toast('초대가 확인됐어요! 이제 모든 공고를 볼 수 있어요', 'ok', 3000);
@@ -9753,18 +9789,23 @@
         return;
       }
       var msg = inviteRedeemErrorMessage(d.error);
-      if (opts.auto) {
+      /* v4.5.8 · 실패 오류 코드 기록(저장된 초대코드는 지우지 않는다 — 재시도 가능) */
+      recordLastError('invite_redeem_' + String(d.error || 'failed'));
+      logAppError('invite_redeem_' + String(d.error || 'failed').slice(0, 40), currentTabLabel());
+      if (autoMode && !state.ui.inviteLock) {
+        toast(msg, 'error', 3200);
+      } else {
         if (!state.ui.inviteLock) state.ui.inviteLock = { code: code, error: '', busy: false };
         state.ui.inviteLock.code = code;
         state.ui.inviteLock.error = msg;
-      } else {
-        setInviteLockError(msg);
+        renderModal();
       }
-      renderModal();
-    }, function () {
+    }, function (e) {
       inviteState.redeemBusy = false;
-      setInviteLockError(INVITE_ERR_DEFAULT);
-      renderModal();
+      recordLastError('invite_redeem_network_failed');
+      logAppError('invite_redeem_network_failed', currentTabLabel());
+      if (autoMode && !state.ui.inviteLock) toast(INVITE_ERR_DEFAULT, 'error', 3200);
+      else { setInviteLockError(INVITE_ERR_DEFAULT); renderModal(); }
     });
   }
 
@@ -9851,22 +9892,63 @@
       + '</div>';
   }
 
-  /* v4.5.7 · 홈 흔들림(CLS) 수정 — 세션·초대 상태가 확인되기 전에는 배지를 절대 먼저 그리지 않는다.
-     (확인 전에 그렸다가 정회원으로 밝혀지면서 사라지면 버튼·안내가 54px 튀어오른다)
-     배지는 아래 두 경우에만 렌더링:
-       · 비로그인 확정: !isLoggedIn() && !hasStoredAuthSession() && !hasAuthRedirectParams() && !authState.loading
-       · 로그인 후 미가입(비정회원) 확정: isLoggedIn() && inviteState.loaded === true && !isFullMember() */
-  function inviteHomeBadgeHTML() {
-    if (!readPendingInviteCode()) return '';
+  /* v4.5.8 · 홈 중간 초대 배지(inviteHomeBadgeHTML) 제거 — 상단 바 오른쪽 작은 알약으로 역할 이전.
+     홈 탭에서는 어떤 상태(비로그인/기로그인/만료/오류)에도 배지·모달·초대 문구를 그리지 않는다. */
+
+  /* v4.5.8 · 홈 외 5개 탭 상단 바 오른쪽(↻ 왼쪽) 작은 알약 버튼
+     - 로그인 정회원(inviteState 로드 완료): 🎟️ 초대 {남은수} → 클릭 시 설정 > 내 초대권
+     - 로그인 비정회원(확정): 🔒 초대코드 → 클릭 시 초대코드 모달
+     - 비로그인 확정: 로그인 → 클릭 시 초대/로그인 모달
+     - 그 밖(세션·초대 상태 확인 중, auto redeem 진행 중, 일시 오류로 저장 세션 미확인): 빈 자리(폭 고정) — 번쩍임 0px */
+  function appbarAuthState() {
     if (isLoggedIn()) {
-      if (authState.loading || hasAuthRedirectParams()) return '';
-      if (inviteState.loaded !== true) return '';
-      if (isFullMember()) return '';
-    } else {
-      if (hasStoredAuthSession() || hasAuthRedirectParams() || authState.loading) return '';
+      if (authState.loading || hasAuthRedirectParams()) return 'pending';
+      if (!inviteState.loaded || inviteState.redeemBusy) return 'pending';
+      if (isFullMember()) return (inviteState.code && !inviteState.tableMissing) ? 'member' : 'pending';
+      return 'locked';
     }
-    return '<button type="button" class="invite-home-badge" id="inviteHomeBadge" data-action="open-invite-lock">'
-      + '<span aria-hidden="true">🎟️</span> 받은 초대코드 <b>확인하기</b></button>';
+    if (authState.loading || hasAuthRedirectParams()) return 'pending';
+    if (hasStoredAuthSession()) return 'pending'; /* 저장된 세션 확인 전·일시 오류 — 로그인으로 단정하지 않고 자리만 유지 */
+    return 'guest';
+  }
+
+  function appbarAuthHTML() {
+    var st = appbarAuthState();
+    if (st === 'member') {
+      var rem = Math.max(0, Number(inviteState.remaining) || 0);
+      return '<button type="button" class="appbar-pill appbar-invite-pill" id="appbarInviteBtn" data-action="appbar-invite-go" aria-label="내 초대권 · 남은 초대 ' + rem + '장">'
+        + '<span aria-hidden="true">🎟️</span> 초대 <span class="appbar-invite-num" id="appbarInviteNum">' + rem + '</span></button>';
+    }
+    if (st === 'locked') {
+      return '<button type="button" class="appbar-pill appbar-lock-pill" id="appbarLockBtn" data-action="appbar-invite-go" aria-label="초대코드 확인">'
+        + '<span aria-hidden="true">🔒</span> 초대코드</button>';
+    }
+    if (st === 'guest') {
+      return '<button type="button" class="appbar-pill appbar-login-pill" id="appbarLoginBtn" data-action="appbar-invite-go">로그인</button>';
+    }
+    return ''; /* pending — 빈 자리(자리 폭은 CSS 고정) */
+  }
+
+  var appbarAuthLastHTML = null;
+  function renderAppbarAuth() {
+    var slot = document.getElementById('appbarAuthSlot');
+    if (!slot) return;
+    /* 홈 탭은 상단 바가 없으므로 DOM에도 버튼을 두지 않는다(홈 초대/로그인 버튼 0건) */
+    var html = (state.tab === 'home') ? '' : appbarAuthHTML();
+    if (html === appbarAuthLastHTML) return;
+    appbarAuthLastHTML = html;
+    slot.innerHTML = html;
+  }
+
+  /* 정회원 알약 클릭 → 설정 탭 > 내 초대권 카드로 이동 */
+  function goMyInvites() {
+    if (state.tab !== 'settings') switchTab('settings');
+    else renderView();
+    setTimeout(function () {
+      var card = document.getElementById('myInvitesCard');
+      if (!card) return;
+      try { card.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { try { card.scrollIntoView(); } catch (e2) {} }
+    }, 80);
   }
 
   /* 설정 탭 상단 ‘내 초대권’ (로그인 정회원에게만 노출) */
@@ -10416,6 +10498,24 @@
     return hasSupabaseStoredToken();
   }
 
+  /* v4.5.8 · localStorage 의 sb-*-auth-token 이 있는데 AUTH_SESSION_HINT_KEY 가 없으면 '1' 로 자동 복구 */
+  function restoreAuthHintFromStoredToken() {
+    if (!hasSupabaseStoredToken()) return false;
+    try {
+      if (localStorage.getItem(AUTH_SESSION_HINT_KEY) !== '1') localStorage.setItem(AUTH_SESSION_HINT_KEY, '1');
+    } catch (e) {}
+    return true;
+  }
+
+  /* v4.5.8 · 저장된 세션 토큰 만료가 5분 안쪽으로 다가왔는지 */
+  function authSessionExpiresSoon(session) {
+    try {
+      var exp = Number(session && session.expires_at);
+      if (!isFinite(exp) || exp <= 0) return false;
+      return (exp * 1000 - Date.now()) < 5 * 60 * 1000;
+    } catch (e) { return false; }
+  }
+
   /* v4.4.3 · OAuth(PKCE·implicit) 리다이렉트로 돌아온 직후인지 — 이때는 자동 새로고침·URL 정리를 보류한다 */
   function hasAuthRedirectParams() {
     try {
@@ -10534,11 +10634,30 @@
       return client.auth.getSession().then(function (res) {
         authState.loading = false;
         var session = (res && res.data) ? res.data.session : null;
-        /* v4.5.7 · 세션이 없다고 확인된 경우 로그인 힌트를 정리 → 비로그인 확정으로 초대 배지가 정상 노출된다 */
+        var err = res && res.error;
+        if (err) {
+          /* v4.5.8 · getSession 오류(일시적 네트워크 오류 등) — 저장된 토큰·AUTH_SESSION_HINT_KEY 를 절대 지우지 않는다.
+             기로그인 기기(hasStoredAuthSession)에서는 환영/잠금 모달을 절대 자동으로 띄우지 않는다 (P1-2) */
+          authState.error = '로그인 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
+          recordLastError(authState.error);
+          logAppError('auth_session_failed', '설정');
+          refreshAuthViews();
+          refreshInviteViews();
+          if (!hasStoredAuthSession() && state.ui.pendingUrlInvite) {
+            state.ui.pendingUrlInvite = '';
+            openInviteLock();
+          }
+          return;
+        }
+        /* v4.5.8 · 세션 없음이 명시적으로 확인된 경우(error 없음)에만 로그인 힌트를 정리 → 비로그인 확정.
+           SIGNED_OUT 이벤트 외에는 오류로 힌트를 지우지 않는다. */
         if (!session) { try { localStorage.removeItem(AUTH_SESSION_HINT_KEY); } catch (e) {} }
+        if (session) authState.error = '';
+        if (session) state.ui.pendingUrlInvite = ''; /* 이미 로그인된 기기 — ?invite 로 환영 모달을 절대 띄우지 않는다 */
         handleAuthSession(session, 'INITIAL');
-        /* v4.5.6 · 저장된 세션이 만료돼 비로그인으로 확인된 경우에만 대기 중이던 초대 환영창을 1회 표시 */
-        if (!session && state.ui.pendingUrlInvite) {
+        /* v4.5.6 · 저장된 세션이 만료돼 비로그인으로 확인된 경우에만 대기 중이던 초대 환영창을 1회 표시.
+           v4.5.8 · 저장된 세션 토큰이 남아 있으면(기로그인 기기) 절대 자동 오픈하지 않는다 (P1-2) */
+        if (!session && state.ui.pendingUrlInvite && !hasStoredAuthSession()) {
           state.ui.pendingUrlInvite = '';
           openInviteLock();
         }
@@ -10549,11 +10668,77 @@
       recordLastError(authState.error);
       logAppError('auth_session_failed', '설정');
       refreshAuthViews();
-      if (state.ui.pendingUrlInvite) {
+      refreshInviteViews();
+      /* v4.5.8 · P1-2 — 토큰·힌트는 그대로 두고, 기로그인 기기에서는 초대 모달을 자동으로 열지 않는다 */
+      if (!hasStoredAuthSession() && state.ui.pendingUrlInvite) {
         state.ui.pendingUrlInvite = '';
         openInviteLock();
       }
     });
+  }
+
+  /* v4.5.8 · 자동 로그인 유지·복구 — 탭으로 돌아올 때(visibilitychange · pageshow · focus)
+     저장된 세션 토큰이 있고 현재 비로딩이면 조용히 getSession() 을 확인하고,
+     토큰 만료가 가까우면 refreshSession() 을 자동 시도한다.
+     일시적 네트워크 오류로는 저장된 토큰·AUTH_SESSION_HINT_KEY 를 절대 지우지 않는다. */
+  var authAutoCheckAt = 0;
+  var authAutoCheckBusy = false;
+  var authAutoCheckInstalled = false;
+
+  function autoCheckAuthSession(reason) {
+    try {
+      if (!getAuthConfig().configured) return;
+      if (authState.loading || authAutoCheckBusy) return;
+      if (!hasSupabaseStoredToken()) return; /* 저장된 세션 토큰이 있을 때만 */
+      var now = Date.now();
+      if (now - authAutoCheckAt < 3000) return; /* visibilitychange·focus 중복 호출 방지 */
+      authAutoCheckAt = now;
+      authAutoCheckBusy = true;
+      ensureAuthClient().then(function (client) {
+        return Promise.resolve(client.auth.getSession()).then(function (res) {
+          if (res && res.error) return null; /* 일시 오류 — 토큰·힌트·화면 그대로 */
+          var session = (res && res.data) ? res.data.session : null;
+          if (!session) return null; /* 세션 없음이 확인돼도 자동 체크에서는 힌트를 지우지 않는다(SIGNED_OUT 이벤트에서만 정리) */
+          if (authSessionExpiresSoon(session) && typeof client.auth.refreshSession === 'function') {
+            return Promise.resolve(client.auth.refreshSession()).then(function (r2) {
+              if (r2 && r2.error) return session; /* 토큰 새로받기 실패(일시 오류) 시에도 기존 세션 유지 */
+              return (r2 && r2.data && r2.data.session) || session;
+            }, function () { return session; });
+          }
+          return session;
+        });
+      }).then(function (session) {
+        authAutoCheckBusy = false;
+        if (!session || !session.user) return;
+        if (isLoggedIn() && authState.user && authState.user.id === session.user.id) {
+          authState.user = session.user;
+          authState.error = '';
+          refreshAuthViews();
+          return;
+        }
+        authState.error = '';
+        handleAuthSession(session, 'INITIAL');
+      }).catch(function () {
+        authAutoCheckBusy = false; /* 오류 시에도 토큰·힌트는 그대로 둔다 */
+      });
+    } catch (e) { authAutoCheckBusy = false; }
+  }
+
+  function installAuthAutoCheckListeners() {
+    if (authAutoCheckInstalled) return;
+    authAutoCheckInstalled = true;
+    try {
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState !== 'visible') return;
+        autoCheckAuthSession('visibilitychange');
+      });
+    } catch (e) {}
+    try {
+      window.addEventListener('pageshow', function () { autoCheckAuthSession('pageshow'); });
+    } catch (e) {}
+    try {
+      window.addEventListener('focus', function () { autoCheckAuthSession('focus'); });
+    } catch (e) {}
   }
 
   function onAuthKakaoLogin() {
@@ -10607,6 +10792,7 @@
 
   function refreshAuthViews() {
     try {
+      renderAppbarAuth();
       if (state.ui.loginPrompt) renderModal();
       if ((state.tab === 'settings' || state.tab === 'scraps') && !state.ui.detailId && !state.ui.onboarding && !state.ui.confirm) {
         renderView();
@@ -10696,6 +10882,8 @@
 
   function init() {
     registerServiceWorker();
+    restoreAuthHintFromStoredToken(); /* v4.5.8 · sb-*-auth-token 이 있는데 힌트가 없으면 자동 복구 */
+    installAuthAutoCheckListeners(); /* v4.5.8 · visibilitychange·pageshow·focus 자동 세션 체크 */
     state.subjectGroups = normalizeSubjectGroups(DEFAULT_SUBJECT_GROUPS);
     /* v4.4.6 · 첫 방문에도 사용법 모달·스플래시를 자동으로 띄우지 않는다 — 바로 홈 탭 (사용법은 설정에서 수동으로) */
     state.ui.onboarding = false;

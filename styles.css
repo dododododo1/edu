@@ -2731,8 +2731,15 @@ body.tab-home .main { padding: 0 16px 10px; }
 .home-install-guide-close:active { background: rgba(29, 78, 216, .08); }
 .home.is-guide-open .home-os-note { display: none; }
 
+/* v4.5.8 · 홈 검은 버튼 바로 아래 1줄 안내 — 390×660 한 화면에 스크롤 없이 들어오게 간격 조절 */
+.home-add-note {
+  margin: 10px 0 0; text-align: center;
+  font-size: clamp(11px, 3.2vw, 12.5px); font-weight: 700; line-height: 1.4;
+  letter-spacing: -.025em; color: #1e3a8a; word-break: keep-all; white-space: nowrap;
+}
+
 .home-os-note {
-  margin-top: 48px; padding: 8px 14px;
+  margin-top: 12px; padding: 8px 14px;
   background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px;
   color: #1e3a8a; font-size: clamp(11.5px, 3.3vw, 12.5px); font-weight: 600;
   line-height: 1.42; letter-spacing: -.025em; word-break: keep-all;
@@ -2770,7 +2777,8 @@ body.tab-home .main { padding: 0 16px 10px; }
   .home-hero-icon img { border-radius: 11px; }
   .home-row { gap: 9px; min-height: 52px; }
   .home-install-btn { margin-top: 36px; min-height: 52px; gap: 8px; }
-  .home-os-note { margin-top: 36px; padding: 8px 12px 9px; }
+  .home-os-note { margin-top: 10px; padding: 8px 12px 9px; }
+  .home-add-note { margin-top: 8px; }
   .tab { font-size: 10px; }
   .tab .tab-ico { height: 20px; font-size: 17px; line-height: 20px; }
 }
@@ -2800,17 +2808,7 @@ body.tab-home .main { padding: 0 16px 10px; }
 .invite-lock-sub { margin: 0 0 12px; font-size: 12.5px; font-weight: 600; line-height: 1.45; color: var(--muted); word-break: keep-all; }
 .invite-lock-btn { min-height: 46px; font-size: 14px; font-weight: 800; }
 
-/* 홈 — ?invite=CODE 로 들어왔을 때 작은 안내 배지 */
-.invite-home-badge {
-  display: flex; align-items: center; justify-content: center; gap: 4px;
-  width: 100%; margin-top: 14px; min-height: 40px; padding: 8px 12px;
-  background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 12px;
-  color: #065f46; font-family: inherit; font-size: 12.5px; font-weight: 700; letter-spacing: -.02em;
-  cursor: pointer;
-}
-.invite-home-badge b { font-weight: 800; text-decoration: underline; }
-.invite-home-badge:active { background: #d1fae5; }
-
+/* v4.5.8 · 홈 중간 초대 배지(#inviteHomeBadge) 제거 — 상단 바 알약으로 역할 이전(홈은 어떤 경우에도 배지 0건) */
 /* 설정 탭 — 내 초대권 */
 .invite-card { border-color: #c7e0ff; background: linear-gradient(180deg, #f5faff 0%, #ffffff 70%); }
 .invite-code-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 6px; }
@@ -2877,3 +2875,42 @@ body.tab-home .main { padding: 0 16px 10px; }
 .invite-welcome-body .field { margin-top: 0; }
 .invite-welcome-body .invite-code-input { background-color: #f5f9ff; border-color: #bfdbfe; color: #12335f; }
 .invite-welcome-hint { margin-top: 6px; color: #1d4ed8; font-weight: 700; }
+
+/* ==========================================================================
+   v4.5.8 · 홈 외 5개 탭 상단 알약(🎟️ 초대 N / 로그인) · 모달 닫기 44px
+   ========================================================================== */
+
+.appbar-inner .brand { flex: 1 1 auto; min-width: 0; }
+.appbar-inner .brand-name { overflow: hidden; text-overflow: ellipsis; }
+.appbar-actions { display: flex; align-items: center; gap: 0; flex: 0 0 auto; }
+
+/* 폭 고정 자리(82px × 28px) — 세션 확인 중에는 비어 있어도 자리가 그대로라 버튼이 나타나도 움직임 0px */
+.appbar-auth-slot {
+  display: flex; align-items: center; justify-content: flex-end;
+  width: 82px; height: 28px; flex: 0 0 82px; overflow: hidden;
+}
+
+.appbar-pill {
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  height: 28px; padding: 0 9px; border-radius: 999px;
+  border: 1px solid transparent; background: #fff;
+  font-family: var(--font); font-size: 11.5px; font-weight: 800; line-height: 1;
+  letter-spacing: -.03em; white-space: nowrap; flex-shrink: 0; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.appbar-login-pill { border-color: #cbd5e1; background: #fff; color: #334155; }
+.appbar-login-pill:active { background: #f1f5f9; }
+.appbar-invite-pill { border-color: #bfdbfe; background: #eff6ff; color: #1d4ed8; }
+.appbar-invite-pill:active { background: #dbeafe; }
+.appbar-invite-num {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px;
+  background: #2563eb; color: #fff; font-size: 10.5px; font-weight: 800;
+  line-height: 1; letter-spacing: 0; font-variant-numeric: tabular-nums;
+}
+.appbar-lock-pill { border-color: #fed7aa; background: #fff7ed; color: #9a3412; }
+.appbar-lock-pill:active { background: #ffedd5; }
+
+/* QA P2 — 모달 닫기(✕)·하단 닫기 버튼 터치 영역 최소 44×44px 보장 */
+.sheet-head .icon-btn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+.sheet-foot .btn { min-height: 46px; }
