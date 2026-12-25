@@ -6,8 +6,10 @@
  * GET /api/admin-summary
  *   - 인증: x-admin-token 헤더 또는 Authorization: Bearer <ADMIN_SUMMARY_TOKEN>
  *   - 응답: 가입자 수·초대 현황·가입 추이(건수/시각)와 최신 가입 50건(마스킹된 이름),
- *     회원별 누적 공유 순위(inviter_ranking, 닉네임·초대 코드·건수·잔여·적립 일수·배지)만 반환.
+ *     회원별 누적 공유 순위(inviter_ranking, 닉네임·초대 코드·건수·잔여·적립 일수·배지),
+ *     홈 화면 설치 현황(pwa_installs, 고유 기기·회원 수와 플랫폼별 수만)을 반환.
  *     이메일·UID 등 개인정보는 절대 포함하지 않음. (닉네임은 토큰 인증 관리자 전용 응답에만 포함)
+ *     pwa_installs 에는 device_id·user_id 원문을 절대 넣지 않는다.
  *   - 환경변수: ADMIN_SUMMARY_TOKEN, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (서버에서만 읽음)
  */
 
@@ -17,6 +19,8 @@ const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const PER_PAGE = 1000;
 const MAX_PAGES = 1000;
 const OWNER_INVITE_CODE = 'C6N26QL3';
+const PWA_EVENT_TYPES = ['appinstalled', 'standalone_open'];
+const PWA_PLATFORMS = ['android', 'ios', 'desktop', 'unknown'];
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -128,6 +132,59 @@ async function fetchRestRows(supabaseUrl, serviceRoleKey, tableAndQuery) {
     if (batch.length < PER_PAGE) break;
   }
   return rows;
+}
+
+/* pwa_install_events 조회. 테이블이 비어 있거나 아직 없어도 나머지 집계는 그대로 응답한다. */
+async function fetchPwaInstallEvents(supabaseUrl, serviceRoleKey) {
+  try {
+    return await fetchRestRows(
+      supabaseUrl,
+      serviceRoleKey,
+      'pwa_install_events?select=device_id,user_id,event_type,platform,created_at'
+    );
+  } catch (error) {
+    const code = error && typeof error.message === 'string' ? error.message : 'unknown';
+    console.error('admin-summary pwa_install_events failure: ' + code.slice(0, 60));
+    return [];
+  }
+}
+
+/* 홈 화면 설치(PWA) 현황: 고유 device_id·user_id 기준 집계 숫자만 반환.
+ * device_id·user_id 원문과 이메일은 응답에 넣지 않는다. 행이 0개면 전부 0. */
+function buildPwaInstalls(events) {
+  const installedDevices = new Set();
+  const appinstalledDevices = new Set();
+  const standaloneDevices = new Set();
+  const installedUsers = new Set();
+  const platformByDevice = new Map();
+
+  for (const row of events) {
+    if (!row || typeof row.device_id !== 'string' || !row.device_id) continue;
+    const eventType = row.event_type;
+    if (PWA_EVENT_TYPES.indexOf(eventType) === -1) continue;
+    const deviceId = row.device_id;
+    installedDevices.add(deviceId);
+    if (eventType === 'appinstalled') appinstalledDevices.add(deviceId);
+    if (eventType === 'standalone_open') standaloneDevices.add(deviceId);
+    if (typeof row.user_id === 'string' && row.user_id) installedUsers.add(row.user_id);
+
+    const platform = PWA_PLATFORMS.indexOf(row.platform) === -1 ? 'unknown' : row.platform;
+    const ms = Date.parse(row.created_at);
+    const rowMs = Number.isFinite(ms) ? ms : -Infinity;
+    const prev = platformByDevice.get(deviceId);
+    if (!prev || rowMs >= prev.ms) platformByDevice.set(deviceId, { platform, ms: rowMs });
+  }
+
+  const byPlatform = { android: 0, ios: 0, desktop: 0, unknown: 0 };
+  for (const item of platformByDevice.values()) byPlatform[item.platform] += 1;
+
+  return {
+    installed_devices: installedDevices.size,
+    installed_users: installedUsers.size,
+    appinstalled_devices: appinstalledDevices.size,
+    standalone_devices: standaloneDevices.size,
+    by_platform: byPlatform
+  };
 }
 
 /* 개인정보 원문 노출 금지: 이름은 첫 글자 + '*' + 끝 글자로만 (2자 이하는 첫 글자 + '*'). */
@@ -267,7 +324,7 @@ function buildInviterRanking(users, codes, uses) {
   return ranking;
 }
 
-function buildSummary(users, codes, uses) {
+function buildSummary(users, codes, uses, pwaEvents) {
   const dateCounts = new Map();
   const hourCounts = new Map();
   let latestSignupMs = -Infinity;
@@ -335,7 +392,8 @@ function buildSummary(users, codes, uses) {
     signups_by_date: signupsByDate,
     signups_by_hour_kst: signupsByHourKst,
     recent_signups: buildRecentSignups(users, codes),
-    inviter_ranking: buildInviterRanking(users, codes, uses)
+    inviter_ranking: buildInviterRanking(users, codes, uses),
+    pwa_installs: buildPwaInstalls(Array.isArray(pwaEvents) ? pwaEvents : [])
   };
 }
 
@@ -372,17 +430,18 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const [users, codes, uses] = await Promise.all([
+    const [users, codes, uses, pwaEvents] = await Promise.all([
       fetchAdminUsers(supabaseUrl, serviceRoleKey),
       fetchRestRows(
         supabaseUrl,
         serviceRoleKey,
         'invite_codes?select=is_member,remaining_count,created_at,user_id,code,total_used_count,is_unlimited,pro_coupons_3d,pro_bonus_days,reward_badge'
       ),
-      fetchRestRows(supabaseUrl, serviceRoleKey, 'invite_uses?select=created_at,code')
+      fetchRestRows(supabaseUrl, serviceRoleKey, 'invite_uses?select=created_at,code'),
+      fetchPwaInstallEvents(supabaseUrl, serviceRoleKey)
     ]);
 
-    res.status(200).json(buildSummary(users, codes, uses));
+    res.status(200).json(buildSummary(users, codes, uses, pwaEvents));
   } catch (error) {
     const code = error && typeof error.message === 'string' ? error.message : 'unknown';
     // 상태 코드만 남긴다. 토큰·키·업스트림 응답 원문은 로그에 남기지 않는다.
