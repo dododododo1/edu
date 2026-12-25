@@ -1,5 +1,5 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.5.4)
+   수업모아 — 일당백하자! · app.js (v4.5.7)
    초·중·고 외부강사 공고(홈 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 스크랩 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.5.6';
+  var APP_VERSION = '4.5.7';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -9851,9 +9851,20 @@
       + '</div>';
   }
 
+  /* v4.5.7 · 홈 흔들림(CLS) 수정 — 세션·초대 상태가 확인되기 전에는 배지를 절대 먼저 그리지 않는다.
+     (확인 전에 그렸다가 정회원으로 밝혀지면서 사라지면 버튼·안내가 54px 튀어오른다)
+     배지는 아래 두 경우에만 렌더링:
+       · 비로그인 확정: !isLoggedIn() && !hasStoredAuthSession() && !hasAuthRedirectParams() && !authState.loading
+       · 로그인 후 미가입(비정회원) 확정: isLoggedIn() && inviteState.loaded === true && !isFullMember() */
   function inviteHomeBadgeHTML() {
-    if (!isPreviewRestricted()) return '';
     if (!readPendingInviteCode()) return '';
+    if (isLoggedIn()) {
+      if (authState.loading || hasAuthRedirectParams()) return '';
+      if (inviteState.loaded !== true) return '';
+      if (isFullMember()) return '';
+    } else {
+      if (hasStoredAuthSession() || hasAuthRedirectParams() || authState.loading) return '';
+    }
     return '<button type="button" class="invite-home-badge" id="inviteHomeBadge" data-action="open-invite-lock">'
       + '<span aria-hidden="true">🎟️</span> 받은 초대코드 <b>확인하기</b></button>';
   }
@@ -10523,6 +10534,8 @@
       return client.auth.getSession().then(function (res) {
         authState.loading = false;
         var session = (res && res.data) ? res.data.session : null;
+        /* v4.5.7 · 세션이 없다고 확인된 경우 로그인 힌트를 정리 → 비로그인 확정으로 초대 배지가 정상 노출된다 */
+        if (!session) { try { localStorage.removeItem(AUTH_SESSION_HINT_KEY); } catch (e) {} }
         handleAuthSession(session, 'INITIAL');
         /* v4.5.6 · 저장된 세션이 만료돼 비로그인으로 확인된 경우에만 대기 중이던 초대 환영창을 1회 표시 */
         if (!session && state.ui.pendingUrlInvite) {
