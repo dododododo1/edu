@@ -5,8 +5,9 @@
  *
  * GET /api/admin-summary
  *   - 인증: x-admin-token 헤더 또는 Authorization: Bearer <ADMIN_SUMMARY_TOKEN>
- *   - 응답: 가입자 수·초대 현황·가입 추이(건수/시각)와 최신 가입 50건(마스킹된 이름)·마스킹 라벨만 반환.
- *     이메일·이름 원문·UID 등 개인정보는 절대 포함하지 않음.
+ *   - 응답: 가입자 수·초대 현황·가입 추이(건수/시각)와 최신 가입 50건(마스킹된 이름),
+ *     회원별 누적 공유 순위(inviter_ranking, 닉네임·초대 코드·건수·잔여·적립 일수·배지)만 반환.
+ *     이메일·UID 등 개인정보는 절대 포함하지 않음. (닉네임은 토큰 인증 관리자 전용 응답에만 포함)
  *   - 환경변수: ADMIN_SUMMARY_TOKEN, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (서버에서만 읽음)
  */
 
@@ -199,6 +200,73 @@ function ownerInviteUsedCount(codes, uses) {
   return Math.max(fromCode, fromUses);
 }
 
+/* 회원별 누적 공유 순위: invite_uses 실제 건수 + invite_codes(+ auth.users 닉네임 조인).
+ * 이메일·UID는 응답에 넣지 않는다. */
+function buildInviterRanking(users, codes, uses) {
+  const nicknameByUserId = new Map();
+  for (const user of users) {
+    if (!user || typeof user.id !== 'string') continue;
+    const meta = user.user_metadata || user.raw_user_meta_data || {};
+    let nickname = '';
+    for (const candidate of [meta.full_name, meta.name]) {
+      if (typeof candidate === 'string' && candidate.trim()) {
+        nickname = candidate.trim();
+        break;
+      }
+    }
+    nicknameByUserId.set(user.id, nickname || '회원');
+  }
+
+  const usedByCode = new Map();
+  for (const use of uses) {
+    if (!use || typeof use.code !== 'string') continue;
+    usedByCode.set(use.code, (usedByCode.get(use.code) || 0) + 1);
+  }
+
+  const ranking = codes
+    .filter((row) => row && typeof row.code === 'string' && row.code)
+    .map((row) => {
+      const coupons = Number(row.pro_coupons_3d);
+      const bonus = Number(row.pro_bonus_days);
+      const proTotalDays =
+        (Number.isFinite(coupons) ? Math.trunc(coupons) : 0) * 3 +
+        (Number.isFinite(bonus) ? Math.trunc(bonus) : 0);
+      const remaining = Number(row.remaining_count);
+      const createdMs = Date.parse(row.created_at);
+      const badge = typeof row.reward_badge === 'string' && row.reward_badge.trim()
+        ? row.reward_badge.trim()
+        : null;
+      return {
+        code: row.code,
+        name: nicknameByUserId.get(row.user_id) || '회원',
+        used_count: Math.trunc(usedByCode.get(row.code) || 0),
+        remaining_count: Number.isFinite(remaining) ? Math.trunc(remaining) : 0,
+        is_unlimited: row.is_unlimited === true,
+        pro_total_days: proTotalDays,
+        reward_badge: badge,
+        _createdMs: Number.isFinite(createdMs) ? createdMs : Infinity
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.used_count - a.used_count ||
+        b.pro_total_days - a.pro_total_days ||
+        (a._createdMs - b._createdMs) ||
+        (a.code < b.code ? -1 : a.code > b.code ? 1 : 0)
+    )
+    .map((item) => ({
+      code: item.code,
+      name: item.name,
+      used_count: item.used_count,
+      remaining_count: item.remaining_count,
+      is_unlimited: item.is_unlimited,
+      pro_total_days: item.pro_total_days,
+      reward_badge: item.reward_badge
+    }));
+
+  return ranking;
+}
+
 function buildSummary(users, codes, uses) {
   const dateCounts = new Map();
   const hourCounts = new Map();
@@ -266,7 +334,8 @@ function buildSummary(users, codes, uses) {
     latest_invite_use_at: latestInviteUseAt,
     signups_by_date: signupsByDate,
     signups_by_hour_kst: signupsByHourKst,
-    recent_signups: buildRecentSignups(users, codes)
+    recent_signups: buildRecentSignups(users, codes),
+    inviter_ranking: buildInviterRanking(users, codes, uses)
   };
 }
 
@@ -308,7 +377,7 @@ module.exports = async function handler(req, res) {
       fetchRestRows(
         supabaseUrl,
         serviceRoleKey,
-        'invite_codes?select=is_member,remaining_count,created_at,user_id,code,total_used_count,is_unlimited'
+        'invite_codes?select=is_member,remaining_count,created_at,user_id,code,total_used_count,is_unlimited,pro_coupons_3d,pro_bonus_days,reward_badge'
       ),
       fetchRestRows(supabaseUrl, serviceRoleKey, 'invite_uses?select=created_at,code')
     ]);

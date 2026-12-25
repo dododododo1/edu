@@ -76,6 +76,32 @@
   .badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
   .badge.ok { background: #ecfdf5; color: #059669; }
   .badge.wait { background: #fffbeb; color: #d97706; }
+  .rank-list { display: flex; flex-direction: column; gap: 7px; }
+  .rank-row { display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-radius: 10px; background: #f4f7fc; }
+  .rank-pos {
+    flex: 0 0 26px; width: 26px; height: 26px; border-radius: 999px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12.5px; font-weight: 800; color: var(--muted); background: #e2e8f0;
+  }
+  .rank-pos.medal { background: transparent; font-size: 18px; }
+  .rank-main { flex: 1; min-width: 0; }
+  .rank-name { font-size: 13.5px; font-weight: 800; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rank-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+  .rank-code {
+    font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: 0.3px;
+    background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .badge.limit { background: #dbeafe; color: #1d4ed8; }
+  .badge.king { background: #fef3c7; color: #b45309; }
+  .rank-right { flex: 0 0 auto; text-align: right; }
+  .rank-count { font-size: 15px; font-weight: 800; line-height: 1.15; }
+  .rank-sub { font-size: 10.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; }
+  .rank-toggle {
+    width: 100%; margin-top: 9px; height: 36px; border-radius: 10px;
+    border: 1px solid var(--line); background: #fff; font-size: 12px; font-weight: 700; color: var(--blue); cursor: pointer;
+  }
+  .rank-empty { font-size: 12px; color: var(--muted); padding: 4px 2px; }
 </style>
 </head>
 <body>
@@ -115,6 +141,12 @@
     <div class="kpi green"><div class="lbl">정회원</div><div class="val" id="kMember">-</div></div>
     <div class="kpi amber"><div class="lbl">미인증</div><div class="val" id="kNonMember">-</div></div>
     <div class="kpi"><div class="lbl">초대 차감</div><div class="val" id="kUses">-</div></div>
+  </div>
+
+  <div class="card" id="rankCard">
+    <h2>🏆 회원별 누적 공유 순위</h2>
+    <div class="rank-list" id="rankList"></div>
+    <button type="button" class="rank-toggle" id="btnRankToggle" style="display:none;" aria-expanded="false"></button>
   </div>
 
   <div class="card">
@@ -164,6 +196,51 @@ function fmtDate(iso) {
 
 function escapeHtml(s) {
   return String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+}
+
+let inviterRanking = [];
+let rankShowAll = false;
+
+function renderInviterRanking() {
+  const listEl = document.getElementById("rankList");
+  const toggleEl = document.getElementById("btnRankToggle");
+  const all = inviterRanking;
+  const withUsed = all.filter(r => Number(r.used_count || 0) > 0);
+  const rows = rankShowAll ? all : withUsed;
+  const posByCode = new Map(all.map((r, i) => [r.code, i + 1]));
+
+  listEl.innerHTML = rows.length
+    ? rows.map(r => {
+        const used = Number(r.used_count || 0);
+        const remaining = Number(r.remaining_count || 0);
+        const days = Number(r.pro_total_days || 0);
+        const pos = posByCode.get(r.code) || 0;
+        const medal = pos === 1 ? "🥇" : pos === 2 ? "🥈" : pos === 3 ? "🥉" : String(pos);
+        const isMedal = pos >= 1 && pos <= 3;
+        const limit = r.is_unlimited ? `<span class="badge limit">무제한</span>` : "";
+        const king = r.reward_badge ? `<span class="badge king">👑 ${escapeHtml(r.reward_badge)}</span>` : "";
+        const quota = r.is_unlimited
+          ? `무제한 · 이용권 ${days}일`
+          : `잔여 ${remaining}장 · 이용권 ${days}일`;
+        return `<div class="rank-row">
+          <div class="rank-pos${isMedal ? " medal" : ""}">${medal}</div>
+          <div class="rank-main">
+            <div class="rank-name">${escapeHtml(r.name || "회원")}</div>
+            <div class="rank-meta"><span class="rank-code">${escapeHtml(r.code)}</span>${limit}${king}</div>
+          </div>
+          <div class="rank-right"><div class="rank-count">${used}명</div><div class="rank-sub">${escapeHtml(quota)}</div></div>
+        </div>`;
+      }).join("")
+    : `<div class="rank-empty">아직 초대 1명 이상 공유한 회원이 없어요.</div>`;
+
+  const hiddenCount = all.length - withUsed.length;
+  if (hiddenCount > 0) {
+    toggleEl.style.display = "block";
+    toggleEl.textContent = rankShowAll ? "접기 · 초대 1명 이상만 보기" : `0명 포함 전체 보기 (${all.length}명)`;
+  } else {
+    toggleEl.style.display = "none";
+  }
+  toggleEl.setAttribute("aria-expanded", rankShowAll ? "true" : "false");
 }
 
 async function loadSummary() {
@@ -219,6 +296,9 @@ async function loadSummary() {
           return `<div class="rec-item"><span><strong>${ts}</strong> · ${who} 가입</span><span class="badge ${ok ? 'ok' : 'wait'}">${ok ? '정회원' : '미인증'}</span></div>`;
         }).join("")
       : `<div style="color:#64748b;font-size:12px;">가입 기록이 없어요.</div>`;
+
+    inviterRanking = Array.isArray(d.inviter_ranking) ? d.inviter_ranking : [];
+    renderInviterRanking();
   } catch (e) {
     statusEl.textContent = "조회 실패";
     errEl.textContent = "불러오기 실패: " + e.message;
@@ -227,6 +307,10 @@ async function loadSummary() {
 }
 
 document.getElementById("btnRefresh").addEventListener("click", loadSummary);
+document.getElementById("btnRankToggle").addEventListener("click", () => {
+  rankShowAll = !rankShowAll;
+  renderInviterRanking();
+});
 document.getElementById("btnToken").addEventListener("click", () => {
   const b = document.getElementById("tokenBox");
   b.style.display = b.style.display === "block" ? "none" : "block";
