@@ -40,7 +40,7 @@
    "kind": "html_post",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-24T10:35:33+09:00"
+   "last_ok_at": "2026-12-27T01:11:10+09:00"
   },
   {
    "code": "dju_as",
@@ -197,6 +197,16 @@
    "error_message": null
   },
   {
+   "source_code": "dgu_web",
+   "status": "ok",
+   "items_seen": 250,
+   "items_new": 4,
+   "items_updated": 16,
+   "items_failed": 0,
+   "finished_at": "2026-12-27T01:11:10+09:00",
+   "error_message": null
+  },
+  {
    "source_code": "pus_web",
    "status": "ok",
    "items_seen": 350,
@@ -224,16 +234,6 @@
    "items_updated": 34,
    "items_failed": 0,
    "finished_at": "2026-12-27T01:06:24+09:00",
-   "error_message": null
-  },
-  {
-   "source_code": "ice_after",
-   "status": "ok",
-   "items_seen": 10,
-   "items_new": 0,
-   "items_updated": 8,
-   "items_failed": 0,
-   "finished_at": "2026-12-27T01:03:29+09:00",
    "error_message": null
   }
  ],
