@@ -1,6 +1,6 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.6.4)
-   초·중·고 외부강사 공고(홈 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 저장 · 설정) PWA
+   수업모아 — 일당백하자! · app.js (v4.6.5)
+   초·중·고 외부강사 공고(홈 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 저장 · 소통 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
    - 저장: localStorage
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.6.4';
+  var APP_VERSION = '4.6.5';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -173,6 +173,7 @@
   };
 
   var ICON = {
+    chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8 8 0 0 1-8 8H5l-2 2.5V11.5a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8z"/><path d="M8 10.5h8M8 14.5h5"/></svg>',
     star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3l1.8 4.4L17 9l-4.2 1.6L11 15l-1.8-4.4L5 9l4.2-1.6z"/><path d="M18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/><path d="M5.5 16.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4L3.5 19l1.4-.6z"/></svg>',
     list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h10M7 13h10M7 17h6"/></svg>',
     calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h2M12 14h2M16 14h2M8 17h2M12 17h2"/></svg>',
@@ -207,13 +208,14 @@
     bookmarkFill: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 4h11a1 1 0 0 1 1 1v15l-6.5-4-6.5 4V5a1 1 0 0 1 1-1z"/></svg>'
   };
 
-  /* v4.4.6 · 하단 탭바 6탭 (시안 v7): 홈 | 맞춤 추천 | 전체 공고 | 내 캘린더 | 저장 | 설정 */
+  /* v4.6.5 · 하단 탭바 7탭: 홈 | 맞춤 추천 | 전체 공고 | 내 캘린더 | 저장 | 소통 | 설정 (소통은 설정 바로 앞) */
   var TABS = [
     { id: 'home', label: '홈', icon: '🏠' },
     { id: 'recommend', label: '맞춤 추천', icon: '✨' },
     { id: 'postings', label: '전체 공고', icon: '📋' },
     { id: 'calendar', label: '내 캘린더', icon: '📅' },
     { id: 'scraps', label: '저장', icon: '🔖' },
+    { id: 'board', label: '소통', icon: '💬' },
     { id: 'settings', label: '설정', icon: '⚙️' }
   ];
 
@@ -688,6 +690,8 @@
     watchlinks: loadWatchlinks(),
     subjectGroups: null,
     subjectGroupsSource: 'builtin',
+    /* v4.6.5 · 소통 게시판 상태 (게시글 목록·필터·상세/댓글·글쓰기) */
+    board: createBoardState(),
     ui: {
       filters: { q: '', regions: [], sggs: [], level: '', type: '', subjects: [], days: [], sort: 'deadline', includeHidden: false, includeClosed: false },
       scrapFilter: 'all',
@@ -5078,7 +5082,7 @@
   }
 
   function isAnyModalOpen() {
-    return !!(state.ui.onboarding || state.ui.confirm || state.ui.eventForm || state.ui.watchlinksOpen || state.ui.draftHelper || state.ui.icsPreview || state.ui.icsGuide || state.ui.detailId || state.ui.errorReport || state.ui.resultDates || state.ui.loginPrompt || state.ui.timetableWide || state.ui.inviteLock || state.ui.rewardPopup);
+    return !!(state.ui.onboarding || state.ui.confirm || state.ui.eventForm || state.ui.watchlinksOpen || state.ui.draftHelper || state.ui.icsPreview || state.ui.icsGuide || state.ui.detailId || state.ui.errorReport || state.ui.resultDates || state.ui.loginPrompt || state.ui.timetableWide || state.ui.inviteLock || state.ui.rewardPopup || (state.board && (state.board.compose || state.board.detailId)));
   }
 
   var modalHistoryActive = false;
@@ -5120,6 +5124,21 @@
     state.ui.detailDraft = null;
     state.ui.appCheck = null;
     state.ui.rewardPopup = null;
+    /* v4.6.5 · 소통 게시판 시트 */
+    if (state.board) {
+      state.board.compose = null;
+      state.board.detailId = null;
+      state.board.detailPost = null;
+      state.board.detailComments = [];
+      state.board.detailLoaded = false;
+      state.board.detailLoading = false;
+      state.board.detailError = '';
+      state.board.commentError = '';
+      state.board.commentText = '';
+      state.board.commentSending = false;
+      state.board.deleteBusy = '';
+      state.board.deleteError = '';
+    }
     if (wasRewardPopup) markRewardPopupSeen();
     if (wasOnboarding) saveOnboarded();
     renderModal();
@@ -5150,9 +5169,17 @@
     else if (state.ui.timetableWide) html = renderWideTimetableModal();
     else if (state.ui.detailId) html = renderDetailModal();
     else if (state.ui.rewardPopup) html = renderRewardPopupModal();
+    /* v4.6.5 · 소통 게시판 시트(글쓰기 · 상세/댓글) */
+    else if (state.board.compose) html = renderBoardComposeModal();
+    else if (state.board.detailId) html = renderBoardDetailModal();
     if (modalRenderedHTML !== null && html === modalRenderedHTML) return;
     modalRenderedHTML = html;
     root.innerHTML = html;
+    /* v4.6.5 · 소통 게시판 시트: 첫 마운트 뒤 다시 그릴 때는 슬라이드·페이드 애니메이션을 재생하지 않는다 */
+    if (state.board) {
+      if (state.board.detailId) { state.board.detailMounted = true; state.board.detailAdminShown = isAdminNow(); } else { state.board.detailMounted = false; }
+      if (state.board.compose) { state.board.composeMounted = true; state.board.composeAdminShown = isAdminNow(); } else { state.board.composeMounted = false; }
+    }
     if (state.ui.eventForm) syncDateInputHints(root);
     var open = !!html;
     root.setAttribute('aria-hidden', open ? 'false' : 'true');
@@ -5202,12 +5229,13 @@
       return;
     }
 
-    if (state.loading && !state.loaded && !state.postings.length && !state.postingsError) {
+    if (state.loading && !state.loaded && !state.postings.length && !state.postingsError && state.tab !== 'board') {
       view.innerHTML = '<div class="boot"><div class="sk sk-title"></div><div class="sk sk-card"></div><div class="sk sk-card"></div></div>';
       return;
     }
 
-    if (state.tab === 'scraps') view.innerHTML = renderScrapsTab();
+    if (state.tab === 'board') view.innerHTML = renderBoardTab();
+    else if (state.tab === 'scraps') view.innerHTML = renderScrapsTab();
     else if (state.tab === 'recommend') view.innerHTML = renderRecommend();
     else if (state.tab === 'postings') {
       view.innerHTML = renderPostingsTab();
@@ -5233,7 +5261,7 @@
   }
 
   function switchTab(tab) {
-    if (['home', 'scraps', 'recommend', 'postings', 'calendar', 'settings'].indexOf(tab) === -1) return;
+    if (['home', 'scraps', 'recommend', 'postings', 'calendar', 'board', 'settings'].indexOf(tab) === -1) return;
     state.tab = tab;
     state.ui.detailId = null;
     state.ui.detailAdd = false;
@@ -5254,9 +5282,25 @@
     state.ui.timetableWide = false;
     state.ui.recShowAll = false;
     state.ui.postingsHint = null;
+    /* v4.6.5 · 소통 탭을 벗어나면 게시판 시트를 닫는다(필터는 유지) */
+    if (state.board) {
+      state.board.compose = null;
+      state.board.detailId = null;
+      state.board.detailPost = null;
+      state.board.detailComments = [];
+      state.board.detailLoaded = false;
+      state.board.detailLoading = false;
+      state.board.detailError = '';
+      state.board.commentText = '';
+      state.board.commentError = '';
+      state.board.commentSending = false;
+      state.board.deleteBusy = '';
+      state.board.deleteError = '';
+    }
     installState.guideOpen = false;
     render();
     try { window.scrollTo(0, 0); } catch (e) {}
+    if (tab === 'board') onBoardEnter();
   }
 
   /* ------------------------------------------------------------------ */
@@ -9016,6 +9060,957 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* v4.6.5 · 소통 게시판                                                 */
+  /*   - 단일 게시판 · 닉네임 표기(실명·이메일·UID 노출 금지)               */
+  /*   - 관리자 공지 상단 고정(📌 공지) · 태그 필터: 전체/공지/질문·정보/대강·양도/자유 */
+  /*   - 상세·댓글 시트 · 글쓰기 시트(관리자만 공지 태그·상단 고정)          */
+  /*   - 사용자 입력(제목·본문·닉네임·댓글)은 전부 esc()로만 HTML에 넣는다.   */
+  /*   - 서버: Supabase board_posts / board_comments + /api/board 단일 API */
+  /* ------------------------------------------------------------------ */
+
+  var BOARD_API_URL = '/api/board';
+  var BOARD_PAGE_LIMIT = 30;
+  var BOARD_TAGS = [
+    { id: 'all', label: '전체' },
+    { id: 'notice', label: '공지' },
+    { id: 'qna', label: '질문·정보' },
+    { id: 'sub', label: '대강·양도' },
+    { id: 'free', label: '자유' }
+  ];
+  var BOARD_TAG_LABEL = { notice: '공지', qna: '질문·정보', sub: '대강·양도', free: '자유' };
+  var BOARD_USER_TAGS = ['qna', 'sub', 'free'];
+  var BOARD_TITLE_MAX = 80;
+  var BOARD_BODY_MAX = 2000;
+  var BOARD_COMMENT_MAX = 500;
+  var BOARD_PRIVACY_NOTE = '전화번호·이메일 등 개인정보는 올리지 마세요';
+
+  function createBoardState() {
+    return {
+      loaded: false,
+      loading: false,
+      loadedTag: '',
+      reloadQueued: false,
+      error: '',
+      posts: [],
+      filter: 'all',
+      total: 0,
+      hasMore: false,
+      loadingMore: false,
+      detailId: null,
+      detailPost: null,
+      detailComments: [],
+      detailLoaded: false,
+      detailLoading: false,
+      detailError: '',
+      detailMounted: false,
+      detailAdminShown: false,
+      compose: null,
+      composeMounted: false,
+      composeAdminShown: false,
+      commentText: '',
+      commentRequestId: '',
+      commentSending: false,
+      commentError: '',
+      deleteBusy: '',
+      deleteError: '',
+      deleteReqId: '',
+      deleteReqKey: ''
+    };
+  }
+
+  function boardTagValid(tag) {
+    for (var i = 0; i < BOARD_TAGS.length; i++) if (BOARD_TAGS[i].id === tag) return true;
+    return false;
+  }
+  function boardServerTag(filter) {
+    return (filter === 'notice' || filter === 'qna' || filter === 'sub' || filter === 'free') ? filter : 'all';
+  }
+  function boardTagLabel(tag) { return BOARD_TAG_LABEL[tag] || BOARD_TAG_LABEL.free; }
+  function boardTagNormalize(v) {
+    var s = String(v === null || v === undefined ? '' : v).trim().toLowerCase();
+    if (!s) return 'free';
+    if (s === 'notice' || s === '공지' || s === 'announcement' || s === 'admin') return 'notice';
+    if (s === 'qna' || s === 'question' || s === 'info' || s === '질문·정보' || s === '질문' || s === '정보' || s === 'q&a') return 'qna';
+    if (s === 'sub' || s === 'transfer' || s === '대강·양도' || s === '대강' || s === '양도' || s === 'handover' || s === 'trade' || s === 'giveaway') return 'sub';
+    return 'free';
+  }
+  /* 닉네임 표시: 비어 있거나 이메일 형태면 절대 그대로 보여주지 않는다 */
+  function boardSafeNickname(v) {
+    var s = String(v === null || v === undefined ? '' : v).trim();
+    if (!s) return '익명';
+    if (s.indexOf('@') !== -1) return '익명';
+    return s.slice(0, 20);
+  }
+  function boardBool(v) { return v === true || v === 1 || v === '1' || v === 'true'; }
+  /* 본문·댓글 텍스트: esc()로 전부 이스케이프한 뒤 줄바꿈만 <br>로 */
+  function boardTextHTML(v) {
+    return esc(v === null || v === undefined ? '' : v).replace(/\r\n?/g, '\n').replace(/\n/g, '<br>');
+  }
+  function fmtBoardTime(iso) {
+    var d = toDate(iso);
+    if (!d) return '';
+    var diff = Date.now() - d.getTime();
+    if (diff < 0) diff = 0;
+    if (diff < 60000) return '방금 전';
+    if (diff < 3600000) return Math.floor(diff / 60000) + '분 전';
+    if (diff < 86400000) return Math.floor(diff / 3600000) + '시간 전';
+    if (diff < 2 * 86400000) return '어제';
+    var k = kstInfo(d), kn = kstInfo(new Date());
+    if (k.y === kn.y) return k.m + '/' + k.d;
+    return k.y + '.' + k.m + '.' + k.d;
+  }
+  function boardSpin(text) { return '<span class="board-spin" aria-hidden="true"></span>' + esc(text); }
+  /* 작성·삭제 요청마다 붙이는 client_request_id (10분 내 중복 전송 방어용) */
+  function boardUuid() {
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') return String(window.crypto.randomUUID());
+    } catch (e) {}
+    var hex = '0123456789abcdef';
+    var out = '', i;
+    for (i = 0; i < 36; i++) {
+      if (i === 8 || i === 13 || i === 18 || i === 23) out += '-';
+      else if (i === 14) out += '4';
+      else if (i === 19) out += ((parseInt(hex.charAt(Math.floor(Math.random() * 16)), 16) & 0x3) | 0x8).toString(16);
+      else out += hex.charAt(Math.floor(Math.random() * 16));
+    }
+    return out;
+  }
+
+  /* /api/board 계약(도도 님 측 확정 · 커밋 055a22e):
+     Post    = { id, author_nickname, is_admin, is_mine, tag, is_notice, title, body, excerpt, views, comments_count, created_at, updated_at }
+     Comment = { id, post_id, author_nickname, is_admin, is_mine, body, created_at } */
+  function normalizeBoardPost(raw) {
+    raw = raw || {};
+    var id = raw.id != null ? raw.id : (raw.post_id != null ? raw.post_id : '');
+    var tag = boardTagNormalize(raw.tag != null ? raw.tag : (raw.category != null ? raw.category : raw.type));
+    var isNotice = boardBool(raw.is_notice != null ? raw.is_notice : (raw.is_pinned != null ? raw.is_pinned : (raw.pinned != null ? raw.pinned : raw.isNotice)));
+    var nick = raw.author_nickname != null ? raw.author_nickname : (raw.nickname != null ? raw.nickname : (raw.author_name != null ? raw.author_name : raw.nick));
+    var body = raw.body != null ? raw.body : (raw.content != null ? raw.content : (raw.text != null ? raw.text : ''));
+    var cc = raw.comments_count != null ? raw.comments_count : (raw.comment_count != null ? raw.comment_count : (raw.commentsCount != null ? raw.commentsCount : 0));
+    return {
+      id: String(id),
+      tag: tag,
+      isNotice: isNotice,
+      isAdminPost: boardBool(raw.is_admin),
+      title: String(raw.title == null ? '' : raw.title),
+      body: String(body == null ? '' : body),
+      excerpt: String(raw.excerpt == null ? '' : raw.excerpt),
+      views: Math.max(0, Number(raw.views) || 0),
+      nickname: boardSafeNickname(nick),
+      createdAt: String(raw.created_at || raw.createdAt || raw.created || ''),
+      updatedAt: String(raw.updated_at || ''),
+      commentCount: Math.max(0, Number(cc) || 0),
+      isMine: boardBool(raw.is_mine != null ? raw.is_mine : (raw.mine != null ? raw.mine : raw.isMine)),
+      canDelete: boardBool(raw.can_delete != null ? raw.can_delete : raw.canDelete)
+    };
+  }
+
+  function normalizeBoardComment(raw) {
+    raw = raw || {};
+    var id = raw.id != null ? raw.id : (raw.comment_id != null ? raw.comment_id : '');
+    var nick = raw.author_nickname != null ? raw.author_nickname : (raw.nickname != null ? raw.nickname : (raw.author_name != null ? raw.author_name : raw.nick));
+    var body = raw.body != null ? raw.body : (raw.content != null ? raw.content : (raw.comment != null ? raw.comment : (raw.text != null ? raw.text : '')));
+    return {
+      id: String(id),
+      postId: raw.post_id != null ? String(raw.post_id) : '',
+      nickname: boardSafeNickname(nick),
+      isAdminCmt: boardBool(raw.is_admin),
+      body: String(body == null ? '' : body),
+      createdAt: String(raw.created_at || raw.createdAt || raw.created || ''),
+      isMine: boardBool(raw.is_mine != null ? raw.is_mine : (raw.mine != null ? raw.mine : raw.isMine)),
+      canDelete: boardBool(raw.can_delete != null ? raw.can_delete : raw.canDelete)
+    };
+  }
+
+  /* --- /api/board 단일 어댑터 -------------------------------------------
+     도도 님 측 확정 계약(커밋 055a22e · 2026-12-27):
+       GET  /api/board?tag=all|notice|qna|sub|free&limit=30&offset=0
+            → { ok:true, tag, limit, offset, total, has_more, posts:[Post] }
+       GET  /api/board?post_id=<uuid>
+            → { ok:true, post:Post, comments:[Comment] }
+       POST /api/board  { type:'post', tag, title(1~80), body(1~2000), is_notice?, client_request_id? }
+            → 201 { ok:true, type:'post', post }
+       POST /api/board  { type:'comment', post_id, body(1~500), client_request_id? }
+            → 201 { ok:true, type:'comment', comment, comments_count }
+       POST /api/board  { type:'delete_post', post_id, client_request_id? }
+            → 200 { ok:true, type:'delete_post', post_id, deleted:true, already_deleted }
+       POST /api/board  { type:'delete_comment', comment_id, client_request_id? }
+            → 200 { ok:true, type:'delete_comment', comment_id, post_id, deleted:true, already_deleted, comments_count }
+       에러: { ok:false, error:'<code>' } (401 unauthorized · 403 not_member/admin_only/forbidden ·
+             400 invalid_tag/invalid_title/invalid_body/invalid_comment_body · 404 post_not_found/comment_not_found)
+       중복 방어: 10분 내 같은 client_request_id 또는 5초 내 같은 내용 → 200 { ok:true, duplicate:true, 기존 post/comment } = 성공으로 처리
+       인증: 로그인 세션 access_token이 있으면 Authorization: Bearer 로 보낸다(조회는 선택, 작성·삭제는 필수).
+  --------------------------------------------------------------------- */
+  var boardApi = (function () {
+    function accessToken() {
+      try {
+        if (authState && authState.session && authState.session.access_token) return String(authState.session.access_token);
+      } catch (e) {}
+      return pwaStoredAccessToken();
+    }
+    function boardFetch(method, query, body) {
+      var headers = { 'Accept': 'application/json' };
+      if (method !== 'GET') headers['Content-Type'] = 'application/json';
+      var token = accessToken();
+      if (token) headers['Authorization'] = 'Bearer ' + token;
+      var url = BOARD_API_URL;
+      if (query) url += '?' + query;
+      var init = { method: method, headers: headers, credentials: 'same-origin', cache: 'no-store' };
+      if (method !== 'GET') init.body = JSON.stringify(body || {});
+      return fetch(url, init).then(function (res) {
+        return res.text().then(function (txt) {
+          var data = null;
+          if (txt) { try { data = JSON.parse(txt); } catch (e) { data = null; } }
+          if (!res.ok || (data && data.ok === false)) {
+            var code = data ? String(data.error || data.code || '') : '';
+            var err = new Error(code || ('HTTP ' + res.status));
+            err.status = res.status;
+            err.code = code;
+            throw err;
+          }
+          return data || {};
+        });
+      });
+    }
+    return {
+      list: function (tag, opts) {
+        opts = opts || {};
+        var q = 'tag=' + encodeURIComponent(boardServerTag(tag)) + '&limit=' + (opts.limit || BOARD_PAGE_LIMIT) + '&offset=' + (opts.offset || 0);
+        return boardFetch('GET', q).then(function (d) {
+          var arr = (d && Array.isArray(d.posts)) ? d.posts : (Array.isArray(d) ? d : []);
+          return {
+            posts: arr.map(normalizeBoardPost).filter(function (p) { return !!p.id; }),
+            total: Math.max(0, Number(d && d.total) || 0),
+            hasMore: !!(d && d.has_more),
+            duplicate: !!(d && d.duplicate)
+          };
+        });
+      },
+      detail: function (id) {
+        return boardFetch('GET', 'post_id=' + encodeURIComponent(String(id))).then(function (d) {
+          var post = (d && d.post) ? normalizeBoardPost(d.post) : null;
+          var cRaw = (d && Array.isArray(d.comments)) ? d.comments : [];
+          return {
+            post: post,
+            comments: cRaw.map(normalizeBoardComment).filter(function (c) { return !!c.id; })
+          };
+        });
+      },
+      createPost: function (p) {
+        var body = { type: 'post', tag: p.tag, title: p.title, body: p.body };
+        if (p.isNotice) body.is_notice = true;
+        if (p.clientRequestId) body.client_request_id = p.clientRequestId;
+        return boardFetch('POST', '', body).then(function (d) {
+          return { post: (d && d.post) ? normalizeBoardPost(d.post) : null, duplicate: !!(d && d.duplicate) };
+        });
+      },
+      createComment: function (postId, body, clientRequestId) {
+        var payload = { type: 'comment', post_id: postId, body: body };
+        if (clientRequestId) payload.client_request_id = clientRequestId;
+        return boardFetch('POST', '', payload).then(function (d) {
+          return {
+            comment: (d && d.comment) ? normalizeBoardComment(d.comment) : null,
+            commentsCount: (d && typeof d.comments_count === 'number') ? d.comments_count : null,
+            duplicate: !!(d && d.duplicate)
+          };
+        });
+      },
+      deletePost: function (postId, clientRequestId) {
+        var payload = { type: 'delete_post', post_id: postId };
+        if (clientRequestId) payload.client_request_id = clientRequestId;
+        return boardFetch('POST', '', payload).then(function (d) {
+          return { deleted: !!(d && d.deleted), alreadyDeleted: !!(d && d.already_deleted) };
+        });
+      },
+      deleteComment: function (commentId, clientRequestId) {
+        var payload = { type: 'delete_comment', comment_id: commentId };
+        if (clientRequestId) payload.client_request_id = clientRequestId;
+        return boardFetch('POST', '', payload).then(function (d) {
+          return {
+            deleted: !!(d && d.deleted),
+            alreadyDeleted: !!(d && d.already_deleted),
+            postId: (d && d.post_id) ? String(d.post_id) : '',
+            commentsCount: (d && typeof d.comments_count === 'number') ? d.comments_count : null
+          };
+        });
+      }
+    };
+  })();
+
+  /* 확정 에러 코드 → 쉬운 한국어 안내 */
+  var BOARD_ERROR_TEXT = {
+    unauthorized: '로그인 후 이용할 수 있어요. 다시 로그인해 주세요.',
+    not_member: '정회원 인증 후 이용할 수 있어요.',
+    admin_only: '관리자만 할 수 있어요.',
+    forbidden: '권한이 없어요.',
+    invalid_tag: '태그를 다시 선택해 주세요.',
+    invalid_title: '제목은 1~80자로 입력해 주세요.',
+    invalid_body: '내용은 1~2000자로 입력해 주세요.',
+    invalid_comment_body: '댓글은 1~500자로 입력해 주세요.',
+    post_not_found: '삭제되었거나 없는 글이에요.',
+    comment_not_found: '삭제되었거나 없는 댓글이에요.'
+  };
+  function boardErrorMessage(err) {
+    var code = err && err.code ? String(err.code) : '';
+    if (code && BOARD_ERROR_TEXT[code]) return BOARD_ERROR_TEXT[code];
+    if (err && err.status === 401) return BOARD_ERROR_TEXT.unauthorized;
+    if (err && err.status === 403) return '권한이 없어요.';
+    if (err && err.status === 404) return '삭제되었거나 없는 글이에요.';
+    if (err && err.status === 429) return '잠시 후 다시 시도해 주세요.';
+    if (err && err.status >= 500) return '서버가 잠시 문제가 있어요. 잠시 후 다시 시도해 주세요.';
+    return '인터넷 연결을 확인하고 다시 시도해 주세요.';
+  }
+
+  /* 공지 스타일은 서버가 준 tag === 'notice' 또는 is_notice 플래그로만 결정한다.
+     (일반 회원이 제목에 [공지]를 적어도 여기서는 아무 영향이 없다) */
+  function boardIsNoticeLike(p) { return !!p && (p.tag === 'notice' || p.isNotice === true); }
+  function boardDisplayTag(p) {
+    if (boardIsNoticeLike(p)) return 'notice';
+    return (p && p.tag && p.tag !== 'notice') ? p.tag : 'free';
+  }
+  /* 삭제 버튼은 서버가 준 is_mine / can_delete 이거나 내가 관리자(isAdminNow)일 때만 노출한다 */
+  function boardCanDeletePost(p) { return !!(p && (p.isMine || p.canDelete || isAdminNow())); }
+  function boardCanDeleteComment(c) { return !!(c && (c.isMine || c.canDelete || isAdminNow())); }
+  function boardFindPost(id) {
+    id = String(id == null ? '' : id);
+    var posts = state.board.posts || [];
+    for (var i = 0; i < posts.length; i++) if (posts[i].id === id) return posts[i];
+    return null;
+  }
+  function boardTimeValue(p) { var d = toDate(p && p.createdAt); return d ? d.getTime() : 0; }
+  function boardSortDesc(list) {
+    return list.slice().sort(function (a, b) { return boardTimeValue(b) - boardTimeValue(a); });
+  }
+  function boardUpdateListPost(id, patch) {
+    id = String(id == null ? '' : id);
+    state.board.posts.forEach(function (p, i) {
+      if (p.id === id) {
+        var next = {};
+        Object.keys(p).forEach(function (k) { next[k] = p[k]; });
+        Object.keys(patch).forEach(function (k) { next[k] = patch[k]; });
+        state.board.posts[i] = next;
+      }
+    });
+    if (state.board.detailPost && state.board.detailPost.id === id) {
+      Object.keys(patch).forEach(function (k) { state.board.detailPost[k] = patch[k]; });
+    }
+  }
+
+  /* --- 불러오기 --------------------------------------------------------- */
+  function loadBoardList(opts) {
+    opts = opts || {};
+    var b = state.board;
+    if (b.loading) { b.reloadQueued = true; return; }
+    var tag = boardServerTag(b.filter);
+    var silent = !!opts.silent && b.loaded && b.loadedTag === tag && !opts.reset;
+    b.loading = true;
+    b.reloadQueued = false;
+    if (!silent) {
+      b.error = '';
+      b.loaded = false;
+      b.posts = [];
+      if (state.tab === 'board') renderView();
+    }
+    boardApi.list(tag, { limit: BOARD_PAGE_LIMIT, offset: 0 }).then(function (res) {
+      b.loading = false;
+      if (boardServerTag(b.filter) !== tag) { loadBoardList(); return; }
+      b.loaded = true;
+      b.loadedTag = tag;
+      b.error = '';
+      b.posts = res.posts;
+      b.total = res.total;
+      b.hasMore = res.hasMore;
+      if (state.tab === 'board') refreshBoardListArea();
+      if (b.reloadQueued) { b.reloadQueued = false; loadBoardList({ silent: true }); }
+    }).catch(function (err) {
+      b.loading = false;
+      if (boardServerTag(b.filter) !== tag) { loadBoardList(); return; }
+      b.error = boardErrorMessage(err);
+      if (state.tab === 'board') {
+        if (b.posts.length && b.loaded) refreshBoardListArea();
+        else renderView();
+      }
+    });
+  }
+
+  function loadMoreBoardPosts() {
+    var b = state.board;
+    if (b.loading || b.loadingMore || !b.hasMore) return;
+    var tag = boardServerTag(b.filter);
+    b.loadingMore = true;
+    refreshBoardListArea();
+    boardApi.list(tag, { limit: BOARD_PAGE_LIMIT, offset: b.posts.length }).then(function (res) {
+      b.loadingMore = false;
+      if (boardServerTag(b.filter) !== tag) return;
+      var seen = {};
+      b.posts.forEach(function (p) { seen[p.id] = true; });
+      var add = res.posts.filter(function (p) { return !seen[p.id]; });
+      b.posts = b.posts.concat(add);
+      b.total = res.total;
+      b.hasMore = res.hasMore;
+      if (state.tab === 'board') refreshBoardListArea();
+    }).catch(function (err) {
+      b.loadingMore = false;
+      b.error = boardErrorMessage(err);
+      if (state.tab === 'board') refreshBoardListArea();
+    });
+  }
+
+  function refreshBoardListArea() {
+    if (state.tab !== 'board') return;
+    var area = document.getElementById('boardListArea');
+    if (area) area.innerHTML = renderBoardListHTML();
+    else renderView();
+  }
+
+  function onBoardEnter() {
+    if (!state.board.loaded && !state.board.loading && !state.board.error) loadBoardList();
+    else if (!state.board.loading) loadBoardList({ silent: true });
+  }
+
+  /* --- 목록 렌더 -------------------------------------------------------- */
+  function boardCardHTML(p) {
+    var notice = boardIsNoticeLike(p);
+    var dtag = boardDisplayTag(p);
+    var tagTxt = notice ? '📌 공지' : boardTagLabel(dtag);
+    var preview = String(p.excerpt || p.body || '').replace(/\s+/g, ' ').trim();
+    if (preview.length > 80) preview = preview.slice(0, 80) + '…';
+    return '<article class="board-card' + (notice ? ' is-notice' : '') + '" role="button" tabindex="0" data-action="board-open-post" data-id="' + esc(p.id) + '" aria-label="' + esc(p.title || '제목 없음') + ' 자세히 보기">'
+      + '<div class="board-card-top">'
+      +   '<span class="board-tag is-' + esc(dtag) + '">' + esc(tagTxt) + '</span>'
+      +   '<span class="board-card-time" title="' + esc(p.createdAt) + '">' + esc(fmtBoardTime(p.createdAt)) + '</span>'
+      + '</div>'
+      + '<h3 class="board-card-title">' + esc(p.title || '(제목 없음)') + '</h3>'
+      + (preview ? '<p class="board-card-preview">' + esc(preview) + '</p>' : '')
+      + '<div class="board-card-meta">'
+      +   '<span class="board-nick">' + esc(p.nickname || '익명') + '</span>'
+      +   '<span class="board-cc" data-cc="' + esc(p.id) + '">💬 댓글 <b>' + String(p.commentCount || 0) + '</b></span>'
+      + '</div>'
+      + '</article>';
+  }
+
+  function boardEmptyHTML(filter) {
+    var filtered = filter && filter !== 'all';
+    return '<div class="empty board-empty" id="boardEmpty">'
+      + '<div class="empty-icon" aria-hidden="true">' + ICON.chat + '</div>'
+      + '<h3>' + (filtered ? '아직 ' + esc(boardTagLabel(filter)) + ' 글이 없어요' : '아직 글이 없어요') + '</h3>'
+      + '<p>' + (filtered ? '다른 태그의 글을 보거나 첫 글을 남겨 보세요.' : '궁금한 점이나 좋은 정보를 첫 글로 남겨 보세요.') + '</p>'
+      + '<div class="empty-actions">'
+      +   (filtered ? '<button type="button" class="btn btn-ghost btn-sm" data-action="board-filter" data-tag="all">전체 글 보기</button>' : '')
+      +   '<button type="button" class="btn btn-primary btn-sm" data-action="board-open-compose">첫 글 작성하기</button>'
+      + '</div></div>';
+  }
+
+  function renderBoardListHTML() {
+    var b = state.board;
+    if (b.loading && !b.loaded) {
+      return '<div class="board-skeleton" id="boardSkeleton" aria-label="글 불러오는 중"><div class="sk board-sk-card"></div><div class="sk board-sk-card"></div></div>';
+    }
+    if (b.error && !b.posts.length) {
+      return '<div class="board-error" id="boardError" role="alert">'
+        + '<div class="board-error-title">소통 글을 불러오지 못했어요</div>'
+        + '<p class="board-error-msg">' + esc(b.error) + '</p>'
+        + '<button type="button" class="btn btn-ghost btn-sm" data-action="board-reload">' + ICON.refresh + '다시 불러오기</button>'
+        + '</div>';
+    }
+    var posts = b.posts || [];
+    var filter = b.filter || 'all';
+    var html = '';
+    if (b.error && posts.length) {
+      html += '<div class="board-inline-error" role="alert">' + esc(b.error) + ' <button type="button" class="link-inline" data-action="board-reload">다시 불러오기</button></div>';
+    }
+    if (!posts.length) return html + boardEmptyHTML(filter);
+    if (filter === 'all') {
+      var pinned = posts.filter(boardIsNoticeLike).sort(function (a, b2) { return boardTimeValue(b2) - boardTimeValue(a); });
+      var rest = boardSortDesc(posts.filter(function (p) { return !boardIsNoticeLike(p); }));
+      if (pinned.length) {
+        html += '<section class="board-pinned" id="boardPinned" aria-label="공지">'
+          + '<div class="board-section-label">📌 공지</div>'
+          + pinned.map(boardCardHTML).join('')
+          + '</section>';
+      }
+      if (rest.length) html += '<div class="board-list" id="boardList">' + rest.map(boardCardHTML).join('') + '</div>';
+    } else {
+      var filtered = boardSortDesc(posts.filter(function (p) { return boardDisplayTag(p) === filter; }));
+      if (!filtered.length) html += boardEmptyHTML(filter);
+      else html += '<div class="board-list" id="boardList">' + filtered.map(boardCardHTML).join('') + '</div>';
+    }
+    if (b.hasMore) {
+      html += '<button type="button" class="btn btn-ghost btn-block board-more-btn" id="boardMoreBtn" data-action="board-more"' + (b.loadingMore ? ' disabled' : '') + '>'
+        + (b.loadingMore ? boardSpin('불러오는 중…') : '글 더 보기') + '</button>';
+    }
+    return html;
+  }
+
+  function renderBoardTab() {
+    var filter = state.board.filter || 'all';
+    return '<div class="board-wrap" id="boardTab">'
+      + '<section class="section-head board-head">'
+      +   '<h1 class="page-title">소통</h1>'
+      +   '<p class="page-sub">질문·정보·대강 양도를 선생님들과 나눠요</p>'
+      + '</section>'
+      + '<div class="board-filter" role="group" aria-label="글 태그">'
+      + BOARD_TAGS.map(function (t) {
+          var on = filter === t.id;
+          return '<button type="button" class="board-chip' + (on ? ' is-on' : '') + '" aria-pressed="' + (on ? 'true' : 'false') + '" data-action="board-filter" data-tag="' + esc(t.id) + '">' + esc(t.label) + '</button>';
+        }).join('')
+      + '</div>'
+      + '<div id="boardListArea">' + renderBoardListHTML() + '</div>'
+      + '<button type="button" class="board-fab" id="boardFab" data-action="board-open-compose" aria-label="글쓰기"><span aria-hidden="true">✏️</span> 글쓰기</button>'
+      + '</div>';
+  }
+
+  /* --- 상세·댓글 시트 --------------------------------------------------- */
+  function boardCommentHTML(c) {
+    var canDel = boardCanDeleteComment(c);
+    var busy = state.board.deleteBusy === 'comment:' + c.id;
+    return '<div class="board-comment" data-comment-id="' + esc(c.id) + '">'
+      + '<div class="board-comment-top">'
+      +   '<span class="board-comment-nick">' + esc(c.nickname || '익명') + '</span>'
+      +   '<span class="board-comment-time" title="' + esc(c.createdAt) + '">' + esc(fmtBoardTime(c.createdAt)) + '</span>'
+      +   (canDel ? '<button type="button" class="board-comment-del" data-action="board-delete-comment" data-id="' + esc(c.id) + '"' + (busy ? ' disabled' : '') + '>' + (busy ? boardSpin('삭제 중…') : '삭제') + '</button>' : '')
+      + '</div>'
+      + '<div class="board-comment-body">' + boardTextHTML(c.body) + '</div>'
+      + '</div>';
+  }
+
+  function renderBoardDetailModal() {
+    var b = state.board;
+    var post = b.detailPost || boardFindPost(b.detailId);
+    var delPostBusy = !!(post && b.deleteBusy === 'post:' + post.id);
+    var stableCls = b.detailMounted ? ' is-stable' : '';
+    var head = '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">소통</span>'
+      + '<div class="sheet-head-actions">'
+      +   (post && boardCanDeletePost(post) ? '<button type="button" class="board-del-btn" id="boardDeletePostBtn" data-action="board-delete-post"' + (delPostBusy ? ' disabled' : '') + '>' + (delPostBusy ? boardSpin('삭제 중…') : '삭제') + '</button>' : '')
+      +   '<button type="button" class="icon-btn" data-action="board-close-detail" aria-label="닫기"' + (delPostBusy ? ' disabled' : '') + '>' + ICON.x + '</button>'
+      + '</div></div>';
+    var bodyHTML = '';
+    if (!post) {
+      if (b.detailError) {
+        bodyHTML = '<h2 class="sheet-title" id="boardDetailTitle">글을 불러오지 못했어요</h2>'
+          + '<div class="board-error board-error-sm" id="boardDetailError" role="alert">'
+          + '<p class="board-error-msg">' + esc(b.detailError) + '</p>'
+          + '<button type="button" class="btn btn-ghost btn-sm" data-action="board-retry-detail">' + ICON.refresh + '다시 불러오기</button>'
+          + '</div>';
+      } else {
+        bodyHTML = '<h2 class="sheet-title" id="boardDetailTitle">글 불러오는 중…</h2>'
+          + '<div class="board-comments-status" id="boardDetailLoading">잠시만 기다려 주세요.</div>';
+      }
+      return '<div class="modal-backdrop board-backdrop' + stableCls + '" data-action="board-close-detail"></div>'
+        + '<div class="sheet board-sheet' + stableCls + '" id="boardDetailModal" role="dialog" aria-modal="true" aria-labelledby="boardDetailTitle">'
+        + head + '<div class="sheet-body" id="boardDetailScroll">' + bodyHTML + '</div></div>';
+    }
+    var dtag = boardDisplayTag(post);
+    var notice = dtag === 'notice';
+    var comments = b.detailComments || [];
+    var cc = b.detailLoaded ? comments.length : (Number(post.commentCount) || 0);
+    var sending = !!b.commentSending;
+    bodyHTML += '<div class="board-detail-tags"><span class="board-tag is-' + esc(dtag) + '">' + esc(notice ? '📌 공지' : boardTagLabel(dtag)) + '</span></div>'
+      + '<h2 class="sheet-title board-detail-title" id="boardDetailTitle">' + esc(post.title || '(제목 없음)') + '</h2>'
+      + '<div class="board-detail-meta"><span class="board-nick">' + esc(post.nickname || '익명') + '</span><span class="board-dot" aria-hidden="true">·</span><span class="board-card-time">' + esc(fmtBoardTime(post.createdAt)) + '</span></div>'
+      + '<div class="board-detail-body" id="boardDetailBody">' + (post.body ? boardTextHTML(post.body) : '<span class="board-muted">내용이 없어요.</span>') + '</div>';
+    bodyHTML += '<div class="board-comments" id="boardComments">'
+      + '<div class="board-comments-head">댓글 <b id="boardDetailCommentCount">' + String(cc) + '</b></div>';
+    if (b.detailLoading && !b.detailLoaded) {
+      bodyHTML += '<div class="board-comments-status" id="boardCommentsLoading">댓글 불러오는 중…</div>';
+    } else if (b.detailError && !b.detailLoaded) {
+      bodyHTML += '<div class="board-error board-error-sm" id="boardCommentsError" role="alert">'
+        + '<p class="board-error-msg">댓글을 불러오지 못했어요. ' + esc(b.detailError) + '</p>'
+        + '<button type="button" class="btn btn-ghost btn-sm" data-action="board-retry-detail">' + ICON.refresh + '다시 불러오기</button></div>';
+    } else if (!comments.length) {
+      bodyHTML += '<div class="board-comments-empty" id="boardCommentsEmpty">아직 댓글이 없어요. 첫 댓글을 남겨 보세요.</div>';
+    } else {
+      bodyHTML += comments.map(boardCommentHTML).join('');
+    }
+    bodyHTML += '</div>';
+    if (b.commentError) bodyHTML += '<p class="board-form-error" id="boardCommentError" role="alert">' + esc(b.commentError) + '</p>';
+    if (b.deleteError) bodyHTML += '<p class="board-form-error" id="boardDeleteError" role="alert">' + esc(b.deleteError) + '</p>';
+
+    var form = '<form class="board-comment-form" id="boardCommentForm" novalidate>'
+      + '<textarea class="board-comment-input" id="boardCommentInput" name="comment" rows="1" maxlength="' + BOARD_COMMENT_MAX + '" placeholder="댓글을 입력하세요" aria-label="댓글 입력"' + (sending ? ' disabled' : '') + '>' + esc(b.commentText || '') + '</textarea>'
+      + '<button type="submit" class="btn btn-primary btn-sm board-comment-send" id="boardCommentSend"' + (sending ? ' disabled' : '') + '>' + (sending ? boardSpin('등록 중…') : '등록') + '</button>'
+      + '</form>';
+
+    return '<div class="modal-backdrop board-backdrop' + stableCls + '" data-action="board-close-detail"></div>'
+      + '<div class="sheet board-sheet' + stableCls + '" id="boardDetailModal" role="dialog" aria-modal="true" aria-labelledby="boardDetailTitle">'
+      + head
+      + '<div class="sheet-body" id="boardDetailScroll">' + bodyHTML + '</div>'
+      + form
+      + '</div>';
+  }
+
+  /* --- 글쓰기 시트 ------------------------------------------------------ */
+  function renderBoardComposeModal() {
+    var c = state.board.compose;
+    if (!c) return '';
+    var admin = isAdminNow();
+    var sending = !!c.sending;
+    var tags = admin ? ['qna', 'sub', 'free', 'notice'] : BOARD_USER_TAGS;
+    var selTag = tags.indexOf(c.tag) !== -1 ? c.tag : 'qna';
+    var dis = sending ? ' disabled' : '';
+    var stableCls = state.board.composeMounted ? ' is-stable' : '';
+    var tagBtns = tags.map(function (t) {
+      var on = selTag === t;
+      return '<button type="button" class="board-tag-pick is-' + esc(t) + (on ? ' is-on' : '') + '" data-action="board-compose-tag" data-tag="' + esc(t) + '" aria-pressed="' + (on ? 'true' : 'false') + '"' + dis + '>' + esc(t === 'notice' ? '📌 공지' : boardTagLabel(t)) + '</button>';
+    }).join('');
+    var pinRow = '';
+    if (admin) {
+      pinRow = '<button type="button" class="board-pin-toggle' + (c.pinned ? ' is-on' : '') + '" id="boardPinToggle" data-action="board-compose-pin" role="switch" aria-checked="' + (c.pinned ? 'true' : 'false') + '"' + dis + '>'
+        + '<span class="board-pin-box" aria-hidden="true">✓</span><span>상단 고정 (📌 공지)</span><small>관리자</small></button>';
+    }
+    return '<div class="modal-backdrop board-backdrop' + stableCls + '" data-action="board-close-compose"></div>'
+      + '<div class="sheet board-sheet board-compose-sheet' + stableCls + '" id="boardComposeModal" role="dialog" aria-modal="true" aria-labelledby="boardComposeTitle">'
+      + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">소통</span>'
+      +   '<button type="button" class="icon-btn" id="boardComposeClose" data-action="board-close-compose" aria-label="닫기"' + dis + '>' + ICON.x + '</button></div>'
+      + '<form id="boardComposeForm" novalidate>'
+      + '<div class="sheet-body">'
+      +   '<h2 class="sheet-title" id="boardComposeTitle">글쓰기</h2>'
+      +   '<div class="board-form-tagrow" role="group" aria-label="태그 선택">' + tagBtns + '</div>'
+      +   '<label class="field board-field" for="boardTitleInput"><span class="field-label">제목</span>'
+      +     '<input type="text" class="input board-title-input" id="boardTitleInput" maxlength="' + BOARD_TITLE_MAX + '" placeholder="제목을 입력하세요" autocomplete="off" value="' + esc(c.title || '') + '"' + dis + '></label>'
+      +   '<label class="field board-field" for="boardBodyInput"><span class="field-label">내용</span>'
+      +     '<textarea class="input board-body-input" id="boardBodyInput" rows="6" maxlength="' + BOARD_BODY_MAX + '" placeholder="궁금한 점이나 선생님들과 나눌 이야기를 적어 주세요"' + dis + '>' + esc(c.body || '') + '</textarea></label>'
+      +   '<p class="board-privacy-note" id="boardPrivacyNote">🔒 ' + esc(BOARD_PRIVACY_NOTE) + '</p>'
+      +   pinRow
+      +   (c.error ? '<p class="board-form-error" id="boardComposeError" role="alert">' + esc(c.error) + '</p>' : '')
+      + '</div>'
+      + '<div class="sheet-foot board-compose-foot">'
+      +   '<button type="button" class="btn btn-ghost board-cancel-btn" id="boardComposeCancel" data-action="board-close-compose"' + dis + '>취소</button>'
+      +   '<button type="submit" class="btn btn-primary board-submit-btn" id="boardComposeSubmit"' + dis + '>' + (sending ? boardSpin('등록 중…') : '등록') + '</button>'
+      + '</div>'
+      + '</form>'
+      + '</div>';
+  }
+
+  /* --- 동작 ------------------------------------------------------------- */
+  function syncBoardComposeFromDom() {
+    var c = state.board.compose;
+    if (!c) return;
+    var ti = document.getElementById('boardTitleInput');
+    var bi = document.getElementById('boardBodyInput');
+    if (ti && ti.value !== c.title) { c.title = ti.value; c.clientRequestId = ''; }
+    if (bi && bi.value !== c.body) { c.body = bi.value; c.clientRequestId = ''; }
+  }
+
+  function syncBoardComposePinDom() {
+    var c = state.board.compose;
+    var el = document.getElementById('boardPinToggle');
+    if (!c || !el) return;
+    el.classList.toggle('is-on', !!c.pinned);
+    el.setAttribute('aria-checked', c.pinned ? 'true' : 'false');
+  }
+
+  function openBoardPost(id) {
+    var b = state.board;
+    var post = boardFindPost(id);
+    b.detailId = String(id == null ? '' : id);
+    b.detailPost = post || null;
+    b.detailComments = [];
+    b.detailLoaded = false;
+    b.detailLoading = true;
+    b.detailError = '';
+    b.commentText = '';
+    b.commentRequestId = '';
+    b.commentError = '';
+    b.commentSending = false;
+    b.deleteBusy = '';
+    b.deleteError = '';
+    b.deleteReqId = '';
+    b.deleteReqKey = '';
+    renderModal();
+    fetchBoardDetail(b.detailId);
+  }
+
+  function fetchBoardDetail(id) {
+    var b = state.board;
+    id = String(id == null ? '' : id);
+    b.detailLoading = true;
+    b.detailError = '';
+    if (b.detailId === id) renderModal();
+    boardApi.detail(id).then(function (res) {
+      if (b.detailId !== id) return;
+      b.detailLoading = false;
+      b.detailLoaded = true;
+      b.detailError = '';
+      var comments = (res && res.comments) || [];
+      var post = res && res.post;
+      if (post && post.id) {
+        /* 상세 응답에 is_mine이 없어도 목록에서 이미 내 글로 확인했으면 유지 */
+        if (!post.isMine && b.detailPost && b.detailPost.isMine) post.isMine = true;
+        if (!post.canDelete && b.detailPost && b.detailPost.canDelete) post.canDelete = true;
+        post.commentCount = comments.length;
+        b.detailPost = post;
+        boardUpdateListPost(id, { commentCount: comments.length });
+      } else if (b.detailPost) {
+        b.detailPost.commentCount = comments.length;
+        boardUpdateListPost(id, { commentCount: comments.length });
+      }
+      b.detailComments = comments;
+      renderModal();
+      refreshBoardListArea();
+    }).catch(function (err) {
+      if (b.detailId !== id) return;
+      b.detailLoading = false;
+      b.detailError = boardErrorMessage(err);
+      renderModal();
+    });
+  }
+
+  function closeBoardDetail() {
+    var b = state.board;
+    if (b.deleteBusy) return; /* 삭제 요청 중에는 닫지 않는다 */
+    b.detailId = null;
+    b.detailPost = null;
+    b.detailComments = [];
+    b.detailLoaded = false;
+    b.detailLoading = false;
+    b.detailError = '';
+    b.commentText = '';
+    b.commentRequestId = '';
+    b.commentError = '';
+    b.commentSending = false;
+    b.deleteBusy = '';
+    b.deleteError = '';
+    b.deleteReqId = '';
+    b.deleteReqKey = '';
+    renderModal();
+  }
+
+  function openBoardCompose() {
+    if (!requireLogin()) return;
+    var b = state.board;
+    if (b.compose) return;
+    b.compose = { title: '', body: '', tag: 'qna', pinned: false, sending: false, error: '', clientRequestId: '' };
+    if (currentAuthUid()) checkAdminStatus(currentAuthUid());
+    renderModal();
+  }
+
+  function closeBoardCompose() {
+    var b = state.board;
+    if (!b.compose || b.compose.sending) return;
+    b.compose = null;
+    renderModal();
+  }
+
+  function submitBoardCompose() {
+    var b = state.board;
+    var c = b.compose;
+    if (!c || c.sending) return;
+    syncBoardComposeFromDom();
+    var title = String(c.title || '').trim();
+    var body = String(c.body || '').trim();
+    if (!isLoggedIn()) { c.error = '로그인 후 글을 쓸 수 있어요.'; renderModal(); return; }
+    if (!title) { c.error = '제목을 입력해 주세요.'; renderModal(); return; }
+    if (title.length > BOARD_TITLE_MAX) { c.error = '제목은 ' + BOARD_TITLE_MAX + '자까지 쓸 수 있어요.'; renderModal(); return; }
+    if (!body) { c.error = '내용을 입력해 주세요.'; renderModal(); return; }
+    if (body.length > BOARD_BODY_MAX) { c.error = '내용은 ' + BOARD_BODY_MAX + '자까지 쓸 수 있어요.'; renderModal(); return; }
+    var admin = isAdminNow();
+    var tag = c.tag;
+    if (!admin && tag === 'notice') tag = 'free';
+    if (BOARD_USER_TAGS.indexOf(tag) === -1 && !(tag === 'notice' && admin)) tag = 'free';
+    var isNotice = admin && (tag === 'notice' || !!c.pinned);
+    if (!c.clientRequestId) c.clientRequestId = boardUuid();
+    var reqId = c.clientRequestId;
+    c.title = title; c.body = body; c.tag = tag;
+    c.sending = true; c.error = '';
+    renderModal();
+    boardApi.createPost({ title: title, body: body, tag: tag, isNotice: isNotice, clientRequestId: reqId }).then(function (res) {
+      if (!b.compose) return;
+      var created = res && res.post ? res.post : null;
+      b.compose = null;
+      if (created && created.id) {
+        created.isMine = true;
+        created.isNotice = isNotice || created.isNotice;
+        if (!created.nickname || created.nickname === '익명') created.nickname = boardSafeNickname(authNickname());
+        var ctag = boardDisplayTag(created);
+        if (b.filter !== 'all' && ctag !== b.filter) b.filter = 'all';
+        var srvTag = boardServerTag(b.filter);
+        if (b.filter === 'all' || ctag === b.filter) {
+          b.posts = [created].concat(b.posts.filter(function (p) { return p.id !== created.id; }));
+          b.loaded = true;
+          b.loadedTag = srvTag;
+        }
+        if (state.tab === 'board') renderView();
+        loadBoardList({ silent: true });
+      } else {
+        b.loaded = false;
+        if (state.tab === 'board') renderView();
+        loadBoardList();
+      }
+      renderModal();
+      toast('글을 올렸어요', 'ok');
+      try { window.scrollTo(0, 0); } catch (e) {}
+    }).catch(function (err) {
+      if (!b.compose) return;
+      b.compose.sending = false;
+      b.compose.error = '글을 올리지 못했어요. ' + boardErrorMessage(err);
+      renderModal();
+    });
+  }
+
+  function submitBoardComment() {
+    var b = state.board;
+    if (!b.detailId || b.commentSending) return;
+    var inp = document.getElementById('boardCommentInput');
+    if (inp && inp.value !== b.commentText) { b.commentText = inp.value; b.commentRequestId = ''; }
+    var text = String(b.commentText || '').trim();
+    if (!isLoggedIn()) { b.commentError = '로그인 후 댓글을 쓸 수 있어요.'; renderModal(); return; }
+    if (!text) { b.commentError = '댓글을 입력해 주세요.'; renderModal(); return; }
+    if (text.length > BOARD_COMMENT_MAX) { b.commentError = '댓글은 ' + BOARD_COMMENT_MAX + '자까지 쓸 수 있어요.'; renderModal(); return; }
+    if (!b.commentRequestId) b.commentRequestId = boardUuid();
+    var reqId = b.commentRequestId;
+    var postId = b.detailId;
+    b.commentSending = true;
+    b.commentError = '';
+    b.deleteError = '';
+    renderModal();
+    boardApi.createComment(postId, text, reqId).then(function (res) {
+      if (b.detailId !== postId) return;
+      var created = res && res.comment ? res.comment : null;
+      b.commentSending = false;
+      b.commentText = '';
+      b.commentRequestId = '';
+      if (created && created.id) {
+        created.isMine = true;
+        if (!created.nickname || created.nickname === '익명') created.nickname = boardSafeNickname(authNickname());
+        if (!b.detailComments.some(function (x) { return x.id === created.id; })) b.detailComments = b.detailComments.concat([created]);
+        var cnt = (res.commentsCount !== null && res.commentsCount !== undefined) ? res.commentsCount : b.detailComments.length;
+        if (b.detailPost) b.detailPost.commentCount = cnt;
+        boardUpdateListPost(postId, { commentCount: cnt });
+        renderModal();
+        refreshBoardListArea();
+        var sc = document.getElementById('boardDetailScroll');
+        if (sc) sc.scrollTop = sc.scrollHeight;
+      } else {
+        renderModal();
+        fetchBoardDetail(postId);
+      }
+    }).catch(function (err) {
+      if (b.detailId !== postId) return;
+      b.commentSending = false;
+      b.commentError = '댓글을 등록하지 못했어요. ' + boardErrorMessage(err);
+      renderModal();
+    });
+  }
+
+  function deleteBoardPost() {
+    var b = state.board;
+    var post = b.detailPost || boardFindPost(b.detailId);
+    if (!post || !post.id || b.deleteBusy) return;
+    var id = post.id;
+    var key = 'post:' + id;
+    if (!b.deleteReqId || b.deleteReqKey !== key) { b.deleteReqId = boardUuid(); b.deleteReqKey = key; }
+    var reqId = b.deleteReqId;
+    b.deleteBusy = key;
+    b.deleteError = '';
+    renderModal();
+    boardApi.deletePost(id, reqId).then(function () {
+      b.deleteBusy = '';
+      b.deleteReqId = '';
+      b.deleteReqKey = '';
+      b.posts = b.posts.filter(function (p) { return p.id !== id; });
+      b.detailId = null;
+      b.detailPost = null;
+      b.detailComments = [];
+      b.detailLoaded = false;
+      b.detailLoading = false;
+      b.detailError = '';
+      b.deleteError = '';
+      b.commentError = '';
+      b.commentText = '';
+      b.commentRequestId = '';
+      renderModal();
+      refreshBoardListArea();
+      toast('글을 삭제했어요');
+      loadBoardList({ silent: true });
+    }).catch(function (err) {
+      if (b.detailId !== id) return;
+      b.deleteBusy = '';
+      if (err && err.code === 'post_not_found') {
+        /* 이미 삭제된 글 — 목록에서도 지우고 닫는다 */
+        b.posts = b.posts.filter(function (p) { return p.id !== id; });
+        b.detailId = null;
+        b.detailPost = null;
+        b.detailComments = [];
+        renderModal();
+        refreshBoardListArea();
+        toast('이미 삭제된 글이에요', 'warn');
+        loadBoardList({ silent: true });
+        return;
+      }
+      b.deleteError = '글을 삭제하지 못했어요. ' + boardErrorMessage(err);
+      renderModal();
+    });
+  }
+
+  function deleteBoardComment(commentId) {
+    var b = state.board;
+    if (!b.detailId || !commentId || b.deleteBusy) return;
+    var postId = b.detailId;
+    var key = 'comment:' + commentId;
+    if (!b.deleteReqId || b.deleteReqKey !== key) { b.deleteReqId = boardUuid(); b.deleteReqKey = key; }
+    var reqId = b.deleteReqId;
+    b.deleteBusy = key;
+    b.deleteError = '';
+    renderModal();
+    boardApi.deleteComment(commentId, reqId).then(function (res) {
+      if (b.detailId !== postId) return;
+      b.deleteBusy = '';
+      b.deleteReqId = '';
+      b.deleteReqKey = '';
+      b.detailComments = b.detailComments.filter(function (c) { return c.id !== commentId; });
+      var cnt = (res && res.commentsCount !== null && res.commentsCount !== undefined) ? res.commentsCount : b.detailComments.length;
+      if (b.detailPost) b.detailPost.commentCount = cnt;
+      boardUpdateListPost(postId, { commentCount: cnt });
+      renderModal();
+      refreshBoardListArea();
+      toast('댓글을 삭제했어요');
+    }).catch(function (err) {
+      if (b.detailId !== postId) return;
+      b.deleteBusy = '';
+      if (err && err.code === 'comment_not_found') {
+        b.detailComments = b.detailComments.filter(function (c) { return c.id !== commentId; });
+        if (b.detailPost) b.detailPost.commentCount = b.detailComments.length;
+        boardUpdateListPost(postId, { commentCount: b.detailComments.length });
+        renderModal();
+        refreshBoardListArea();
+        toast('이미 삭제된 댓글이에요', 'warn');
+        return;
+      }
+      b.deleteError = '댓글을 삭제하지 못했어요. ' + boardErrorMessage(err);
+      renderModal();
+    });
+  }
+
+  function resetBoardForAuthChange() {
+    var b = state.board;
+    b.loaded = false;
+    b.loading = false;
+    b.loadedTag = '';
+    b.reloadQueued = false;
+    b.error = '';
+    b.posts = [];
+    b.total = 0;
+    b.hasMore = false;
+    b.loadingMore = false;
+    b.detailId = null;
+    b.detailPost = null;
+    b.detailComments = [];
+    b.detailLoaded = false;
+    b.detailLoading = false;
+    b.detailError = '';
+    b.compose = null;
+    b.commentText = '';
+    b.commentRequestId = '';
+    b.commentError = '';
+    b.commentSending = false;
+    b.deleteBusy = '';
+    b.deleteError = '';
+    b.deleteReqId = '';
+    b.deleteReqKey = '';
+  }
+
+  /* ------------------------------------------------------------------ */
   /* 이벤트 위임                                                          */
   /* ------------------------------------------------------------------ */
 
@@ -9321,7 +10316,61 @@
     'appcheck-sample': function () { onAppCheckSample(); },
     'appcheck-clear': function () { onAppCheckClear(); },
     'todo-delete': function (el) { onTodoDelete(el.getAttribute('data-id')); },
-    'todo-clear-done': function () { onTodoClearDone(); }
+    'todo-clear-done': function () { onTodoClearDone(); },
+    /* v4.6.5 · 소통 게시판 */
+    'board-filter': function (el) {
+      var tag = el.getAttribute('data-tag');
+      if (!tag || !boardTagValid(tag)) return;
+      if (state.board.filter === tag && state.board.loaded) return;
+      state.board.filter = tag;
+      state.board.hasMore = false;
+      state.board.total = 0;
+      $all('.board-chip').forEach(function (b) {
+        var on = b.getAttribute('data-tag') === tag;
+        b.classList.toggle('is-on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      loadBoardList();
+    },
+    'board-reload': function () { loadBoardList(); },
+    'board-more': function () { loadMoreBoardPosts(); },
+    'board-open-post': function (el) { openBoardPost(el.getAttribute('data-id')); },
+    'board-close-detail': function () { closeBoardDetail(); },
+    'board-retry-detail': function () { if (state.board.detailId) fetchBoardDetail(state.board.detailId); },
+    'board-open-compose': function () { openBoardCompose(); },
+    'board-close-compose': function () { closeBoardCompose(); },
+    'board-compose-tag': function (el) {
+      var c = state.board.compose;
+      if (!c || c.sending) return;
+      syncBoardComposeFromDom();
+      var tag = el.getAttribute('data-tag');
+      var admin = isAdminNow();
+      if (!tag) return;
+      if (tag === 'notice' && !admin) return;
+      if (BOARD_USER_TAGS.indexOf(tag) === -1 && !(tag === 'notice' && admin)) return;
+      c.tag = tag;
+      c.clientRequestId = '';
+      if (tag === 'notice' && admin) { c.pinned = true; syncBoardComposePinDom(); }
+      c.error = '';
+      var row = el.parentNode;
+      if (row) {
+        $all('.board-tag-pick', row).forEach(function (b) {
+          var on = b.getAttribute('data-tag') === tag;
+          b.classList.toggle('is-on', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+      }
+    },
+    'board-compose-pin': function () {
+      var c = state.board.compose;
+      if (!c || c.sending || !isAdminNow()) return;
+      syncBoardComposeFromDom();
+      c.pinned = !c.pinned;
+      c.clientRequestId = '';
+      syncBoardComposePinDom();
+    },
+    'board-delete-post': function () { deleteBoardPost(); },
+    'board-delete-comment': function (el) { deleteBoardComment(el.getAttribute('data-id')); }
   };
 
   /* v4.4.3 · 일정 입력 모달 '세부 설정 더 보기' 펼침 상태를 다시 그려도 유지 */
@@ -9383,6 +10432,8 @@
       if (state.ui.watchlinksOpen) { state.ui.watchlinksOpen = false; renderModal(); return; }
       if (state.ui.draftHelper) { state.ui.draftHelper = null; renderModal(); return; }
       if (state.ui.timetableWide) { state.ui.timetableWide = false; renderModal(); return; }
+      if (state.board.compose) { closeBoardCompose(); return; }
+      if (state.board.detailId) { closeBoardDetail(); return; }
       if (state.ui.detailId) { closeModal(); return; }
       return;
     }
@@ -9401,6 +10452,10 @@
       if (state.ui.appCheck) state.ui.appCheck.text = t.value;
       return;
     }
+    /* v4.6.5 · 소통 게시판 입력값은 상태에 계속 반영해 실패·재시도 때도 유지한다 */
+    if (t.id === 'boardTitleInput' && state.board.compose) { if (state.board.compose.title !== t.value) { state.board.compose.title = t.value; state.board.compose.clientRequestId = ''; } return; }
+    if (t.id === 'boardBodyInput' && state.board.compose) { if (state.board.compose.body !== t.value) { state.board.compose.body = t.value; state.board.compose.clientRequestId = ''; } return; }
+    if (t.id === 'boardCommentInput') { if (state.board.commentText !== t.value) { state.board.commentText = t.value; state.board.commentRequestId = ''; } return; }
     if (t.type === 'date') { syncDateInputHints(); }
     if (!t.id) return;
 
@@ -9571,7 +10626,29 @@
       if (t.id === 'dongSearch') { ev.preventDefault(); applyDongQuery(); return; }
       if (t.id === 'addressSearch') { ev.preventDefault(); applyAddressQuery(); return; }
       if (t.id === 'inviteCodeInput') { ev.preventDefault(); onInviteRedeemClick(); return; }
+      /* v4.6.5 · 소통 게시판: 댓글 Enter 등록(Shift+Enter 줄바꿈) · 제목 Enter는 내용 칸으로 */
+      if (t.id === 'boardCommentInput') {
+        if (ev.shiftKey || ev.isComposing) return;
+        ev.preventDefault();
+        submitBoardComment();
+        return;
+      }
+      if (t.id === 'boardTitleInput' && state.board.compose) {
+        if (ev.isComposing) return;
+        ev.preventDefault();
+        var bbi = document.getElementById('boardBodyInput');
+        if (bbi) { try { bbi.focus(); } catch (e) {} }
+        return;
+      }
     }
+  });
+
+  /* v4.6.5 · 소통 게시판 form 제출(버튼 연타·Enter 중복 제출은 각 제출 함수의 sending 플래그로 막는다) */
+  document.addEventListener('submit', function (ev) {
+    var f = ev.target;
+    if (!f || !f.id) return;
+    if (f.id === 'boardComposeForm') { ev.preventDefault(); submitBoardCompose(); return; }
+    if (f.id === 'boardCommentForm') { ev.preventDefault(); submitBoardComment(); return; }
   });
 
   /* ------------------------------------------------------------------ */
@@ -10918,6 +11995,8 @@
 
   function handleAuthSession(session, event) {
     var user = session && session.user ? session.user : null;
+    var prevAuthUid = currentAuthUid();
+    var nextAuthUid = (user && user.id) ? String(user.id) : '';
     authState.user = user;
     authState.session = session || null;
     /* v4.3 · 사용자가 바뀌면 관리자 판별·익명 통계 동기화 상태를 새로 맞춘다 */
@@ -10929,6 +12008,9 @@
       else if (event === 'SIGNED_OUT') localStorage.removeItem(AUTH_SESSION_HINT_KEY);
     } catch (e) {}
     var closedPrompt = false;
+    var boardResetForAuth = false;
+    /* v4.6.5 · 소통 게시판: 로그인 사용자가 바뀌면 내 글 표시(is_mine)·시트를 비우고 다시 불러온다 */
+    if (state.board && prevAuthUid !== nextAuthUid) { resetBoardForAuthChange(); boardResetForAuth = true; }
     if (user) {
       cleanupAuthRedirectUrl();
       fetchAuthProfile(user.id);
@@ -10942,7 +12024,7 @@
     }
     refreshAuthViews();
     refreshInviteViews();
-    if (closedPrompt) renderModal();
+    if (closedPrompt || boardResetForAuth) renderModal();
   }
 
   function initAuth() {
@@ -11120,6 +12202,15 @@
       if (state.ui.loginPrompt) renderModal();
       if ((state.tab === 'settings' || state.tab === 'scraps') && !state.ui.detailId && !state.ui.onboarding && !state.ui.confirm) {
         renderView();
+      }
+      /* v4.6.5 · 소통 게시판: 로그인·관리자 판별이 바뀌면 목록과 시트를 다시 그린다 */
+      if (state.board && state.tab === 'board') {
+        if (!state.board.loaded && !state.board.loading && !state.board.error && !state.board.detailId) loadBoardList();
+        else if (!state.board.detailId) refreshBoardListArea();
+        if (state.board.compose && state.board.composeAdminShown !== isAdminNow()) renderModal();
+        if (state.board.detailId && state.board.detailAdminShown !== isAdminNow()) renderModal();
+      } else if (state.board && state.board.compose && state.board.composeAdminShown !== isAdminNow()) {
+        renderModal();
       }
       if (state.ui.eventForm) {
         try { applyEfDomToForm(state.ui.eventForm, readEfDom()); } catch (e) {}
