@@ -1,35 +1,34 @@
 {
- "generatedAt": "2026-12-26T04:45:34+09:00",
- "totalPostings": 865,
+ "generatedAt": "2026-12-27T01:27:56+09:00",
+ "totalPostings": 916,
  "byRegion": {
-  "서울": 214,
-  "광주": 20,
-  "대전": 149,
+  "서울": 249,
+  "경기": 303,
+  "인천": 96,
+  "부산": 78,
+  "대전": 146,
+  "광주": 16,
   "세종": 8,
-  "경기": 298,
-  "인천": 73,
-  "부산": 83,
   "대구": 20
  },
  "byType": {
-  "기간제교원": 207,
-  "늘봄·맞춤형": 91,
-  "방과후": 240,
-  "시간강사": 67,
-  "돌봄": 133,
-  "디지털튜터": 1,
-  "협력강사": 18,
-  "유치원특성화": 69,
-  "동아리·자유학기": 38,
-  "기타": 1
+  "기간제교원": 273,
+  "유치원특성화": 65,
+  "시간강사": 82,
+  "돌봄": 113,
+  "방과후": 239,
+  "협력강사": 15,
+  "늘봄·맞춤형": 89,
+  "동아리·자유학기": 36,
+  "기타": 4
  },
  "byScheduleConfidence": {
-  "none": 461,
-  "medium": 145,
-  "low": 192,
-  "high": 67
+  "low": 248,
+  "medium": 121,
+  "none": 464,
+  "high": 83
  },
- "detailParsed": 624,
+ "detailParsed": 761,
  "schoolMetrics": {
   "schoolsWithMetrics": 6467,
   "totalSchools": 6481
@@ -49,7 +48,7 @@
    "kind": "html_get",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-24T10:41:56+09:00"
+   "last_ok_at": "2026-12-27T01:22:05+09:00"
   },
   {
    "code": "dju_web",
@@ -57,7 +56,7 @@
    "kind": "html_get",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-24T10:39:15+09:00"
+   "last_ok_at": "2026-12-27T01:19:40+09:00"
   },
   {
    "code": "gju_web",
@@ -65,7 +64,7 @@
    "kind": "html_get",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-24T10:49:16+09:00"
+   "last_ok_at": "2026-12-27T01:23:07+09:00"
   },
   {
    "code": "goe_web_A",
@@ -73,7 +72,7 @@
    "kind": "html_post",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-24T02:40:03+09:00"
+   "last_ok_at": "2026-12-27T01:03:29+09:00"
   },
   {
    "code": "goe_web_B",
@@ -81,7 +80,7 @@
    "kind": "html_post",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-24T02:40:03+09:00"
+   "last_ok_at": "2026-12-27T01:03:29+09:00"
   },
   {
    "code": "goe_web_C",
@@ -89,7 +88,7 @@
    "kind": "html_post",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-24T02:40:03+09:00"
+   "last_ok_at": "2026-12-27T01:03:29+09:00"
   },
   {
    "code": "goe_web_F",
@@ -97,7 +96,7 @@
    "kind": "html_post",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-24T02:40:03+09:00"
+   "last_ok_at": "2026-12-27T01:03:29+09:00"
   },
   {
    "code": "ice_after",
@@ -105,7 +104,7 @@
    "kind": "html_get",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-24T10:32:06+09:00"
+   "last_ok_at": "2026-12-27T01:06:54+09:00"
   },
   {
    "code": "ice_main",
@@ -113,7 +112,7 @@
    "kind": "html_get",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-24T10:31:24+09:00"
+   "last_ok_at": "2026-12-27T01:06:24+09:00"
   },
   {
    "code": "pus_web",
@@ -121,7 +120,7 @@
    "kind": "html_get",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-24T11:04:00+09:00"
+   "last_ok_at": "2026-12-27T01:10:12+09:00"
   },
   {
    "code": "sej_web",
@@ -129,7 +128,7 @@
    "kind": "html_get",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-24T10:57:46+09:00"
+   "last_ok_at": "2026-12-27T01:24:41+09:00"
   },
   {
    "code": "sen_api",
@@ -137,7 +136,7 @@
    "kind": "api",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-24T02:40:03+09:00"
+   "last_ok_at": "2026-12-27T01:03:28+09:00"
   },
   {
    "code": "sen_web",
@@ -145,7 +144,7 @@
    "kind": "html_get",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-24T02:40:03+09:00"
+   "last_ok_at": "2026-12-27T01:03:28+09:00"
   },
   {
    "code": "use_web",
@@ -158,83 +157,83 @@
  ],
  "recentRuns": [
   {
-   "source_code": "pus_web",
-   "status": "ok",
-   "items_seen": 350,
-   "items_new": 48,
-   "items_updated": 161,
-   "items_failed": 0,
-   "finished_at": "2026-12-24T11:04:00+09:00",
-   "error_message": null
-  },
-  {
-   "source_code": "pus_web",
-   "status": "ok",
-   "items_seen": 350,
-   "items_new": 1,
-   "items_updated": 159,
-   "items_failed": 0,
-   "finished_at": "2026-12-24T11:00:38+09:00",
-   "error_message": null
-  },
-  {
    "source_code": "sej_web",
    "status": "ok",
    "items_seen": 30,
-   "items_new": 0,
-   "items_updated": 12,
+   "items_new": 2,
+   "items_updated": 10,
    "items_failed": 0,
-   "finished_at": "2026-12-24T10:57:46+09:00",
-   "error_message": null
-  },
-  {
-   "source_code": "sej_web",
-   "status": "ok",
-   "items_seen": 30,
-   "items_new": 0,
-   "items_updated": 21,
-   "items_failed": 0,
-   "finished_at": "2026-12-24T10:54:19+09:00",
-   "error_message": null
-  },
-  {
-   "source_code": "sej_web",
-   "status": "ok",
-   "items_seen": 30,
-   "items_new": 19,
-   "items_updated": 8,
-   "items_failed": 0,
-   "finished_at": "2026-12-24T10:52:34+09:00",
-   "error_message": null
-  },
-  {
-   "source_code": "sej_web",
-   "status": "ok",
-   "items_seen": 10,
-   "items_new": 0,
-   "items_updated": 8,
-   "items_failed": 0,
-   "finished_at": "2026-12-24T10:49:45+09:00",
+   "finished_at": "2026-12-27T01:24:41+09:00",
    "error_message": null
   },
   {
    "source_code": "gju_web",
    "status": "ok",
    "items_seen": 80,
-   "items_new": 0,
-   "items_updated": 58,
+   "items_new": 1,
+   "items_updated": 49,
    "items_failed": 0,
-   "finished_at": "2026-12-24T10:49:16+09:00",
+   "finished_at": "2026-12-27T01:23:07+09:00",
    "error_message": null
   },
   {
-   "source_code": "sej_web",
+   "source_code": "dju_as",
+   "status": "ok",
+   "items_seen": 200,
+   "items_new": 15,
+   "items_updated": 68,
+   "items_failed": 0,
+   "finished_at": "2026-12-27T01:22:05+09:00",
+   "error_message": null
+  },
+  {
+   "source_code": "dju_web",
+   "status": "ok",
+   "items_seen": 200,
+   "items_new": 80,
+   "items_updated": 60,
+   "items_failed": 0,
+   "finished_at": "2026-12-27T01:19:40+09:00",
+   "error_message": null
+  },
+  {
+   "source_code": "pus_web",
+   "status": "ok",
+   "items_seen": 350,
+   "items_new": 23,
+   "items_updated": 175,
+   "items_failed": 0,
+   "finished_at": "2026-12-27T01:10:12+09:00",
+   "error_message": null
+  },
+  {
+   "source_code": "ice_after",
+   "status": "ok",
+   "items_seen": 60,
+   "items_new": 1,
+   "items_updated": 19,
+   "items_failed": 0,
+   "finished_at": "2026-12-27T01:06:54+09:00",
+   "error_message": null
+  },
+  {
+   "source_code": "ice_main",
+   "status": "ok",
+   "items_seen": 80,
+   "items_new": 44,
+   "items_updated": 34,
+   "items_failed": 0,
+   "finished_at": "2026-12-27T01:06:24+09:00",
+   "error_message": null
+  },
+  {
+   "source_code": "ice_after",
    "status": "ok",
    "items_seen": 10,
    "items_new": 0,
    "items_updated": 8,
    "items_failed": 0,
-   "finished_at": "2026-12-24T10:47:57+09:00",
+   "finished_at": "2026-12-27T01:03:29+09:00",
    "error_message": null
   }
  ],
@@ -257,7 +256,7 @@
  },
  "subjectGroupsFile": "subject-groups.json",
  "subjectGroupsVersion": "1.0.0",
- "subjectGroupsMatched": 638,
+ "subjectGroupsMatched": 689,
  "exports": [
   "postings.json",
   "schools.json",
@@ -265,7 +264,7 @@
   "subject-groups.json"
  ],
  "dataFix": {
-  "note": "v4.1.2 데이터 감사 보정 (goe 마감시각 196건, 학교매칭 6건, 복합공고 5교 11건); 2026-12-24 교원 결원 대체 시간강사 공고 10건 기본 숨김, 특수학급/키워드 오분류 과목태그 10건 정리; 2026-12-24 비강사 직종 공고(급식·조리·행정·보건·사서·자원봉사·지원인력 등) 39건 데이터에서 삭제; 2026-12-24 기본 숨김(hiddenByDefault) 안의 비강사 직종 공고(조리·급식·영양, 행정·실무사·시설관리, 배움터지킴이·미화·통학, 상담·보건·사서·응급위기대응관·봉사·보조인력, 교원 결원 대체) 158건 데이터에서 삭제",
-  "fixedAt": "2026-12-24T22:18:51+09:00"
+  "note": "v4.1.2 데이터 감사 보정 (goe 마감시각 196건, 학교매칭 6건, 복합공고 5교 11건); 2026-12-24 교원 결원 대체 시간강사 공고 10건 기본 숨김, 특수학급/키워드 오분류 과목태그 10건 정리; 2026-12-24 비강사 직종 공고(급식·조리·행정·보건·사서·자원봉사·지원인력 등) 39건 데이터에서 삭제; 2026-12-24 기본 숨김(hiddenByDefault) 안의 비강사 직종 공고(조리·급식·영양, 행정·실무사·시설관리, 배움터지킴이·미화·통학, 상담·보건·사서·응급위기대응관·봉사·보조인력, 교원 결원 대체) 158건 데이터에서 삭제; 2026-12-27 전국 즉시 재수집: 비강사 직종 신규 14건 추가 제외(급식·조리, 행정·사무·실무사, 사서·상담사·보건지원, 보조·지원인력, 업무지원) — 누적 211건 제외 유지; 재수집으로 비워진 첨부 보강 시간표 32건·강사료 75건 복원, 학교알리미 지표 6467교 복원",
+  "fixedAt": "2026-12-27T01:27:56+09:00"
  }
 }
