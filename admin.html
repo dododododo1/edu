@@ -30,7 +30,7 @@
     border: 1px solid var(--line); background: var(--card); font-size: 12.5px; font-weight: 700; color: var(--text);
     cursor: pointer;
   }
-  .status { font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+  .status { font-size: 12px; color: var(--muted); margin-bottom: 12px; overflow-wrap: anywhere; }
   .token-box {
     display: none; background: var(--card); border: 1px solid var(--line); border-radius: 14px;
     padding: 14px; margin-bottom: 12px;
@@ -71,7 +71,7 @@
   .bar-fill { width: 100%; max-width: 44px; background: var(--blue); border-radius: 8px 8px 4px 4px; min-height: 6px; }
   .bar-lbl { font-size: 11px; color: var(--muted); }
   .install-box { font-size: 12.5px; color: #1e3a8a; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px; padding: 11px 12px; line-height: 1.5; }
-  .err { display: none; font-size: 12.5px; color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+  .err { display: none; font-size: 12.5px; color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; overflow-wrap: anywhere; }
   .rec-item { display: flex; justify-content: space-between; align-items: center; padding: 9px 11px; border-radius: 10px; background: #f4f7fc; font-size: 13px; }
   .badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
   .badge.ok { background: #ecfdf5; color: #059669; }
@@ -85,18 +85,19 @@
   }
   .rank-pos.medal { background: transparent; font-size: 18px; }
   .rank-main { flex: 1; min-width: 0; }
-  .rank-name { font-size: 13.5px; font-weight: 800; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rank-name { font-size: 13.5px; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
   .rank-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
   .rank-code {
     font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: 0.3px;
     background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    max-width: 100%; overflow-wrap: anywhere;
   }
   .badge.limit { background: #dbeafe; color: #1d4ed8; }
   .badge.king { background: #fef3c7; color: #b45309; }
   .rank-right { flex: 0 0 auto; text-align: right; }
   .rank-count { font-size: 15px; font-weight: 800; line-height: 1.15; }
-  .rank-sub { font-size: 10.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; }
+  .rank-sub { font-size: 10.5px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
   .rank-toggle {
     width: 100%; margin-top: 9px; height: 36px; border-radius: 10px;
     border: 1px solid var(--line); background: #fff; font-size: 12px; font-weight: 700; color: var(--blue); cursor: pointer;
@@ -116,6 +117,134 @@
     margin-top: 10px; font-size: 12px; color: var(--muted);
     background: #f8fafc; border: 1px dashed var(--line); border-radius: 10px; padding: 9px 11px;
   }
+
+  /* ── v2 추가: 맨 위 상태 바 ── */
+  .health-bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 8px 10px; margin-bottom: 10px;
+    font-size: 11.5px; font-weight: 700; color: #334155; line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+  .health-bar.warn { background: #fff7ed; border-color: #fdba74; color: #9a3412; }
+  .health-bar.bad { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
+  .health-item { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+  .health-sep { color: #94a3b8; }
+  .health-bar.warn .health-sep, .health-bar.bad .health-sep { color: inherit; opacity: .6; }
+  .health-warn { font-weight: 800; }
+  .dot { width: 9px; height: 9px; border-radius: 999px; background: #cbd5e1; flex: 0 0 auto; }
+  .dot.ok { background: #059669; box-shadow: 0 0 0 3px rgba(5,150,105,.16); }
+  .dot.bad { background: #dc2626; box-shadow: 0 0 0 3px rgba(220,38,38,.16); }
+
+  /* ── v2 추가: 공고 데이터 신선도 ── */
+  .fresh-card { padding: 12px 14px; }
+  .fresh-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .fresh-head h2 { margin-bottom: 0; }
+  .fresh-line { font-size: 12.5px; font-weight: 700; color: #334155; margin-bottom: 8px; overflow-wrap: anywhere; }
+  .fresh-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .fresh-chip {
+    font-size: 11.5px; font-weight: 700; padding: 4px 9px; border-radius: 999px;
+    background: #f4f7fc; border: 1px solid var(--line); color: #334155;
+    display: inline-block; overflow-wrap: anywhere;
+  }
+  .fresh-chip b { font-weight: 800; color: var(--text); }
+  .fresh-chip.ok { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
+  .fresh-chip.warn { background: #fef2f2; border-color: #fecaca; color: #b91c1c; font-weight: 800; }
+
+  /* ── v2 추가: 오늘 현황(증감·설치율·피크) ── */
+  .delta-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .delta-item { background: #f4f7fc; border-radius: 12px; padding: 10px 6px; min-width: 0; text-align: center; }
+  .delta-lbl { font-size: 11px; color: var(--muted); font-weight: 700; margin-bottom: 3px; line-height: 1.3; }
+  .delta-val { font-size: 18px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+  .delta-val.blue { color: var(--blue); }
+  .delta-val.green { color: var(--green); }
+  .delta-val.amber { color: var(--amber); }
+  .delta-sub { font-size: 10.5px; color: var(--muted); margin-top: 3px; line-height: 1.35; overflow-wrap: anywhere; }
+  .delta-sub.up { color: #059669; font-weight: 700; }
+  .delta-sub.down { color: #dc2626; font-weight: 700; }
+
+  /* ── v2 추가: 미인증 회원 승인 ── */
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .card-head h2 { margin-bottom: 0; }
+  .count-pill {
+    font-size: 11.5px; font-weight: 800; color: #1d4ed8; background: #dbeafe;
+    border-radius: 999px; padding: 2px 9px; white-space: nowrap;
+  }
+  .pending-list { display: flex; flex-direction: column; gap: 8px; }
+  .pending-row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 9px 10px; border-radius: 12px; background: #f4f7fc;
+  }
+  .pending-main { flex: 1; min-width: 0; }
+  .pending-name { font-size: 13.5px; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; }
+  .pending-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-top: 3px; min-width: 0; }
+  .pending-at { font-size: 11px; color: var(--muted); font-weight: 600; overflow-wrap: anywhere; }
+  .badge.prov { background: #eef2ff; color: #4338ca; }
+  .pending-empty { font-size: 12px; color: var(--muted); padding: 4px 2px; overflow-wrap: anywhere; }
+
+  /* ── v2 추가: 승인/보상 버튼 (터치 영역 최소 44×44px) ── */
+  .approve-btn, .king-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 44px; min-height: 44px; padding: 0 12px;
+    border-radius: 10px; font-family: inherit; font-size: 12px; font-weight: 800;
+    cursor: pointer; white-space: nowrap; flex: 0 0 auto;
+  }
+  .approve-btn { border: none; background: var(--blue); color: #fff; }
+  .king-btn { margin-top: 7px; border: 1px solid #fcd34d; background: #fffbeb; color: #b45309; }
+  .approve-btn:disabled, .king-btn:disabled { opacity: .6; cursor: default; }
+
+  /* ── v2 추가: 확인 모달 ── */
+  body.modal-open { overflow: hidden; }
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 100;
+    background: rgba(15, 23, 42, 0.5);
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .modal-backdrop[hidden] { display: none; }
+  .modal {
+    width: 100%; max-width: 340px; max-height: calc(100vh - 40px); overflow-y: auto;
+    background: #fff; border: 1px solid var(--line); border-radius: 16px;
+    padding: 18px 16px 14px;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+    overflow-wrap: anywhere;
+  }
+  .modal h3 { font-size: 16px; font-weight: 800; margin-bottom: 10px; }
+  .modal-body { display: flex; flex-direction: column; gap: 7px; font-size: 13px; color: #334155; line-height: 1.5; }
+  .modal-kv { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; min-width: 0; }
+  .modal-k { flex: 0 0 52px; color: var(--muted); font-weight: 700; }
+  .modal-v { flex: 1; min-width: 0; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+  .modal-change {
+    background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a;
+    border-radius: 10px; padding: 9px 10px; font-size: 12.5px; font-weight: 800; line-height: 1.5;
+  }
+  .modal-reward {
+    background: #fffbeb; border: 1px solid #fde68a; color: #92400e;
+    border-radius: 10px; padding: 9px 10px; font-size: 12.5px; font-weight: 800; line-height: 1.5;
+  }
+  .modal-note { font-size: 11.5px; color: #64748b; line-height: 1.45; }
+  .modal-err { display: none; margin-top: 10px; font-size: 12px; font-weight: 700; color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 8px 10px; line-height: 1.45; overflow-wrap: anywhere; }
+  .modal-actions { display: flex; gap: 8px; margin-top: 14px; }
+  .modal-btn {
+    flex: 1; min-height: 44px; padding: 0 12px; border-radius: 12px;
+    font-size: 14px; font-weight: 800; cursor: pointer; font-family: inherit;
+  }
+  .modal-btn.cancel { border: 1px solid var(--line); background: #fff; color: #334155; }
+  .modal-btn.exec { border: 1px solid var(--blue); background: var(--blue); color: #fff; }
+  .modal-btn:disabled { opacity: .6; cursor: default; }
+
+  /* ── v2 추가: 토스트 ── */
+  .toast {
+    position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom));
+    transform: translateX(-50%); z-index: 120;
+    max-width: calc(100vw - 32px); padding: 11px 16px; border-radius: 999px;
+    background: #0f172a; color: #fff; font-size: 12.5px; font-weight: 800;
+    text-align: center; box-shadow: 0 10px 30px rgba(15,23,42,.3);
+    overflow-wrap: anywhere;
+  }
+  .toast[hidden] { display: none; }
+  .toast.success { background: #065f46; }
+  .toast.error { background: #b91c1c; }
 </style>
 </head>
 <body>
@@ -127,6 +256,27 @@
       <button class="refresh-btn" id="btnRefresh">↻ 새로고침</button>
     </div>
   </header>
+
+  <div class="health-bar" id="healthBar" role="status" aria-live="polite">
+    <span class="health-item"><span class="dot unknown" id="healthDot"></span><span id="healthDbText">DB 상태 -</span></span>
+    <span class="health-sep">·</span>
+    <span class="health-item" id="healthLatency">응답 -ms</span>
+    <span class="health-sep">·</span>
+    <span class="health-item" id="healthActivity">최근 활동 -</span>
+    <span class="health-warn" id="healthWarn" style="display:none;">· 비활동 주의</span>
+  </div>
+
+  <div class="card fresh-card" id="freshCard">
+    <div class="fresh-head"><h2>📋 공고 데이터 신선도</h2></div>
+    <div class="fresh-line" id="freshCollected">마지막 수집: 확인 중...</div>
+    <div class="fresh-chips">
+      <span class="fresh-chip">전체 <b id="freshTotal">-</b>건</span>
+      <span class="fresh-chip" id="freshVisibleChip" style="display:none;">노출 <b id="freshVisible">-</b>건</span>
+      <span class="fresh-chip" id="freshSchoolChip" style="display:none;">학교 <b id="freshSchools">-</b>교</span>
+      <span class="fresh-chip" id="freshParseChip">파싱 오류 -</span>
+    </div>
+  </div>
+
   <div class="status" id="statusLine">불러오는 중...</div>
   <div class="err" id="errBox"></div>
 
@@ -155,6 +305,32 @@
     <div class="kpi green"><div class="lbl">정회원</div><div class="val" id="kMember">-</div></div>
     <div class="kpi amber"><div class="lbl">미인증</div><div class="val" id="kNonMember">-</div></div>
     <div class="kpi"><div class="lbl">초대 차감</div><div class="val" id="kUses">-</div></div>
+  </div>
+
+  <div class="card" id="deltaCard">
+    <h2>📈 오늘 현황</h2>
+    <div class="delta-grid">
+      <div class="delta-item">
+        <div class="delta-lbl">오늘 가입</div>
+        <div class="delta-val blue" id="deltaToday">-</div>
+        <div class="delta-sub" id="deltaDiff">어제 대비 -</div>
+      </div>
+      <div class="delta-item">
+        <div class="delta-lbl">홈 화면 설치율</div>
+        <div class="delta-val green" id="deltaInstall">-</div>
+        <div class="delta-sub" id="deltaInstallSub">-</div>
+      </div>
+      <div class="delta-item">
+        <div class="delta-lbl">피크 시간대</div>
+        <div class="delta-val amber" id="deltaPeak">-</div>
+        <div class="delta-sub" id="deltaPeakSub">-</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" id="pendingCard">
+    <div class="card-head"><h2>⏳ 미인증 회원 승인</h2><span class="count-pill" id="pendingCount">-</span></div>
+    <div class="pending-list" id="pendingList"></div>
   </div>
 
   <div class="card" id="rankCard">
@@ -188,8 +364,22 @@
   </div>
 </div>
 
+<div class="modal-backdrop" id="modalBackdrop" hidden>
+  <div class="modal" id="modalBox" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h3 id="modalTitle">확인</h3>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-err" id="modalErr" style="display:none;"></div>
+    <div class="modal-actions">
+      <button type="button" class="modal-btn cancel" id="modalCancel">취소</button>
+      <button type="button" class="modal-btn exec" id="modalExec">실행</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
 <script>
 const API_URL = "https://suupmoa.vercel.app/api/admin-summary";
+const ACTION_URL = API_URL.replace(/\/admin-summary(\?.*)?$/, "/admin-action");
 const TOKEN_KEY = "suupmoa_admin_token";
 
 function getToken() {
@@ -220,6 +410,297 @@ function escapeHtml(s) {
   return String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
 }
 
+/* ── 공통 안전 헬퍼 ── */
+function toNum(v) {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function parseDate(iso) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function kstParts(d) {
+  const k = new Date(d.getTime() + 9 * 3600 * 1000);
+  return {
+    y: k.getUTCFullYear(), m: k.getUTCMonth() + 1, d: k.getUTCDate(),
+    hh: k.getUTCHours(), mi: k.getUTCMinutes()
+  };
+}
+
+/* KST 절대 시각: MM/DD HH:mm (withYear면 YYYY.MM/DD HH:mm) */
+function fmtKst(iso, withYear) {
+  const d = parseDate(iso);
+  if (!d) return "-";
+  const p = kstParts(d);
+  const mm = String(p.m).padStart(2, "0");
+  const dd = String(p.d).padStart(2, "0");
+  const hh = String(p.hh).padStart(2, "0");
+  const mi = String(p.mi).padStart(2, "0");
+  return (withYear ? p.y + "." : "") + `${mm}/${dd} ${hh}:${mi}`;
+}
+
+/* 상대 시각: 방금 전 / N분 전 / N시간 전 / N일 전 */
+function relTime(iso) {
+  const d = parseDate(iso);
+  if (!d) return "";
+  const diffMs = Date.now() - d.getTime();
+  if (diffMs < 60000) return "방금 전";
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 60) return mins + "분 전";
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return hours + "시간 전";
+  const days = Math.floor(hours / 24);
+  return days + "일 전";
+}
+
+function fmtKstRel(iso) {
+  const d = parseDate(iso);
+  if (!d) return null;
+  return `${fmtKst(iso)} (${relTime(iso)})`;
+}
+
+function makeEl(tag, cls, text) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text !== undefined && text !== null) el.textContent = String(text);
+  return el;
+}
+
+/* 중복 방어용 고유 요청 ID (모달 열 때마다 1개 발급, 같은 확인 재시도에는 재사용) */
+function genRequestId() {
+  try {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
+  } catch (e) {}
+  let rnd = "";
+  try {
+    if (window.crypto && window.crypto.getRandomValues) {
+      const a = new Uint8Array(16);
+      window.crypto.getRandomValues(a);
+      rnd = Array.prototype.map.call(a, b => b.toString(16).padStart(2, "0")).join("");
+    }
+  } catch (e) {}
+  if (!rnd) rnd = Math.random().toString(16).slice(2) + Date.now().toString(16);
+  return "req-" + Date.now().toString(36) + "-" + rnd;
+}
+
+function providerLabel(p) {
+  const s = String(p || "").trim();
+  const low = s.toLowerCase();
+  if (low === "kakao") return "카카오";
+  if (low === "google") return "구글";
+  if (low === "email") return "이메일";
+  if (low === "apple") return "애플";
+  return s;
+}
+
+function fmtPeakHour(v) {
+  if (v === null || v === undefined) return null;
+  const raw = String(v).trim();
+  if (!raw) return null;
+  const part = raw.split(/[T ]/).pop() || raw;
+  const m = part.match(/^(\d{1,2})/);
+  if (!m) return raw;
+  const h = Number(m[1]);
+  if (!Number.isFinite(h) || h < 0 || h > 23) return raw;
+  return h + "시";
+}
+
+/* ── 5번: 맨 위 한 줄 상태 바 ── */
+function renderServiceHealth(h) {
+  const bar = document.getElementById("healthBar");
+  const dot = document.getElementById("healthDot");
+  const dbText = document.getElementById("healthDbText");
+  const latEl = document.getElementById("healthLatency");
+  const actEl = document.getElementById("healthActivity");
+  const warnEl = document.getElementById("healthWarn");
+
+  const s = (h && typeof h === "object") ? h : null;
+  bar.classList.remove("warn", "bad");
+  dot.className = "dot unknown";
+
+  if (!s || typeof s.db_ok !== "boolean") {
+    dbText.textContent = "DB 상태 -";
+  } else if (s.db_ok === true) {
+    dot.className = "dot ok";
+    dbText.textContent = "DB 정상";
+  } else {
+    dot.className = "dot bad";
+    dbText.textContent = "DB 조회 실패 · 점검 필요";
+    bar.classList.add("bad");
+  }
+
+  const ms = s ? toNum(s.db_latency_ms) : null;
+  latEl.textContent = ms === null ? "응답 -ms" : "응답 " + Math.round(ms) + "ms";
+
+  let idle = s ? toNum(s.idle_days) : null;
+  if (idle === null && s && s.last_activity_at) {
+    const d = parseDate(s.last_activity_at);
+    if (d) idle = Math.max(0, Math.floor((Date.now() - d.getTime()) / 86400000));
+  }
+  if (idle === null) actEl.textContent = "최근 활동 -";
+  else if (idle <= 0) actEl.textContent = "최근 활동 오늘";
+  else actEl.textContent = "최근 활동 " + Math.floor(idle) + "일 전";
+
+  const warnIdle = !!(s && s.warn_idle === true);
+  if (warnIdle) {
+    warnEl.style.display = "";
+    if (!bar.classList.contains("bad")) bar.classList.add("warn");
+  } else {
+    warnEl.style.display = "none";
+  }
+}
+
+/* ── 4번: 공고 데이터 신선도 ── */
+function renderDataFreshness(f) {
+  const s = (f && typeof f === "object") ? f : null;
+  const collectedEl = document.getElementById("freshCollected");
+  const totalEl = document.getElementById("freshTotal");
+  const visibleChip = document.getElementById("freshVisibleChip");
+  const visibleEl = document.getElementById("freshVisible");
+  const schoolChip = document.getElementById("freshSchoolChip");
+  const schoolEl = document.getElementById("freshSchools");
+  const parseChip = document.getElementById("freshParseChip");
+
+  if (s && s.collected_at) {
+    const rel = fmtKstRel(s.collected_at);
+    collectedEl.textContent = "마지막 수집(KST): " + (rel || String(s.collected_at));
+  } else {
+    collectedEl.textContent = "마지막 수집: 수집 기록 없음";
+  }
+
+  const total = s ? toNum(s.total_postings) : null;
+  totalEl.textContent = total === null ? "-" : String(Math.trunc(total));
+  const visible = s ? toNum(s.visible_postings) : null;
+  if (visible === null) {
+    /* null이면 '노출' 칩을 숨기고 전체 건수만 깔끔하게 표시 */
+    visibleChip.style.display = "none";
+    visibleEl.textContent = "-";
+  } else {
+    visibleChip.style.display = "";
+    visibleEl.textContent = String(Math.trunc(visible));
+  }
+  const schools = s ? toNum(s.schools_count) : null;
+  if (schools === null) {
+    schoolChip.style.display = "none";
+    schoolEl.textContent = "-";
+  } else {
+    schoolChip.style.display = "";
+    schoolEl.textContent = String(Math.trunc(schools));
+  }
+
+  const pe = s ? toNum(s.parse_errors) : null;
+  parseChip.classList.remove("ok", "warn");
+  if (pe === null) {
+    parseChip.textContent = "파싱 오류 -";
+  } else if (Math.trunc(pe) === 0) {
+    parseChip.classList.add("ok");
+    parseChip.textContent = "파싱 오류 0건 · 안정";
+  } else {
+    parseChip.classList.add("warn");
+    parseChip.textContent = "파싱 오류 " + Math.trunc(pe) + "건 · 확인 필요";
+  }
+}
+
+/* ── 3번: KPI/증감 ── */
+function renderDelta(delta) {
+  const d = (delta && typeof delta === "object") ? delta : null;
+  const todayEl = document.getElementById("deltaToday");
+  const diffEl = document.getElementById("deltaDiff");
+  const installEl = document.getElementById("deltaInstall");
+  const installSubEl = document.getElementById("deltaInstallSub");
+  const peakEl = document.getElementById("deltaPeak");
+  const peakSubEl = document.getElementById("deltaPeakSub");
+
+  const today = d ? toNum(d.today_signups) : null;
+  const yest = d ? toNum(d.yesterday_signups) : null;
+  let diff = d ? toNum(d.diff_signups) : null;
+  if (diff === null && today !== null && yest !== null) diff = today - yest;
+
+  todayEl.textContent = today === null ? "-" : "+" + Math.trunc(today) + "명";
+  diffEl.classList.remove("up", "down");
+  if (diff === null) {
+    diffEl.textContent = "어제 대비 -";
+  } else {
+    const n = Math.trunc(diff);
+    if (n > 0) { diffEl.textContent = "어제 대비 +" + n; diffEl.classList.add("up"); }
+    else if (n < 0) { diffEl.textContent = "어제 대비 " + n; diffEl.classList.add("down"); }
+    else { diffEl.textContent = "어제 대비 ±0"; }
+  }
+
+  const rate = d ? toNum(d.install_rate_pct) : null;
+  installEl.textContent = rate === null ? "-" : rate + "%";
+  installSubEl.textContent = rate === null ? "설치 기록 없음" : "로그인 회원 대비";
+
+  const peakHour = d ? fmtPeakHour(d.peak_hour_kst) : null;
+  const peakCount = d ? toNum(d.peak_hour_count) : null;
+  if (peakHour === null) {
+    peakEl.textContent = "-";
+    peakSubEl.textContent = "기록 없음";
+  } else {
+    peakEl.textContent = peakHour;
+    peakSubEl.textContent = peakCount === null ? "-" : Math.trunc(peakCount) + "건";
+  }
+}
+
+/* ── 1번: 미인증 회원 승인 목록 ── */
+function renderPendingMembers(list) {
+  const listEl = document.getElementById("pendingList");
+  const countEl = document.getElementById("pendingCount");
+  listEl.textContent = "";
+
+  const isArray = Array.isArray(list);
+  const rows = isArray ? list.filter(x => x && typeof x === "object") : [];
+
+  if (!isArray) {
+    countEl.textContent = "-";
+    listEl.appendChild(makeEl("div", "pending-empty", "미인증 회원 정보가 아직 없어요."));
+    return;
+  }
+
+  countEl.textContent = rows.length + "건";
+  if (rows.length === 0) {
+    listEl.appendChild(makeEl("div", "pending-empty", "미인증 회원이 없어요. 전원 정회원이에요."));
+    return;
+  }
+
+  rows.forEach(p => {
+    const code = (p.code === null || p.code === undefined) ? "" : String(p.code);
+    const rawLabel = (p.label === null || p.label === undefined) ? "" : String(p.label).trim();
+    const label = rawLabel || "회원";
+    const provider = (p.provider === null || p.provider === undefined) ? "" : String(p.provider);
+    const at = p.at ? String(p.at) : "";
+    const atText = at ? (fmtKstRel(at) || at) : "-";
+
+    const row = makeEl("div", "pending-row");
+    const main = makeEl("div", "pending-main");
+    main.appendChild(makeEl("div", "pending-name", label));
+
+    const meta = makeEl("div", "pending-meta");
+    meta.appendChild(makeEl("span", "rank-code", code || "-"));
+    if (provider) meta.appendChild(makeEl("span", "badge prov", providerLabel(provider)));
+    meta.appendChild(makeEl("span", "pending-at", atText));
+    main.appendChild(meta);
+    row.appendChild(main);
+
+    const btn = makeEl("button", "approve-btn", "정회원 승인");
+    btn.type = "button";
+    btn.setAttribute("data-action", "approve_member");
+    btn.dataset.code = code;
+    btn.dataset.label = label;
+    btn.dataset.provider = provider ? providerLabel(provider) : "";
+    btn.dataset.at = atText;
+    btn.setAttribute("aria-label", label + " 정회원 승인");
+    row.appendChild(btn);
+
+    listEl.appendChild(row);
+  });
+}
+
+/* ── 2번: 회원별 누적 공유 순위 (+ 공유왕 보상 버튼) ── */
 let inviterRanking = [];
 let rankShowAll = false;
 
@@ -244,11 +725,18 @@ function renderInviterRanking() {
         const quota = r.is_unlimited
           ? `무제한 · 이용권 ${days}일`
           : `잔여 ${remaining}장 · 이용권 ${days}일`;
+        const canReward = !r.is_unlimited && pos !== 1 && !!r.code;
+        const remKnown = !(r.remaining_count === null || r.remaining_count === undefined || r.remaining_count === "" || !Number.isFinite(Number(r.remaining_count)));
+        const remAttr = remKnown ? String(Math.trunc(Number(r.remaining_count))) : "";
+        const kingBtn = canReward
+          ? `<button type="button" class="king-btn" data-action="grant_share_king" data-code="${escapeHtml(r.code)}" data-name="${escapeHtml(r.name || "회원")}" data-remaining="${remAttr}" aria-label="${escapeHtml((r.name || "회원") + " 공유왕 보상")}">공유왕 보상</button>`
+          : "";
         return `<div class="rank-row">
           <div class="rank-pos${isMedal ? " medal" : ""}">${medal}</div>
           <div class="rank-main">
             <div class="rank-name">${escapeHtml(r.name || "회원")}</div>
             <div class="rank-meta"><span class="rank-code">${escapeHtml(r.code)}</span>${limit}${king}</div>
+            ${kingBtn}
           </div>
           <div class="rank-right"><div class="rank-count">${used}명</div><div class="rank-sub">${escapeHtml(quota)}</div></div>
         </div>`;
@@ -292,6 +780,234 @@ function renderPwaInstalls(pwa) {
     `<span class="pwa-chip">${lbl} <b>${val}</b></span>`).join("");
 
   document.getElementById("pwaEmpty").style.display = installed === 0 ? "block" : "none";
+}
+
+/* ── 확인 모달 / 액션 ── */
+let pendingAction = null;
+let actionInFlight = false;
+
+function isModalOpen() {
+  return !document.getElementById("modalBackdrop").hidden;
+}
+
+function buildKv(label, value) {
+  const row = makeEl("div", "modal-kv");
+  row.appendChild(makeEl("span", "modal-k", label));
+  row.appendChild(makeEl("span", "modal-v", value));
+  return row;
+}
+
+function openModal(opts) {
+  const backdrop = document.getElementById("modalBackdrop");
+  const titleEl = document.getElementById("modalTitle");
+  const bodyEl = document.getElementById("modalBody");
+  const execBtn = document.getElementById("modalExec");
+  const cancelBtn = document.getElementById("modalCancel");
+
+  pendingAction = {
+    action: opts.action,
+    payload: opts.payload,
+    triggerBtn: opts.triggerBtn,
+    origText: opts.origText
+  };
+  titleEl.textContent = opts.title;
+  bodyEl.textContent = "";
+  (opts.nodes || []).forEach(n => bodyEl.appendChild(n));
+
+  const errEl = document.getElementById("modalErr");
+  errEl.textContent = "";
+  errEl.style.display = "none";
+  execBtn.disabled = false;
+  execBtn.classList.remove("loading");
+  execBtn.removeAttribute("aria-busy");
+  execBtn.textContent = "실행";
+  cancelBtn.disabled = false;
+
+  backdrop.hidden = false;
+  document.body.classList.add("modal-open");
+  try { cancelBtn.focus(); } catch (e) {}
+}
+
+function closeModal(force) {
+  if (isModalOpen() === false) return;
+  if (actionInFlight && !force) return;
+  const pa = pendingAction;
+  document.getElementById("modalBackdrop").hidden = true;
+  document.body.classList.remove("modal-open");
+  pendingAction = null;
+  if (!force && pa && pa.triggerBtn && pa.triggerBtn.isConnected) {
+    try { pa.triggerBtn.focus(); } catch (e) {}
+  }
+}
+
+function openApproveModal(btn) {
+  const code = btn.dataset.code || "";
+  const label = btn.dataset.label || "회원";
+  const provider = btn.dataset.provider || "";
+  const at = btn.dataset.at || "-";
+
+  const nodes = [
+    buildKv("이름", label),
+    buildKv("코드", code || "-"),
+    buildKv("가입일", at)
+  ];
+  if (provider) nodes.push(buildKv("가입 방법", provider));
+  nodes.push(makeEl("div", "modal-change", "미인증 → 정회원으로 전환됩니다."));
+
+  openModal({
+    action: "approve_member",
+    title: "정회원 승인",
+    nodes: nodes,
+    payload: { action: "approve_member", code: code },
+    triggerBtn: btn,
+    origText: "정회원 승인"
+  });
+}
+
+function openShareKingModal(btn) {
+  const code = btn.dataset.code || "";
+  const name = btn.dataset.name || "회원";
+  const remRaw = btn.dataset.remaining;
+  const remNum = (remRaw !== undefined && remRaw !== "" && Number.isFinite(Number(remRaw)))
+    ? Math.trunc(Number(remRaw)) : null;
+  const curText = remNum === null ? "-" : String(remNum);
+
+  const nodes = [
+    buildKv("이름", name),
+    buildKv("코드", code || "-"),
+    makeEl("div", "modal-reward", `현재 ${curText}장 → 10장 재설정 · 무료 이용권 +7일 · 오늘의 공유왕 배지 부여`),
+    makeEl("div", "modal-note", "초대장 10장 초기화 + 7일 이용권 + 오늘의 공유왕 배지 지급")
+  ];
+
+  openModal({
+    action: "grant_share_king",
+    title: "오늘의 공유왕 보상",
+    nodes: nodes,
+    payload: {
+      action: "grant_share_king",
+      code: code,
+      reset_remaining: 10,
+      bonus_days: 7,
+      badge: "오늘의 공유왕",
+      request_id: genRequestId()
+    },
+    triggerBtn: btn,
+    origText: "공유왕 보상"
+  });
+}
+
+let toastTimer = null;
+function showToast(message, kind) {
+  const el = document.getElementById("toast");
+  el.textContent = message;
+  el.className = "toast" + (kind ? " " + kind : "");
+  el.hidden = false;
+  el.setAttribute("role", kind === "error" ? "alert" : "status");
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { el.hidden = true; }, kind === "error" ? 4500 : 2600);
+}
+
+function showActionError(message) {
+  const errEl = document.getElementById("errBox");
+  errEl.textContent = message;
+  errEl.style.display = "block";
+  showToast(message, "error");
+}
+
+function showModalError(message) {
+  const el = document.getElementById("modalErr");
+  el.textContent = message;
+  el.style.display = "block";
+}
+
+function clearModalError() {
+  const el = document.getElementById("modalErr");
+  el.textContent = "";
+  el.style.display = "none";
+}
+
+function setBtnLoading(btn, on, text) {
+  if (!btn) return;
+  if (on) {
+    btn.disabled = true;
+    btn.classList.add("loading");
+    btn.setAttribute("aria-busy", "true");
+    btn.textContent = text || "처리 중...";
+  } else {
+    btn.disabled = false;
+    btn.classList.remove("loading");
+    btn.removeAttribute("aria-busy");
+    btn.textContent = text;
+  }
+}
+
+async function runPendingAction() {
+  if (actionInFlight || !pendingAction) return;
+  const pa = pendingAction;
+  const execBtn = document.getElementById("modalExec");
+  const cancelBtn = document.getElementById("modalCancel");
+  const trigger = pa.triggerBtn;
+
+  actionInFlight = true;
+  clearModalError();
+  setBtnLoading(execBtn, true, "처리 중...");
+  setBtnLoading(trigger, true, "처리 중...");
+  cancelBtn.disabled = true;
+
+  try {
+    const token = getToken();
+    const res = await fetch(ACTION_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-admin-token": token
+      },
+      cache: "no-store",
+      body: JSON.stringify(pa.payload)
+    });
+
+    let data = null;
+    try { data = await res.json(); } catch (e) { data = null; }
+
+    if (res.status === 401) {
+      document.getElementById("tokenBox").style.display = "block";
+      const detail = (data && typeof data.error === "string" && data.error) ? data.error : "";
+      throw new Error("토큰이 일치하지 않습니다. (401)" + (detail ? " · " + detail : ""));
+    }
+    if (res.status === 409) {
+      /* 충돌: 안내 + 버튼 복구 + 최신 값 자동 새로고침, 같은 request_id로 재시도 가능 */
+      showModalError("다른 요청과 충돌했습니다. 잠시 후 다시 시도해 주세요.");
+      await loadSummary();
+      showActionError("처리 실패: 다른 요청과 충돌했습니다. 잠시 후 다시 시도해 주세요. (409)");
+      return;
+    }
+    if (!res.ok || !data || data.ok !== true) {
+      const detail = (data && typeof data.error === "string" && data.error) ? data.error : "";
+      throw new Error(detail ? `${detail} (${res.status})` : "HTTP " + res.status);
+    }
+
+    closeModal(true);
+    let toastMsg = "처리 완료";
+    if (data.duplicate === true) {
+      toastMsg = "이미 처리된 요청입니다.";
+    } else if (pa.action === "approve_member") {
+      toastMsg = data.already_member === true ? "이미 정회원입니다." : "정회원 승인 완료";
+    } else if (pa.action === "grant_share_king") {
+      toastMsg = "공유왕 보상 지급 완료";
+    }
+    showToast(toastMsg, "success");
+    await loadSummary();
+  } catch (err) {
+    const msg = (err && err.message) ? err.message : "알 수 없는 오류";
+    /* 모달은 열어 둔 채 오류 안내 + 버튼 복구 (같은 request_id로 재시도 시 재사용) */
+    showModalError(msg);
+    showActionError("처리 실패: " + msg);
+  } finally {
+    setBtnLoading(execBtn, false, "실행");
+    setBtnLoading(trigger, false, pa.origText);
+    cancelBtn.disabled = false;
+    actionInFlight = false;
+  }
 }
 
 async function loadSummary() {
@@ -348,6 +1064,11 @@ async function loadSummary() {
         }).join("")
       : `<div style="color:#64748b;font-size:12px;">가입 기록이 없어요.</div>`;
 
+    renderServiceHealth(d.service_health);
+    renderDataFreshness(d.data_freshness);
+    renderDelta(d.delta);
+    renderPendingMembers(d.pending_members);
+
     inviterRanking = Array.isArray(d.inviter_ranking) ? d.inviter_ranking : [];
     renderInviterRanking();
     renderPwaInstalls(d.pwa_installs);
@@ -374,6 +1095,43 @@ document.getElementById("btnSaveToken").addEventListener("click", () => {
   document.getElementById("tokenInput").value = "";
   loadSummary();
 });
+
+/* 목록 버튼(이벤트 위임) */
+document.getElementById("pendingList").addEventListener("click", function (e) {
+  const btn = (e.target && e.target.closest) ? e.target.closest("button[data-action='approve_member']") : null;
+  if (!btn || btn.disabled || actionInFlight || isModalOpen()) return;
+  openApproveModal(btn);
+});
+document.getElementById("rankList").addEventListener("click", function (e) {
+  const btn = (e.target && e.target.closest) ? e.target.closest("button[data-action='grant_share_king']") : null;
+  if (!btn || btn.disabled || actionInFlight || isModalOpen()) return;
+  openShareKingModal(btn);
+});
+
+/* 모달 버튼 / 배경 클릭 / 키보드 */
+document.getElementById("modalExec").addEventListener("click", function (e) {
+  e.preventDefault();
+  runPendingAction();
+});
+document.getElementById("modalCancel").addEventListener("click", function (e) {
+  e.preventDefault();
+  if (!actionInFlight) closeModal();
+});
+document.getElementById("modalBackdrop").addEventListener("click", function (e) {
+  if (e.target === this && !actionInFlight) closeModal();
+});
+document.addEventListener("keydown", function (e) {
+  if (!isModalOpen()) return;
+  if (e.key === "Enter" || e.keyCode === 13) {
+    e.preventDefault();
+    e.stopPropagation();
+    return false;
+  }
+  if (e.key === "Escape" || e.keyCode === 27) {
+    e.preventDefault();
+    if (!actionInFlight) closeModal();
+  }
+}, true);
 
 loadSummary();
 </script>
