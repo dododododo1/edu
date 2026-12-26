@@ -7,13 +7,17 @@
  *   - 인증: x-admin-token 헤더 또는 Authorization: Bearer <ADMIN_SUMMARY_TOKEN>
  *   - 응답: 가입자 수·초대 현황·가입 추이(건수/시각)와 최신 가입 50건(마스킹된 이름),
  *     회원별 누적 공유 순위(inviter_ranking, 닉네임·초대 코드·건수·잔여·적립 일수·배지),
- *     홈 화면 설치 현황(pwa_installs, 고유 기기·회원 수와 플랫폼별 수만)을 반환.
+ *     홈 화면 설치 현황(pwa_installs, 고유 기기·회원 수와 플랫폼별 수만),
+ *     오늘/어제 가입 증감(delta), 정회원 승인 대기(pending_members, 마스킹 이름만),
+ *     공고 데이터 신선도(data_freshness), 서비스 상태(service_health)를 반환.
  *     이메일·UID 등 개인정보는 절대 포함하지 않음. (닉네임은 토큰 인증 관리자 전용 응답에만 포함)
  *     pwa_installs 에는 device_id·user_id 원문을 절대 넣지 않는다.
  *   - 환경변수: ADMIN_SUMMARY_TOKEN, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (서버에서만 읽음)
  */
 
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const PER_PAGE = 1000;
@@ -28,6 +32,8 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'Authorization, Content-Type, x-admin-token',
   'Access-Control-Max-Age': '600'
 };
+const IDLE_WARN_DAYS = 5;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 function sha256(value) {
   return crypto.createHash('sha256').update(value, 'utf8').digest();
@@ -324,7 +330,170 @@ function buildInviterRanking(users, codes, uses) {
   return ranking;
 }
 
-function buildSummary(users, codes, uses, pwaEvents) {
+/* 오늘/어제(KST) 가입 증감·최다 가입 시간대·홈 화면 설치율 */
+function buildDelta(signupsByDate, signupsByHourKst, totalUsers, installedUsers, nowMs) {
+  const kstIso = new Date(nowMs + KST_OFFSET_MS).toISOString();
+  const todayKst = kstIso.slice(0, 10);
+  const yesterdayKst = new Date(nowMs + KST_OFFSET_MS - DAY_MS).toISOString().slice(0, 10);
+
+  const countByDate = new Map();
+  for (const entry of signupsByDate) countByDate.set(entry.date, entry.count);
+  const todaySignups = countByDate.get(todayKst) || 0;
+  const yesterdaySignups = countByDate.get(yesterdayKst) || 0;
+
+  let peakHourKst = null;
+  let peakHourCount = 0;
+  for (const entry of signupsByHourKst) {
+    if (entry.count > peakHourCount) {
+      peakHourCount = entry.count;
+      peakHourKst = entry.hour;
+    }
+  }
+
+  const installRatePct =
+    totalUsers > 0
+      ? Math.round((installedUsers / totalUsers) * 1000) / 10
+      : null;
+
+  return {
+    today_kst: todayKst,
+    today_signups: todaySignups,
+    yesterday_signups: yesterdaySignups,
+    diff_signups: todaySignups - yesterdaySignups,
+    peak_hour_kst: peakHourKst,
+    peak_hour_count: peakHourCount,
+    install_rate_pct: installRatePct
+  };
+}
+
+/* 정회원 승인 대기(invite_codes.is_member !== true). auth.users 는 마스킹 이름·provider·가입시각만 조인.
+ * 이메일·UID 원문은 절대 넣지 않는다. 최신 가입순. */
+function buildPendingMembers(users, codes) {
+  const userById = new Map();
+  for (const user of users) {
+    if (user && typeof user.id === 'string') userById.set(user.id, user);
+  }
+
+  return codes
+    .filter((row) => row && row.is_member !== true && typeof row.code === 'string' && row.code)
+    .map((row) => {
+      const user = row.user_id ? userById.get(row.user_id) : null;
+      const appMeta = (user && user.app_metadata) || {};
+      const provider =
+        typeof appMeta.provider === 'string' && appMeta.provider.trim()
+          ? appMeta.provider.trim()
+          : 'unknown';
+      const createdAt = user && typeof user.created_at === 'string' ? user.created_at : null;
+      const ms = createdAt ? Date.parse(createdAt) : NaN;
+      return {
+        code: row.code,
+        label: user ? userLabel(user, provider) : '가입자',
+        provider,
+        at: createdAt ? kstIsoWithOffset(createdAt) : null,
+        _ms: Number.isFinite(ms) ? ms : -Infinity
+      };
+    })
+    .sort((a, b) => {
+      if (b._ms !== a._ms) return b._ms - a._ms;
+      return a.code < b.code ? -1 : a.code > b.code ? 1 : 0;
+    })
+    .map((item) => ({ code: item.code, label: item.label, provider: item.provider, at: item.at }));
+}
+
+/* data/meta.json 을 cwd 우선, 없으면 __dirname 상대경로로 읽는다. 실패해도 예외를 내지 않는다. */
+function readMetaJson() {
+  const candidates = [
+    path.join(process.cwd(), 'data', 'meta.json'),
+    path.join(__dirname, '..', 'data', 'meta.json')
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (!fs.existsSync(candidate)) continue;
+      const parsed = JSON.parse(fs.readFileSync(candidate, 'utf8'));
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+    } catch (error) {
+      /* 읽기 실패는 다음 후보 경로로 넘어간다. */
+    }
+  }
+  return null;
+}
+
+function numberOrNull(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+/* meta.json 실제 키 매핑. 없는 필드는 null.
+ * visible_postings 는 meta.json 에 별도 키가 없어 null, parse_errors 는 recentRuns.items_failed 합계. */
+function buildDataFreshness(meta) {
+  if (!meta) {
+    return {
+      collected_at: null,
+      total_postings: null,
+      visible_postings: null,
+      schools_count: null,
+      parse_errors: null
+    };
+  }
+  const schoolMetrics = meta.schoolMetrics && typeof meta.schoolMetrics === 'object' ? meta.schoolMetrics : {};
+  const runs = Array.isArray(meta.recentRuns) ? meta.recentRuns : [];
+  let parseErrors = null;
+  if (runs.length > 0) {
+    parseErrors = 0;
+    for (const run of runs) {
+      const failed = run ? Number(run.items_failed) : NaN;
+      if (Number.isFinite(failed) && failed > 0) parseErrors += Math.trunc(failed);
+    }
+  }
+  return {
+    collected_at: typeof meta.generatedAt === 'string' ? meta.generatedAt : null,
+    total_postings: numberOrNull(meta.totalPostings),
+    visible_postings: numberOrNull(meta.visiblePostings),
+    schools_count: numberOrNull(schoolMetrics.totalSchools),
+    parse_errors: parseErrors
+  };
+}
+
+/* DB 응답 시간·최근 활동 시각·유휴 일수. last_activity_at 은 가입·초대 사용·PWA 이벤트 중 가장 최근. */
+function buildServiceHealth(latestSignupAt, latestInviteUseAt, pwaEvents, nowMs, dbLatencyMs) {
+  let lastActivityMs = -Infinity;
+  let lastActivityAt = null;
+
+  for (const iso of [latestSignupAt, latestInviteUseAt]) {
+    const ms = Date.parse(iso);
+    if (Number.isFinite(ms) && ms > lastActivityMs) {
+      lastActivityMs = ms;
+      lastActivityAt = iso;
+    }
+  }
+  for (const event of pwaEvents) {
+    const createdAt = event && typeof event.created_at === 'string' ? event.created_at : null;
+    if (!createdAt) continue;
+    const ms = Date.parse(createdAt);
+    if (Number.isFinite(ms) && ms > lastActivityMs) {
+      lastActivityMs = ms;
+      lastActivityAt = toIsoSeconds(createdAt);
+    }
+  }
+
+  const idleDays =
+    lastActivityAt !== null
+      ? Math.round(((nowMs - lastActivityMs) / DAY_MS) * 10) / 10
+      : null;
+
+  return {
+    db_latency_ms: Math.max(0, Math.round(Number.isFinite(dbLatencyMs) ? dbLatencyMs : 0)),
+    db_ok: true,
+    last_activity_at: lastActivityAt,
+    idle_days: idleDays,
+    warn_idle: idleDays !== null && idleDays >= IDLE_WARN_DAYS
+  };
+}
+
+function buildSummary(users, codes, uses, pwaEvents, options) {
+  const opts = options || {};
+  const nowMs = Number.isFinite(opts.nowMs) ? opts.nowMs : Date.now();
+  const dbLatencyMs = Number.isFinite(opts.dbLatencyMs) ? opts.dbLatencyMs : 0;
+  const meta = opts.meta || null;
   const dateCounts = new Map();
   const hourCounts = new Map();
   let latestSignupMs = -Infinity;
@@ -376,9 +545,11 @@ function buildSummary(users, codes, uses, pwaEvents) {
     }
   }
 
+  const pwaInstalls = buildPwaInstalls(Array.isArray(pwaEvents) ? pwaEvents : []);
+
   return {
     ok: true,
-    generated_at: new Date().toISOString(),
+    generated_at: new Date(nowMs).toISOString(),
     total_users: users.length,
     members,
     non_members: nonMembers,
@@ -393,7 +564,11 @@ function buildSummary(users, codes, uses, pwaEvents) {
     signups_by_hour_kst: signupsByHourKst,
     recent_signups: buildRecentSignups(users, codes),
     inviter_ranking: buildInviterRanking(users, codes, uses),
-    pwa_installs: buildPwaInstalls(Array.isArray(pwaEvents) ? pwaEvents : [])
+    pwa_installs: pwaInstalls,
+    delta: buildDelta(signupsByDate, signupsByHourKst, users.length, pwaInstalls.installed_users, nowMs),
+    pending_members: buildPendingMembers(users, codes),
+    data_freshness: buildDataFreshness(meta),
+    service_health: buildServiceHealth(latestSignupAt, latestInviteUseAt, pwaEvents, nowMs, dbLatencyMs)
   };
 }
 
@@ -402,6 +577,7 @@ module.exports = async function handler(req, res) {
     res.setHeader(key, CORS_HEADERS[key]);
   }
   res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
 
   if (req.method === 'OPTIONS') {
     res.status(204).end();
@@ -430,6 +606,7 @@ module.exports = async function handler(req, res) {
   }
 
   try {
+    const dbStartedAt = Date.now();
     const [users, codes, uses, pwaEvents] = await Promise.all([
       fetchAdminUsers(supabaseUrl, serviceRoleKey),
       fetchRestRows(
@@ -440,8 +617,19 @@ module.exports = async function handler(req, res) {
       fetchRestRows(supabaseUrl, serviceRoleKey, 'invite_uses?select=created_at,code'),
       fetchPwaInstallEvents(supabaseUrl, serviceRoleKey)
     ]);
+    const dbLatencyMs = Date.now() - dbStartedAt;
 
-    res.status(200).json(buildSummary(users, codes, uses, pwaEvents));
+    /* data/meta.json 읽기는 실패해도 null 기본값으로 응답한다. */
+    let meta = null;
+    try {
+      meta = readMetaJson();
+    } catch (error) {
+      meta = null;
+    }
+
+    res.status(200).json(
+      buildSummary(users, codes, uses, pwaEvents, { nowMs: Date.now(), dbLatencyMs, meta })
+    );
   } catch (error) {
     const code = error && typeof error.message === 'string' ? error.message : 'unknown';
     // 상태 코드만 남긴다. 토큰·키·업스트림 응답 원문은 로그에 남기지 않는다.
