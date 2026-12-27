@@ -1,5 +1,5 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.6.5)
+   수업모아 — 일당백하자! · app.js (v4.6.7)
    초·중·고 외부강사 공고(홈 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 저장 · 소통 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.6.6';
+  var APP_VERSION = '4.6.7';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -35,6 +35,11 @@
   var LS_PENDING_INVITE = 'suupmoa.pendingInviteCode.v1';
   var INVITE_FREE_LIMIT = 10; /* v4.5.0 · 미리보기 제한: 정상 카드 10건 */
   var INVITE_BLUR_COUNT = 3;  /* v4.5.0 · 흐림 미리보기 카드 최대 3건 */
+  /* v4.6.7 · 비로그인 안내 공통 문구 — 상단 로그인 알약 · 저장 · 일정 추가 · 소통 글쓰기/댓글 · 초대 잠금에서 같은 말로 안내 */
+  var GUEST_LEAD = '로그인하면 저장·일정 추가·소통 글쓰기를 할 수 있어요';
+  var GUEST_INVITE_TITLE = '초대받으면 전체 공고와 상세 정보를 볼 수 있어요';
+  var GUEST_INVITE_LINE = '초대코드가 없어요? 초대받는 방법 보기';
+  var GUEST_FREE_NOTE = '맞춤 추천과 전체 공고 보기는 로그인 없이도 그대로 할 수 있어요';
   var INSTALL_SPLASH_ICON = './icon-192.png';
   var SUBJECT_GROUPS_URL = './data/subject-groups.json';
 
@@ -695,7 +700,7 @@
     ui: {
       filters: { q: '', regions: [], sggs: [], level: '', type: '', subjects: [], days: [], sort: 'deadline', includeHidden: false, includeClosed: false },
       scrapFilter: 'all',
-      /* v4.3.1 · 전체 공고 ‘더 찾기’ 펼침 / 내 캘린더 ⋮ 메뉴 열림 */
+      /* v4.3.1 · 전체 공고 ‘조건 더 보기’ 펼침 / 내 캘린더 ⋮ 메뉴 열림 */
       filtersMoreOpen: false,
       subjectsMoreOpen: false,
       calMenuOpen: false,
@@ -714,6 +719,7 @@
       errorReport: null,
       resultDates: null,
       loginPrompt: null,
+      inviteHelp: false, /* v4.6.7 · ‘초대받는 방법’ 안내 모달 */
       inviteLock: null, /* v4.5.0 · 초대 잠금 모달 { code, error, busy } */
       rewardPopup: null, /* v4.6.2 · 오늘의 공유왕 축하 팝업 — 로그인 후 1회만 */
       detailId: null,
@@ -1112,9 +1118,11 @@
     return Math.min(USAGE_MAX_DELTA_SEC, Math.floor(n));
   }
 
+  /* v4.6.7 · 큐에 넣은 작업이 돌려준 Promise(요청 응답 완료·실패)를 기다린 뒤 다음 작업을 실행한다.
+     탭을 빨리 바꿔도 ping(이전 탭) → ping(새 탭)이 응답 순서대로 보내진다. */
   function usageEnqueue(fn) {
     var prev = usageTrack.queue || Promise.resolve();
-    usageTrack.queue = prev.then(fn, fn).catch(function () {});
+    usageTrack.queue = prev.then(fn, fn).then(function () {}, function () {});
   }
 
   function usagePayload(event, tab, delta) {
@@ -1143,8 +1151,10 @@
         credentials: 'omit',
         cache: 'no-store'
       });
-      if (req && typeof req.then === 'function') req.then(function () {}, function () {});
-    } catch (e) {}
+      /* v4.6.7 · 응답이 끝날 때(또는 실패할 때) 이 Promise가 풀리고, 그 뒤에 큐의 다음 요청이 나간다 */
+      if (req && typeof req.then === 'function') return req.then(function () {}, function () {});
+      return Promise.resolve();
+    } catch (e) { return Promise.resolve(); }
   }
 
   function usageSendBeacon(payload) {
@@ -1177,7 +1187,7 @@
       usageSendBeacon(payload);
       return;
     }
-    usageEnqueue(function () { usageFetch(payload); });
+    usageEnqueue(function () { return usageFetch(payload); });
   }
 
   function usageStopTimer() {
@@ -1452,8 +1462,12 @@
       if (txt) {
         if (looksLikeParagraphPay(txt)) return { text: '상세 원문 확인 필요', paragraph: true };
         // payText가 "시급"처럼 금액 없는 짧은 표현이면 payAmount와 합쳐 보여준다.
-        if (!/\d/.test(txt) && isFiniteNum(p.payAmount) && p.payAmount > 0) {
-          return { text: txt + ' ' + fmtNum(p.payAmount) + '원', paragraph: false };
+        if (!/\d/.test(txt)) {
+          if (isFiniteNum(p.payAmount) && p.payAmount > 0) {
+            return { text: txt + ' ' + fmtNum(p.payAmount) + '원', paragraph: false };
+          }
+          /* v4.6.7 · 금액 없이 '시급'·'월급'만 있는 경우 → '시급(금액 미기재)'처럼 금액이 없다는 것을 분명히 */
+          return { text: txt + '(금액 미기재)', paragraph: false };
         }
         return { text: txt, paragraph: false };
       }
@@ -1461,6 +1475,9 @@
     if (isFiniteNum(p.payAmount) && p.payAmount > 0) {
       return { text: (p.payType ? p.payType + ' ' : '') + fmtNum(p.payAmount) + '원', paragraph: false };
     }
+    /* v4.6.7 · 금액은 없고 payType('시급'·'월급' 등)만 있는 경우 → '시급(금액 미기재)' */
+    var pt = (p.payType === null || p.payType === undefined) ? '' : String(p.payType).trim();
+    if (pt) return { text: pt + '(금액 미기재)', paragraph: false };
     return { text: '미기재', paragraph: false };
   }
 
@@ -2064,7 +2081,7 @@
       return;
     }
     if (!postingPreviewSchedules(p).length) {
-      toast('시간표 미기재 — 이 공고는 수업 시간이 확인되지 않아 겹치는지 미리 볼 수 없어요', 'warn', 3200);
+      toast('일정·요일 확인 필요 — 이 공고는 수업 시간이 확인되지 않아 겹치는지 미리 볼 수 없어요', 'warn', 3200);
       return;
     }
     if (state.previewPostings.indexOf(id) === -1) state.previewPostings.push(id);
@@ -2184,7 +2201,7 @@
     var cs = postingConflictState(p);
     if (cs.state === 'free') { score += 20; reasons.push('시간 겹침 없음'); }
     else if (cs.state === 'conflict') { score -= 25; reasons.push('시간 겹침 ' + cs.conflicts.length + '건'); }
-    else { reasons.push('요일 확인 필요'); }
+    else { reasons.push('일정·요일 확인 필요'); }
 
     var dl = deadlineInfo(p, now);
     if (dl.status === 'today') { score += 12; reasons.push('오늘 마감'); }
@@ -2514,6 +2531,12 @@
       var pb = isFiniteNum(b.payAmount) ? b.payAmount : -1;
       return pb - pa;
     },
+    /* v4.6.7 · 추천순 — 맞춤 추천과 같은 점수(높은 순), 같으면 마감 임박 순 */
+    score: function (a, b) {
+      var sa = scorePosting(a, new Date()).score;
+      var sb = scorePosting(b, new Date()).score;
+      return (sb - sa) || SORTERS.deadline(a, b);
+    },
     distance: function (a, b) {
       return distanceSortValue(a) - distanceSortValue(b);
     }
@@ -2544,6 +2567,12 @@
       }
       return true;
     });
+    /* v4.6.7 · 추천순은 점수를 공고마다 한 번만 계산해 정렬한다(비교마다 다시 계산하지 않음) */
+    if (f.sort === 'score') {
+      var scored = list.map(function (p) { return { p: p, s: scorePosting(p, now).score }; });
+      scored.sort(function (a, b) { return (b.s - a.s) || SORTERS.deadline(a.p, b.p); });
+      return scored.map(function (x) { return x.p; });
+    }
     list.sort(SORTERS[f.sort] || SORTERS.deadline);
     return list;
   }
@@ -2606,13 +2635,14 @@
     return parts.join(' · ');
   }
 
-  /* 카드 시간 한 줄: 월 09:00~10:20, 월 13:00~14:20 / 목 · 시간 확인 필요 */
+  /* 카드 시간 한 줄: 월 09:00~10:20, 월 13:00~14:20 / 목 · 시간 확인 필요
+     v4.6.7 · 같은 일정은 한 번만, 4개가 넘으면 '+N개'로 요약, 시간표가 비면 '일정·요일 확인 필요' 한 번만 */
   function cardSchedText(p) {
     if (analyzePosting(p).ambiguousSchedule) return '복합 공고 · 시간표 원문 확인';
     var scheds = displaySchedulesFor(p);
-    if (!scheds.length) return '시간표 미기재';
+    if (!scheds.length) return '일정·요일 확인 필요';
     var parts = [];
-    scheds.slice(0, 4).forEach(function (s) {
+    scheds.forEach(function (s) {
       if (!s) return;
       var dayOk = schedHasDay(s);
       var timeOk = schedHasTime(s);
@@ -2622,15 +2652,20 @@
       else if (dayOk && !timeOk) base = DAY_NAMES[Number(s.day)] + ' · 시간 확인 필요';
       else if (!dayOk && timeOk) base = '요일 확인 · ' + s.start + '~' + s.end;
       else base = '시간 확인 필요';
-      parts.push(vacTxt ? (base + ' (' + vacTxt + ')') : base);
+      var part = vacTxt ? (base + ' (' + vacTxt + ')') : base;
+      if (parts.indexOf(part) === -1) parts.push(part);
     });
-    return parts.join(', ') || '시간표 미기재';
+    if (!parts.length) return '일정·요일 확인 필요';
+    var MAX_SCHED_PARTS = 4;
+    var head = parts.slice(0, MAX_SCHED_PARTS);
+    var more = parts.length - head.length;
+    return head.join(', ') + (more > 0 ? ' +' + more + '개' : '');
   }
 
   function statusBadgeHTML(cs) {
-    if (cs.state === 'free') return '<span class="status status-free"><span class="status-dot"></span>지원 가능</span>';
+    if (cs.state === 'free') return '<span class="status status-free"><span class="status-dot"></span>시간 겹침 없음</span>';
     if (cs.state === 'conflict') return '<span class="status status-conflict"><span class="status-dot"></span>시간 겹침 ' + cs.conflicts.length + '</span>';
-    return '<span class="status status-unknown"><span class="status-dot"></span>요일 확인 필요</span>';
+    return '<span class="status status-unknown"><span class="status-dot"></span>일정·요일 확인 필요</span>';
   }
 
   /* 추천 이유 등 캡션 한 줄: 시간 겹침 없음 · 오늘 마감 (v4.2.3 · 거리 표시는 숨김) */
@@ -2730,6 +2765,10 @@
     var reasons = opts.reasons || [];
     var payInfo = payTextInfo(p);
     var pay = payInfo.text;
+    var schedTxt = cardSchedText(p);
+    var badgeHTML = statusBadgeHTML(cs);
+    /* v4.6.7 · 시간표가 없거나 확인이 필요한 공고는 일정 줄 문구와 같은 안내라 배지를 한 번만 보여 준다 */
+    if (cs.state === 'unknown' && /요일 확인|확인 필요|원문 확인/.test(schedTxt)) badgeHTML = '';
     var sc = getScrap(p.id);
     var applied = !!(sc && sc.applied);
     var cls = 'card posting-card'
@@ -2747,7 +2786,7 @@
       + cardSchoolLineHTML(p)
       + subjectRowHTML(p)
       + '<div class="card-pay' + (payInfo.paragraph ? ' is-muted' : '') + '" title="' + esc(pay) + '">' + esc(pay) + '</div>'
-      + '<div class="card-sched"><span class="card-sched-text">' + esc(cardSchedText(p)) + '</span>' + statusBadgeHTML(cs) + '</div>'
+      + '<div class="card-sched"><span class="card-sched-text">' + esc(schedTxt) + '</span>' + badgeHTML + '</div>'
       + cardCaptionHTML(p, dl, reasons, dist)
       + (opts.scrapView ? scrapAppliedHTML(p) : '')
       + '</article>';
@@ -2792,10 +2831,11 @@
     return '<section class="section-head"><h1 class="page-title">저장</h1><p class="page-sub">저장한 공고를 마감 빠른 순으로</p></section>'
       + '<div class="guest-card" id="scrapGuestCard">'
       +   '<div class="guest-icon">' + ICON.bookmark + '</div>'
-      +   '<h3 class="guest-title">로그인하면 저장한 공고를 여기에 모아 둘 수 있어요</h3>'
-      +   '<p class="guest-desc">공고 카드의 북마크를 누르면 저장되고, 마감 빠른 순으로 정리돼요.<br>공고 저장·지원 완료·서류 할 일은 카카오 로그인 후에 쓸 수 있어요.</p>'
+      +   '<h3 class="guest-title">' + esc(GUEST_LEAD) + '</h3>'
+      +   '<p class="guest-desc">' + esc(GUEST_INVITE_TITLE) + '<br>공고 카드의 북마크를 누르면 저장되고, 마감 빠른 순으로 정리돼요.</p>'
       +   '<button type="button" class="btn btn-block kakao-login-btn guest-login-btn" data-action="login-prompt-kakao"' + (loading ? ' disabled' : '') + '>' + (loading ? '로그인 확인 중…' : '카카오로 로그인') + '</button>'
-      +   '<p class="guest-note">맞춤 추천·전체 공고 보기는 로그인 없이도 그대로 할 수 있어요.</p>'
+      +   '<button type="button" class="guest-invite-line" data-action="open-invite-help">' + esc(GUEST_INVITE_LINE) + '</button>'
+      +   '<p class="guest-note">' + esc(GUEST_FREE_NOTE) + '</p>'
       + '</div>';
   }
 
@@ -2962,8 +3002,18 @@
       + '<p class="page-sub">' + (hasPreferences() ? '내 조건에 맞는 공고' : '시간 겹침과 마감 순 추천') + '</p>'
       + '<div class="pref-summary"><span class="pref-text">' + esc(prefParts.join(' · ')) + '</span>'
       + '<button type="button" class="link-inline" data-action="nav-tab" data-tab="settings">조건 바꾸기</button></div>'
-      + '</section>'
-      + summaryCardHTML('맞춤 추천', '추천 <b class="snum">' + recs.length + '</b>건 · D-3 이내 <b class="snum mint">' + d3 + '</b>건');
+      + '</section>';
+
+    /* v4.6.7 · 선호 지역·과목을 아직 고르지 않았으면 조건 설정으로 바로 가는 안내 배너 */
+    if (!s.regions.length && !s.subRegions.length && !s.subjects.length) {
+      html += '<button type="button" class="rec-setup-banner" id="recSetupBanner" data-action="nav-tab" data-tab="settings">'
+        + '<span class="rsb-ico" aria-hidden="true">✨</span>'
+        + '<span class="rsb-body"><b>지역·과목 2개만 골라 보세요</b><span>고르면 내 조건에 맞는 공고를 먼저 보여 드려요</span></span>'
+        + '<span class="rsb-go" aria-hidden="true">조건 설정 ›</span>'
+        + '</button>';
+    }
+
+    html += summaryCardHTML('맞춤 추천', '추천 <b class="snum">' + recs.length + '</b>건 · 3일 안에 마감 <b class="snum mint">' + d3 + '</b>건');
 
     if (!state.postings.length) {
       html += emptyStateHTML(ICON.list, '아직 공고가 없어요', '공고가 모이면 여기에 맞춤 추천이 보여요.',
@@ -2989,7 +3039,7 @@
     var shownRecs = recShowAll ? recs : recs.slice(0, REC_LIMIT);
     var recTail = recLimited ? invitePreviewTailHTML(recs.slice(REC_LIMIT, REC_LIMIT + INVITE_BLUR_COUNT).map(function (r) { return r.p; })) : '';
     html += '<div class="result-bar"><span class="result-count">추천 공고 <b>' + recs.length + '</b>건</span>'
-      + '<span class="result-hint">점수순 · 진행 중 공고만</span></div>'
+      + '<span class="result-hint">추천순 · 진행 중 공고만</span></div>'
       + '<div class="card-list" id="recommendList">' + shownRecs.map(function (r) {
         return renderRecommendCard(r, now);
       }).join('') + recTail + '</div>';
@@ -3068,9 +3118,55 @@
     return html;
   }
 
+  /* v4.6.7 · 전체 공고 첫 화면 — 필터 카드는 기본 접힘: 검색 + 지역·과목 핵심 2줄만 노출.
+     '조건 더 보기'를 누르면 기존 세부 조건(과목 직접 입력·학교급·모집 유형·요일·마감/기간제 포함·적용)이 모두 나온다.
+     정렬은 결과바(건수 옆)로 이동. 선택한 조건이 있으면 요약 칩 + '조건 초기화' 버튼을 보여 준다. */
+  function filterChipRemoveBtn(kind, value, label) {
+    return '<button type="button" class="filter-sum-chip" data-action="filter-chip-remove" data-kind="' + esc(kind) + '" data-value="' + esc(value) + '" aria-label="' + esc(label) + ' 조건 빼기">'
+      + esc(label) + '<span class="fsc-x" aria-hidden="true">×</span></button>';
+  }
+
+  function filterSummaryChipsHTML(f) {
+    var chips = [];
+    if (f.q) chips.push(filterChipRemoveBtn('q', '', '검색어 ' + f.q));
+    (f.regions || []).forEach(function (r) {
+      var subs = selectedSubsForSido(f.sggs || [], r);
+      if (subs.length) {
+        subs.forEach(function (sub) { chips.push(filterChipRemoveBtn('sgg', subKey(r, sub), sub)); });
+      } else {
+        chips.push(filterChipRemoveBtn('region', r, r));
+      }
+    });
+    (f.sggs || []).forEach(function (k) {
+      var ps = parseSubKey(k);
+      if (ps && (f.regions || []).indexOf(ps.sido) === -1) chips.push(filterChipRemoveBtn('sgg', k, ps.sub));
+    });
+    if (f.level) chips.push(filterChipRemoveBtn('level', '', '학교급 ' + f.level));
+    if (f.type) chips.push(filterChipRemoveBtn('type', '', '유형 ' + f.type));
+    (f.subjects || []).forEach(function (sub) { chips.push(filterChipRemoveBtn('subject', sub, '과목 ' + sub)); });
+    (f.days || []).forEach(function (d) { chips.push(filterChipRemoveBtn('day', String(d), DAY_NAMES[d] + '요일')); });
+    if (f.includeClosed) chips.push(filterChipRemoveBtn('closed', '', '마감 공고 포함'));
+    if (f.includeHidden) chips.push(filterChipRemoveBtn('hidden', '', '기간제·시간강사 포함'));
+    return chips.join('');
+  }
+
+  function filterSummaryHTML(f) {
+    var chips = filterSummaryChipsHTML(f);
+    if (!chips) return '';
+    return '<div class="filter-summary" id="filterSummary" role="group" aria-label="선택한 조건">'
+      + '<div class="filter-sum-head"><span class="filter-sum-label">선택한 조건</span>'
+      +   '<button type="button" class="btn btn-ghost btn-sm filter-reset-btn" data-action="reset-filters">조건 초기화</button></div>'
+      + '<div class="filter-sum-chips">' + chips + '</div>'
+      + '</div>';
+  }
+
+  function postingsExtraCount(f) {
+    return (f.level ? 1 : 0) + (f.type ? 1 : 0) + (f.days.length ? 1 : 0) + (f.includeClosed ? 1 : 0) + (f.includeHidden ? 1 : 0);
+  }
+
   function renderPostingsTab() {
     if (state.postingsError) {
-      return '<section class="section-head"><h1 class="page-title">전체 공고</h1></section>'
+      return '<section class="section-head postings-head"><h1 class="page-title">전체 공고</h1></section>'
         + emptyStateHTML(ICON.alert, '공고 데이터를 불러오지 못했어요',
           '인터넷 연결을 확인한 뒤 다시 시도해 주세요.<br>' + (state.postingsError ? '오류: ' + esc(state.postingsError) : ''),
           '<button type="button" class="btn btn-primary" data-action="reload-data">' + ICON.refresh + '다시 불러오기</button>');
@@ -3099,6 +3195,7 @@
 
     var sortOpts = [
       ['deadline', '마감임박순'],
+      ['score', '추천순'],
       ['latest', '최신순'],
       ['pay', '강사료 높은순']
     ].map(function (o) {
@@ -3112,33 +3209,31 @@
 
     var subjList = SUBJECT_OPTIONS.slice();
     f.subjects.forEach(function (sub) { if (subjList.indexOf(sub) === -1) subjList.push(sub); });
-    /* v4.3.1 · 첫 화면은 과목 칩을 2줄까지만 미리 보여 주고 나머지는 ‘+N개’로 펼침 */
-    var SUBJ_LIMIT = 11;
-    var subjMoreOpen = !!state.ui.subjectsMoreOpen;
-    var subjShowAll = subjMoreOpen || f.subjects.length > 0 || subjList.length <= SUBJ_LIMIT;
-    var subjVisible = subjShowAll ? subjList : subjList.slice(0, SUBJ_LIMIT);
-    var subjectChips = subjVisible.map(function (sub) {
+    /* v4.6.7 · 접힘 상태에서도 과목 칩은 한 줄 가로 스와이프로 모두 고를 수 있다 */
+    var subjectChips = subjList.map(function (sub) {
       var on = f.subjects.indexOf(sub) !== -1;
       return '<button type="button" class="chip small subject-chip' + (on ? ' on' : '') + '" data-action="filter-subject" data-value="' + esc(sub) + '" aria-pressed="' + on + '">' + esc(sub) + '</button>';
     }).join('');
-    if (subjList.length > SUBJ_LIMIT && f.subjects.length === 0) {
-      subjectChips += '<button type="button" class="chip small subject-more-chip' + (subjMoreOpen ? ' on' : '') + '" data-action="toggle-subjects-more" aria-expanded="' + (subjMoreOpen ? 'true' : 'false') + '">' + (subjMoreOpen ? '접기' : '+' + (subjList.length - SUBJ_LIMIT) + '개') + '</button>';
-    }
 
-    /* v4.3.1 · 첫 화면은 검색·지역·과목만, 나머지 조건은 ‘더 찾기’ 접힘 안에 */
     var moreOpen = !!state.ui.filtersMoreOpen;
-    var extraCount = (f.level ? 1 : 0) + (f.type ? 1 : 0) + ((f.sort && f.sort !== 'deadline') ? 1 : 0) + (f.days.length ? 1 : 0) + (f.includeClosed ? 1 : 0) + (f.includeHidden ? 1 : 0);
-    /* v4.3.1 · 필터 접힘을 닫아도 적용 중인 조건이 숨지 않도록 버튼에 표시 */
-    var moreBtnLabel = moreOpen ? '접기' : '더 찾기';
+    var extraCount = postingsExtraCount(f);
+    var moreBtnLabel = moreOpen ? '접기' : '조건 더 보기';
 
-    return '<section class="section-head"><h1 class="page-title">전체 공고</h1>'
-      + '<p class="page-sub">검색과 조건으로 원하는 수업 찾기</p></section>'
+    return '<section class="section-head postings-head">'
+      + '<div class="postings-head-row">'
+      +   '<h1 class="page-title">전체 공고</h1>'
+      +   '<button type="button" class="more-filters-btn' + (moreOpen ? ' is-open' : '') + '" id="moreFiltersBtn" data-action="toggle-more-filters" aria-expanded="' + (moreOpen ? 'true' : 'false') + '" aria-controls="filterMore">'
+      +     '<span class="more-filters-label">' + moreBtnLabel + '</span>'
+      +     '<span class="more-filters-count"' + (extraCount ? '' : ' hidden') + '>' + extraCount + '개 적용</span>'
+      +     '<span class="more-filters-chev" aria-hidden="true">' + ICON.chevron + '</span>'
+      +   '</button>'
+      + '</div></section>'
       + (state.ui.postingsHint === 'appcheck'
           ? '<div class="postings-hint" id="postingsHintCard" role="note">' + ICON.info
             + '<div class="postings-hint-text"><b>지원서 학교명·오타 점검</b>은 지원할 공고를 눌러 연 상세 화면 아래 <b>지원서 점검</b>에서 할 수 있어요.</div>'
             + '<button type="button" class="postings-hint-close" data-action="close-postings-hint" aria-label="안내 닫기">' + ICON.x + '</button></div>'
           : '')
-      + '<section class="filter-card" aria-label="공고 검색·필터">'
+      + '<section class="filter-card filter-card-collapsed" aria-label="공고 검색·필터">'
       +   '<div class="search-row">'
       +     '<div class="search-box">' + ICON.search
       +       '<input type="search" id="qInput" value="' + esc(f.q) + '" placeholder="공고명·학교·과목·지역 검색" aria-label="공고 검색" autocomplete="off" enterkeyhint="search">'
@@ -3146,42 +3241,46 @@
       +     '</div>'
       +     '<button type="button" class="btn btn-primary search-go" data-action="run-search">검색</button>'
       +   '</div>'
-      +   '<div class="filter-section">'
-      +     '<div class="filter-label-row"><span class="field-label">지역 (복수 선택 가능)</span>'
-      +       ((f.regions.length || f.sggs.length) ? '<button type="button" class="link-inline" data-action="clear-regions">지역 초기화</button>' : '')
+      +   '<div class="filter-core">'
+      +     '<div class="core-row">'
+      +       '<span class="core-label">지역</span>'
+      +       '<div class="core-scroll" role="group" aria-label="지역 선택">' + regionChips + '</div>'
       +     '</div>'
-      +     '<div class="chip-row">' + regionChips + '</div>'
       +     (subPanels ? '<div class="sub-panels">' + subPanels + '</div>' : '')
+      +     '<div class="core-row">'
+      +       '<span class="core-label">과목</span>'
+      +       '<div class="core-scroll subject-chips" role="group" aria-label="과목 선택">' + subjectChips + '</div>'
+      +     '</div>'
       +   '</div>'
-      +   '<div class="filter-section">'
-      +     '<div class="filter-label-row"><span class="field-label">방과후 과목 (복수 선택 가능)</span></div>'
-      +     '<div class="chip-row subject-chips">' + subjectChips + '</div>'
-      +     '<div class="kw-add-row"><input type="text" class="input" id="filterKwInput" placeholder="과목·검색어 직접 입력" autocomplete="off"><button type="button" class="btn btn-ghost btn-sm" data-action="filter-kw-add">추가</button></div>'
-      +   '</div>'
-      +   '<button type="button" class="more-filters-btn' + (moreOpen ? ' is-open' : '') + '" id="moreFiltersBtn" data-action="toggle-more-filters" aria-expanded="' + (moreOpen ? 'true' : 'false') + '" aria-controls="filterMore">'
-      +     '<span class="more-filters-label">' + moreBtnLabel + '</span>'
-      +     (extraCount ? '<span class="more-filters-count">' + extraCount + '개 적용</span>' : '')
-      +     '<span class="more-filters-chev" aria-hidden="true">' + ICON.chevron + '</span>'
-      +   '</button>'
+      +   '<div id="filterSummaryWrap">' + filterSummaryHTML(f) + '</div>'
       +   '<div class="filter-more" id="filterMore"' + (moreOpen ? '' : ' hidden') + '>'
-      +   '<div class="filter-grid">'
-      +     '<label class="field"><span class="field-label">학교급</span><select class="input" data-filter="level" aria-label="학교급 필터">' + levelOpts + '</select></label>'
-      +     '<label class="field"><span class="field-label">모집 유형</span><select class="input" data-filter="type" aria-label="모집 유형 필터">' + typeOpts + '</select></label>'
-      +     '<label class="field"><span class="field-label">정렬</span><select class="input" data-filter="sort" aria-label="정렬">' + sortOpts + '</select></label>'
-      +   '</div>'
-      +   '<div class="filter-section">'
-      +     '<div class="filter-label-row"><span class="field-label">요일 (복수 선택 가능)</span></div>'
-      +     '<div class="chip-row">' + dayChips + '</div>'
-      +   '</div>'
-      +   '<label class="switch-row"><input type="checkbox" class="switch-input" data-filter="includeClosed"' + (f.includeClosed ? ' checked' : '') + '>'
-      +     '<span class="switch-ui" aria-hidden="true"></span><span>마감된 공고 포함</span></label>'
-      +   '<label class="switch-row"><input type="checkbox" class="switch-input" data-filter="includeHidden"' + (f.includeHidden ? ' checked' : '') + '>'
-      +     '<span class="switch-ui" aria-hidden="true"></span><span>기간제·기타 공고도 보기</span></label>'
-      +   '<div class="filter-apply-spacer" aria-hidden="true"></div>'
-      +   '<div class="filter-apply-row"><button type="button" class="btn btn-primary btn-block apply-btn" data-action="apply-filters">적용</button></div>'
+      +     '<div class="filter-section">'
+      +       '<div class="filter-label-row"><span class="field-label">과목·검색어 직접 입력</span></div>'
+      +       '<div class="kw-add-row"><input type="text" class="input" id="filterKwInput" placeholder="과목·검색어 직접 입력" autocomplete="off"><button type="button" class="btn btn-ghost btn-sm" data-action="filter-kw-add">추가</button></div>'
+      +     '</div>'
+      +     '<div class="filter-grid two">'
+      +       '<label class="field"><span class="field-label">학교급</span><select class="input" data-filter="level" aria-label="학교급 필터">' + levelOpts + '</select></label>'
+      +       '<label class="field"><span class="field-label">모집 유형</span><select class="input" data-filter="type" aria-label="모집 유형 필터">' + typeOpts + '</select></label>'
+      +     '</div>'
+      +     '<div class="filter-section">'
+      +       '<div class="filter-label-row"><span class="field-label">요일 (복수 선택 가능)</span></div>'
+      +       '<div class="chip-row">' + dayChips + '</div>'
+      +     '</div>'
+      +     '<label class="switch-row"><input type="checkbox" class="switch-input" data-filter="includeClosed"' + (f.includeClosed ? ' checked' : '') + '>'
+      +       '<span class="switch-ui" aria-hidden="true"></span><span>마감된 공고 포함</span></label>'
+      +     '<label class="switch-row"><input type="checkbox" class="switch-input" data-filter="includeHidden"' + (f.includeHidden ? ' checked' : '') + '>'
+      +       '<span class="switch-ui" aria-hidden="true"></span><span>기간제·기타 공고도 보기</span></label>'
+      +     '<div class="filter-apply-spacer" aria-hidden="true"></div>'
+      +     '<div class="filter-apply-row"><button type="button" class="btn btn-primary btn-block apply-btn" data-action="apply-filters">적용</button></div>'
       +   '</div>'
       + '</section>'
-      + '<div class="result-bar" id="postingsResults"><span class="result-count" id="postingsCount"></span><span class="result-hint" id="postingsHint"></span></div>'
+      + '<div class="result-bar" id="postingsResults">'
+      +   '<div class="result-main">'
+      +     '<span class="result-count" id="postingsCount"></span>'
+      +     '<span class="result-hint" id="postingsHint"></span>'
+      +   '</div>'
+      +   '<select class="input sort-select" data-filter="sort" aria-label="정렬">' + sortOpts + '</select>'
+      + '</div>'
       + '<div id="postingsList" class="card-list"></div>';
   }
 
@@ -3217,12 +3316,21 @@
       var hintParts = [];
       if (f.includeClosed) hintParts.push('마감 공고 포함');
       else if (closedHidden) hintParts.push('마감 ' + fmtNum(closedHidden) + '건 제외');
-      if (f.includeHidden) hintParts.push('기본 숨김 ' + fmtNum(totalHidden) + '건 포함');
-      else if (totalHidden) hintParts.push('기본 숨김 ' + fmtNum(totalHidden) + '건 제외');
+      if (f.includeHidden) hintParts.push('기간제·시간강사 등 숨김 ' + fmtNum(totalHidden) + '건 포함');
+      else if (totalHidden) hintParts.push('기간제·시간강사 등 숨김 ' + fmtNum(totalHidden) + '건 제외');
       hint.textContent = hintParts.join(' · ');
     }
     var clearBtn = $('#searchClear');
     if (clearBtn) clearBtn.classList.toggle('show', !!f.q);
+    /* v4.6.7 · 칩 토글처럼 화면을 다시 그리지 않는 변경도 요약 칩·적용 개수 배지를 갱신 */
+    var sumWrap = $('#filterSummaryWrap');
+    if (sumWrap) sumWrap.innerHTML = filterSummaryHTML(f);
+    var moreBtn = $('#moreFiltersBtn');
+    if (moreBtn) {
+      var extraNow = postingsExtraCount(f);
+      var cntEl = moreBtn.querySelector('.more-filters-count');
+      if (cntEl) { cntEl.hidden = !extraNow; cntEl.textContent = extraNow + '개 적용'; }
+    }
     return items.length;
   }
 
@@ -3841,8 +3949,9 @@
       });
     }
 
+    var pageSub = isEmptyCal ? '주간 수업 시간표 예시' : '이번 주 수업 시간표';
     var html = '<section class="section-head"><h1 class="page-title">내 캘린더</h1>'
-      + '<p class="page-sub">이번 주 수업 시간표</p></section>'
+      + '<p class="page-sub">' + esc(pageSub) + '</p></section>'
       + (state.postingsError ? errorBannerHTML('공고 데이터를 불러오지 못했어요.', state.postingsError) : '');
 
     /* v4.1 · 겹치는지 미리 보기 배너 (메모리 전용) */
@@ -4010,7 +4119,8 @@
     function evTimeTxt(e) {
       var s = parseTimeToMin(e.start), en = parseTimeToMin(e.end);
       if (s === null) return en !== null ? compactHm(e.end) : '';
-      if (en !== null && en > s) return compactHm(e.start) + '-' + compactHm(e.end);
+      /* v4.6.7 · 예시 시간표는 글씨를 키워 좁은 칸에서 시간이 넘치면 '-' 뒤에서 줄바꿈될 수 있게 한다 */
+      if (en !== null && en > s) return compactHm(e.start) + '-' + (e.example ? '\u200b' : '') + compactHm(e.end);
       return compactHm(e.start);
     }
     function evStackSortVal(e) {
@@ -4227,7 +4337,7 @@
 
     /* v4.4.6 · 첫 방문은 홈 탭에서 시작 — 설정 조건을 아직 안 골랐으면 설정 안내 */
     if (!isSetupDone()) {
-      html += '<div class="setup-guide" id="setupGuide">' + ICON.info + '<div>처음이시면 선호 지역·과목을 고른 뒤 아래 <b>조건 적용 · 맞춤 공고 보기</b>를 누르세요. 조건에 맞는 공고를 맞춤 추천으로 모아 보여 드려요.</div></div>';
+      html += '<div class="setup-guide" id="setupGuide">' + ICON.info + '<div>처음이시면 선호 지역·과목을 골라 보세요. 고르는 대로 맞춤 추천에 <b>바로 반영·자동 저장</b>돼요. 다 골랐으면 아래 <b>맞춤 추천 보기</b>를 누르세요.</div></div>';
     }
 
     /* v4.3 · 설정 상단의 큰 로그인 카드 제거 — 계정/로그아웃은 맨 하단에 1줄로만 */
@@ -4235,7 +4345,7 @@
     /* 맞춤 추천 설정 */
     html += '<section class="settings-card" aria-labelledby="setPrefs">'
       + '<h2 class="set-title" id="setPrefs">' + ICON.sliders + '맞춤 추천 설정</h2>'
-      + '<p class="set-desc">고른 조건은 맞춤 추천에 바로 반영돼요. 바꾸면 자동 저장됩니다.</p>'
+      + '<p class="set-desc">고른 조건은 맞춤 추천에 바로 반영되고 자동 저장돼요. 아래 버튼은 설정을 마치고 맞춤 추천으로 이동해요.</p>'
 
       + '<div class="set-block"><span class="field-label">선호 지역 <small class="label-sub">복수 선택 가능</small></span>'
       +   '<div class="chip-row">' + REGIONS.map(function (r) { return chipBtn('regions', r, s.regions.indexOf(r) !== -1); }).join('') + '</div>'
@@ -4285,9 +4395,9 @@
     /* v4.6.4 · QA P2 — 홈 화면 설치 통계(pwa_install_events)의 익명 기기 식별자 안내 1줄 */
     html += '<p class="privacy-note settings-privacy" id="installPrivacyNote">홈 화면 설치 통계 수집을 위해 익명 기기 식별자(UUID)가 저장됩니다.</p>';
 
-    /* v4.4 · sticky ‘조건 적용’ 바가 맨 아래 입력칸(이동 시간 여유)을 가리지 않도록 하단 여백 확보 */
+    /* v4.4 · sticky ‘맞춤 추천 보기’ 바가 맨 아래 입력칸(이동 시간 여유)을 가리지 않도록 하단 여백 확보 */
     html += '<div class="settings-apply-spacer" aria-hidden="true"></div>';
-    html += '<div class="settings-apply-bar"><button type="button" class="btn btn-primary btn-block apply-settings-btn" data-action="apply-settings-go">조건 적용 · 맞춤 공고 보기</button></div>';
+    html += '<div class="settings-apply-bar"><button type="button" class="btn btn-primary btn-block apply-settings-btn" data-action="apply-settings-go">맞춤 추천 보기</button></div>';
     html += '<p class="onboard-reopen-row"><button type="button" class="link-inline onboard-reopen-btn" data-action="onboarding-reopen">사용법 다시 보기</button></p>';
     if (isLoggedIn()) {
       html += '<p class="settings-account" id="settingsAccount">'
@@ -4433,7 +4543,7 @@
       return '<div class="detail-banner free">' + ICON.checkCircle + '<div><strong>내 캘린더와 시간 겹침 없음</strong>'
         + '<span class="b-sub">이동 시간 ' + esc(buf) + '분을 넣어 실제 날짜로 비교했어요.</span></div></div>';
     }
-    return '<div class="detail-banner unknown">' + ICON.alert + '<div><strong>요일 확인 필요</strong>'
+    return '<div class="detail-banner unknown">' + ICON.alert + '<div><strong>일정·요일 확인 필요</strong>'
       + '<span class="b-sub">공고에 요일 정보가 없어 겹침을 확인하지 못했어요. 원문에서 시간표를 확인해 주세요.</span></div></div>';
   }
 
@@ -4448,7 +4558,7 @@
     }
     if (cs && cs.state === 'conflict') add('danger', '시간 겹침 ' + cs.conflicts.length + '건');
     else if (cs && cs.state === 'free') add('ok', '시간 겹침 없음');
-    else add('warn', '요일 확인 필요');
+    else add('warn', '일정·요일 확인 필요');
     var a = analyzePosting(p);
     if (a.bundle) add('warn', '복합 공고 · 원문 요일 확인');
     /* v4.4.3 · ‘비슷한 과목’ 배너/요약줄 제거 */
@@ -5312,7 +5422,7 @@
   }
 
   function isAnyModalOpen() {
-    return !!(state.ui.onboarding || state.ui.confirm || state.ui.eventForm || state.ui.watchlinksOpen || state.ui.draftHelper || state.ui.icsPreview || state.ui.icsGuide || state.ui.detailId || state.ui.errorReport || state.ui.resultDates || state.ui.loginPrompt || state.ui.timetableWide || state.ui.inviteLock || state.ui.rewardPopup || (state.board && (state.board.compose || state.board.detailId)));
+    return !!(state.ui.onboarding || state.ui.confirm || state.ui.eventForm || state.ui.watchlinksOpen || state.ui.draftHelper || state.ui.icsPreview || state.ui.icsGuide || state.ui.detailId || state.ui.errorReport || state.ui.resultDates || state.ui.loginPrompt || state.ui.inviteHelp || state.ui.timetableWide || state.ui.inviteLock || state.ui.rewardPopup || (state.board && (state.board.compose || state.board.detailId)));
   }
 
   var modalHistoryActive = false;
@@ -5347,6 +5457,7 @@
     state.ui.errorReport = null;
     state.ui.resultDates = null;
     state.ui.loginPrompt = null;
+    state.ui.inviteHelp = false;
     state.ui.inviteLock = null;
     state.ui.timetableWide = false;
     state.ui.detailId = null;
@@ -5387,6 +5498,7 @@
     var html = '';
     if (state.ui.errorReport) html = renderErrorReportModal();
     else if (state.ui.resultDates) html = renderResultDatesModal();
+    else if (state.ui.inviteHelp) html = renderInviteHelpModal();
     else if (state.ui.loginPrompt) html = renderLoginPromptModal();
     else if (state.ui.inviteLock) html = renderInviteLockModal();
     else if (state.ui.onboarding) html = renderOnboardingModal();
@@ -5510,6 +5622,7 @@
     state.ui.errorReport = null;
     state.ui.resultDates = null;
     state.ui.loginPrompt = null;
+    state.ui.inviteHelp = false;
     state.ui.inviteLock = null;
     state.ui.rewardPopup = null;
     state.ui.calMenuOpen = false;
@@ -6989,9 +7102,9 @@
 
   function applySettingsGo() {
     saveSettings();
-    /* v4.2.3 · 조건 적용을 누르면 설정 마침으로 기록하고 바로 맞춤 추천으로 */
+    /* v4.2.3 · 조건은 고를 때 바로 반영·저장되고, 이 버튼은 설정 마침을 기록하고 맞춤 추천으로 이동한다 */
     markSetupDone(true);
-    toast('조건이 적용됐어요', 'ok');
+    toast('맞춤 추천으로 이동했어요', 'ok');
     switchTab('recommend');
   }
 
@@ -9573,7 +9686,7 @@
 
   /* 확정 에러 코드 → 쉬운 한국어 안내 */
   var BOARD_ERROR_TEXT = {
-    unauthorized: '로그인 후 이용할 수 있어요. 다시 로그인해 주세요.',
+    unauthorized: GUEST_LEAD + ' 다시 로그인해 주세요.',
     not_member: '정회원 인증 후 이용할 수 있어요.',
     admin_only: '관리자만 할 수 있어요.',
     forbidden: '권한이 없어요.',
@@ -9860,10 +9973,23 @@
     if (b.commentError) bodyHTML += '<p class="board-form-error" id="boardCommentError" role="alert">' + esc(b.commentError) + '</p>';
     if (b.deleteError) bodyHTML += '<p class="board-form-error" id="boardDeleteError" role="alert">' + esc(b.deleteError) + '</p>';
 
-    var form = '<form class="board-comment-form" id="boardCommentForm" novalidate>'
-      + '<textarea class="board-comment-input" id="boardCommentInput" name="comment" rows="1" maxlength="' + BOARD_COMMENT_MAX + '" placeholder="댓글을 입력하세요" aria-label="댓글 입력"' + (sending ? ' disabled' : '') + '>' + esc(b.commentText || '') + '</textarea>'
-      + '<button type="submit" class="btn btn-primary btn-sm board-comment-send" id="boardCommentSend"' + (sending ? ' disabled' : '') + '>' + (sending ? boardSpin('등록 중…') : '등록') + '</button>'
-      + '</form>';
+    /* v4.6.7 · 비로그인에게는 활성 입력창 대신 잠금 안내 박스 — 누르면 로그인 안내(초대받는 방법 줄 포함) */
+    var form;
+    if (!isLoggedIn()) {
+      form = '<div class="board-comment-locked-wrap">'
+        + '<button type="button" class="board-comment-locked" id="boardCommentLocked" data-action="open-login-prompt" aria-label="' + esc(GUEST_LEAD) + ' · 로그인 안내 보기">'
+        +   '<span class="bcl-ico" aria-hidden="true">🔒</span>'
+        +   '<span class="bcl-text"><b>로그인하면 댓글을 쓸 수 있어요</b><small>눌러서 로그인 안내 보기</small></span>'
+        +   '<span class="bcl-go" aria-hidden="true">›</span>'
+        + '</button>'
+        + '<button type="button" class="guest-invite-line" data-action="open-invite-help">' + esc(GUEST_INVITE_LINE) + '</button>'
+        + '</div>';
+    } else {
+      form = '<form class="board-comment-form" id="boardCommentForm" novalidate>'
+        + '<textarea class="board-comment-input" id="boardCommentInput" name="comment" rows="1" maxlength="' + BOARD_COMMENT_MAX + '" placeholder="댓글을 입력하세요" aria-label="댓글 입력"' + (sending ? ' disabled' : '') + '>' + esc(b.commentText || '') + '</textarea>'
+        + '<button type="submit" class="btn btn-primary btn-sm board-comment-send" id="boardCommentSend"' + (sending ? ' disabled' : '') + '>' + (sending ? boardSpin('등록 중…') : '등록') + '</button>'
+        + '</form>';
+    }
 
     return '<div class="modal-backdrop board-backdrop' + stableCls + '" data-action="board-close-detail"></div>'
       + '<div class="sheet board-sheet' + stableCls + '" id="boardDetailModal" role="dialog" aria-modal="true" aria-labelledby="boardDetailTitle">'
@@ -10033,7 +10159,7 @@
     syncBoardComposeFromDom();
     var title = String(c.title || '').trim();
     var body = String(c.body || '').trim();
-    if (!isLoggedIn()) { c.error = '로그인 후 글을 쓸 수 있어요.'; renderModal(); return; }
+    if (!isLoggedIn()) { c.error = GUEST_LEAD; renderModal(); return; }
     if (!title) { c.error = '제목을 입력해 주세요.'; renderModal(); return; }
     if (title.length > BOARD_TITLE_MAX) { c.error = '제목은 ' + BOARD_TITLE_MAX + '자까지 쓸 수 있어요.'; renderModal(); return; }
     if (!body) { c.error = '내용을 입력해 주세요.'; renderModal(); return; }
@@ -10088,7 +10214,7 @@
     var inp = document.getElementById('boardCommentInput');
     if (inp && inp.value !== b.commentText) { b.commentText = inp.value; b.commentRequestId = ''; }
     var text = String(b.commentText || '').trim();
-    if (!isLoggedIn()) { b.commentError = '로그인 후 댓글을 쓸 수 있어요.'; renderModal(); return; }
+    if (!isLoggedIn()) { b.commentError = GUEST_LEAD; renderModal(); return; }
     if (!text) { b.commentError = '댓글을 입력해 주세요.'; renderModal(); return; }
     if (text.length > BOARD_COMMENT_MAX) { b.commentError = '댓글은 ' + BOARD_COMMENT_MAX + '자까지 쓸 수 있어요.'; renderModal(); return; }
     if (!b.commentRequestId) b.commentRequestId = boardUuid();
@@ -10285,6 +10411,16 @@
     },
     'close-login-prompt': function () { state.ui.loginPrompt = null; renderModal(); },
     'login-prompt-kakao': function () { onAuthKakaoLogin(); },
+    'open-login-prompt': function () { openLoginPrompt(); },
+    /* v4.6.7 · ‘초대받는 방법’ 안내 모달 */
+    'open-invite-help': function () { state.ui.inviteHelp = true; renderModal(); },
+    'close-invite-help': function () { state.ui.inviteHelp = false; renderModal(); },
+    'invite-help-code': function () {
+      state.ui.inviteHelp = false;
+      state.ui.loginPrompt = null;
+      openInviteLock();
+      renderModal();
+    },
     /* v4.5.0 · 초대코드 잠금 모달 · 내 초대권 */
     'open-invite-lock': function () { openInviteLock(); },
     /* v4.5.8 · 상단 알약: 정회원은 설정 > 내 초대권으로, 그 밖에는 초대/로그인 모달 */
@@ -10430,7 +10566,7 @@
       state.ui.calMenuOpen = false;
       renderView();
     },
-    /* v4.3.1 · 내 캘린더 상단 ⋮ 메뉴 (가져오기·내보내기·토·일 포함) / 전체 공고 ‘더 찾기’ 접힘 */
+    /* v4.3.1 · 내 캘린더 상단 ⋮ 메뉴 (가져오기·내보내기·토·일 포함) / 전체 공고 ‘조건 더 보기’ 접힘 */
     'toggle-cal-menu': function () {
       state.ui.calMenuOpen = !state.ui.calMenuOpen;
       refreshViewPreservingPosition();
@@ -10482,6 +10618,29 @@
     'run-search': function () { runPostingsSearch(); },
     'apply-filters': function () { applyPostingsFilters(); },
     'filter-region': function (el) { toggleFilterRegion(el.getAttribute('data-value')); },
+    'filter-chip-remove': function (el) {
+      var kind = el.getAttribute('data-kind');
+      var val = el.getAttribute('data-value') || '';
+      var f = state.ui.filters;
+      if (kind === 'q') f.q = '';
+      else if (kind === 'region') {
+        f.regions = f.regions.filter(function (x) { return x !== val; });
+        f.sggs = f.sggs.filter(function (k) { var ps = parseSubKey(k); return !ps || ps.sido !== val; });
+      } else if (kind === 'sgg') {
+        f.sggs = f.sggs.filter(function (x) { return x !== val; });
+      } else if (kind === 'level') f.level = '';
+      else if (kind === 'type') f.type = '';
+      else if (kind === 'subject') f.subjects = f.subjects.filter(function (x) { return x !== val; });
+      else if (kind === 'day') f.days = f.days.filter(function (x) { return String(x) !== String(val); });
+      else if (kind === 'closed') f.includeClosed = false;
+      else if (kind === 'hidden') f.includeHidden = false;
+      else return;
+      if (kind === 'q') {
+        var qi = $('#qInput');
+        if (qi) qi.value = '';
+      }
+      refreshPostingsView();
+    },
     'filter-sub-all': function (el) { toggleFilterSubAll(el.getAttribute('data-sido')); },
     'filter-sub': function (el) { toggleFilterSub(el.getAttribute('data-value')); },
     'filter-day': function (el) { toggleFilterDay(el.getAttribute('data-day'), el); },
@@ -10660,6 +10819,7 @@
       if (state.ui.eventForm) { state.ui.eventForm = null; renderModal(); return; }
       if (state.ui.resultDates) { state.ui.resultDates = null; renderModal(); return; }
       if (state.ui.errorReport) { state.ui.errorReport = null; renderModal(); return; }
+      if (state.ui.inviteHelp) { state.ui.inviteHelp = false; renderModal(); return; }
       if (state.ui.loginPrompt) { state.ui.loginPrompt = null; renderModal(); return; }
       if (state.ui.inviteLock) { state.ui.inviteLock = null; renderModal(); return; }
       if (state.ui.rewardPopup) { closeRewardPopup(false); return; }
@@ -10965,9 +11125,10 @@
       +   '<button type="button" class="icon-btn" data-action="close-login-prompt" aria-label="닫기">' + ICON.x + '</button></div>'
       + '<div class="sheet-body login-prompt-body">'
       +   '<div class="login-prompt-icon">' + ICON.shield + '</div>'
-      +   '<h2 class="sheet-title" id="lpTitle">로그인하면 쓸 수 있어요</h2>'
-      +   '<p class="login-prompt-desc">공고 저장 · 내 캘린더에 추가 · 지원 완료 · 서류 할 일 담기는<br>카카오 로그인 후에 쓸 수 있어요.</p>'
-      +   '<p class="login-prompt-sub">맞춤 추천, 전체 공고 보기, 예시 스케줄 구경은 로그인 없이도 그대로 할 수 있어요.</p>'
+      +   '<h2 class="sheet-title" id="lpTitle">' + esc(GUEST_LEAD) + '</h2>'
+      +   '<p class="login-prompt-desc">' + esc(GUEST_INVITE_TITLE) + '</p>'
+      +   '<p class="login-prompt-sub">' + esc(GUEST_FREE_NOTE) + '</p>'
+      +   '<button type="button" class="guest-invite-line" data-action="open-invite-help">' + esc(GUEST_INVITE_LINE) + '</button>'
       +   (errText ? '<p class="auth-err">' + esc(errText) + ' <button type="button" class="link-inline" data-action="open-error-report">오류 제보하기</button></p>' : '')
       + '</div>'
       + '<div class="sheet-foot login-prompt-foot">'
@@ -11385,15 +11546,39 @@
       +   '<button type="button" class="icon-btn" data-action="close-invite-lock" aria-label="닫기">' + ICON.x + '</button></div>'
       + '<div class="sheet-body invite-lock-body">'
       +   '<div class="invite-lock-icon" aria-hidden="true">🔒</div>'
-      +   '<h2 class="sheet-title" id="inviteLockTitle">지인에게 초대받으면 전체 공고와 상세 정보를 볼 수 있어요</h2>'
+      +   '<h2 class="sheet-title" id="inviteLockTitle">' + esc(GUEST_INVITE_TITLE) + '</h2>'
+      +   '<p class="invite-lock-lead">' + esc(GUEST_LEAD) + '</p>'
       +   (applied ? '<p class="invite-applied-badge" id="inviteAppliedBadge">초대코드가 적용됐어요</p>' : '')
       +   '<label class="field"><span class="field-label">초대코드</span>'
       +     '<input type="text" class="input invite-code-input" id="inviteCodeInput" value="' + esc(code) + '" placeholder="예: AB3K9M2P" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" aria-label="초대코드"></label>'
       +   '<p class="invite-lock-hint">' + (logged ? '초대코드를 넣고 ‘초대코드 확인하기’를 눌러 주세요.' : '초대코드를 넣고 카카오로 로그인하면 바로 확인돼요.') + '</p>'
       +   '<div class="form-error" id="inviteLockError"' + (err ? '' : ' hidden') + ' role="alert">' + esc(err) + '</div>'
+      +   '<button type="button" class="guest-invite-line" data-action="open-invite-help">' + esc(GUEST_INVITE_LINE) + '</button>'
       + '</div>'
       + '<div class="sheet-foot invite-lock-foot">' + buttons + '</div>'
       + '</div>';
+  }
+
+  /* v4.6.7 · '초대받는 방법' 안내 — 초대코드가 없어요? 안내 줄에서 연결되는 모달 */
+  function renderInviteHelpModal() {
+    return '<div class="modal-backdrop" data-action="close-invite-help"></div>'
+      + '<div class="sheet invite-help-sheet" id="inviteHelpModal" role="dialog" aria-modal="true" aria-labelledby="inviteHelpTitle">'
+      + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">초대코드</span>'
+      +   '<button type="button" class="icon-btn" data-action="close-invite-help" aria-label="닫기">' + ICON.x + '</button></div>'
+      + '<div class="sheet-body invite-help-body">'
+      +   '<div class="invite-lock-icon" aria-hidden="true">🎟️</div>'
+      +   '<h2 class="sheet-title" id="inviteHelpTitle">초대받는 방법</h2>'
+      +   '<ol class="invite-help-steps">'
+      +     '<li><b>1. 선생님께 초대 링크 받기</b><span>수업모아를 쓰는 선생님께 초대 링크를 받아 주세요.</span></li>'
+      +     '<li><b>2. 받은 링크 열기</b><span>링크를 열면 초대코드가 자동으로 입력돼요.</span></li>'
+      +     '<li><b>3. 카카오로 로그인</b><span>로그인하면 전체 공고와 상세 정보를 볼 수 있어요.</span></li>'
+      +   '</ol>'
+      +   '<p class="invite-lock-hint">이미 초대코드를 받았다면 아래 버튼으로 바로 넣어 주세요.</p>'
+      + '</div>'
+      + '<div class="sheet-foot invite-lock-foot">'
+      +   '<button type="button" class="btn btn-ghost" data-action="close-invite-help">닫기</button>'
+      +   '<button type="button" class="btn btn-primary" data-action="invite-help-code">초대코드 넣기</button>'
+      + '</div></div>';
   }
 
   /* 목록 하단: 11번째 이후 흐림 카드 + 잠금 안내 카드 */
@@ -11411,9 +11596,10 @@
       + '<div class="invite-blur-stack" aria-hidden="true">' + blur + '</div>'
       + '<div class="invite-lock-card" id="inviteLockCard" role="note">'
       +   '<span class="invite-lock-label" id="inviteLockLabel">🔒 잠금</span>'
-      +   '<h3 class="invite-lock-title">지인에게 초대받으면 전체 공고를 볼 수 있어요</h3>'
-      +   '<p class="invite-lock-sub">지금은 공고 10건까지만 미리 볼 수 있어요.</p>'
+      +   '<h3 class="invite-lock-title">' + esc(GUEST_INVITE_TITLE) + '</h3>'
+      +   '<p class="invite-lock-sub">지금은 공고 10건까지만 미리 볼 수 있어요.<br>' + esc(GUEST_LEAD) + '</p>'
       +   '<button type="button" class="btn btn-primary btn-block invite-lock-btn" data-action="open-invite-lock">초대코드 입력 / 카카오 로그인</button>'
+      +   '<button type="button" class="guest-invite-line" data-action="open-invite-help">' + esc(GUEST_INVITE_LINE) + '</button>'
       + '</div>'
       + '</div>';
   }
@@ -11455,7 +11641,7 @@
         + '<span aria-hidden="true">🔒</span> 초대코드</button>';
     }
     if (st === 'guest') {
-      return '<button type="button" class="appbar-pill appbar-login-pill" id="appbarLoginBtn" data-action="appbar-invite-go">로그인</button>';
+      return '<button type="button" class="appbar-pill appbar-login-pill" id="appbarLoginBtn" data-action="appbar-invite-go" aria-label="' + esc(GUEST_LEAD) + '" title="' + esc(GUEST_LEAD) + '">로그인</button>';
     }
     return ''; /* pending — 빈 자리(자리 폭은 CSS 고정) */
   }
