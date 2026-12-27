@@ -17,8 +17,9 @@
  * v1.9.3 · 수업모아 v4.6.3(PWA 설치 추적 · 오늘의 공유왕 팝업 문구) 앱 셸 새 버전
  * v1.9.4 · 수업모아 v4.6.4(QA P2 반영: 참여율 표기 · 카드 줄 수 · 설정 안내 · 문구·터치 개선) 앱 셸 새 버전
  * v1.9.5 · 수업모아 v4.6.5(소통 게시판: 7탭 · 공지 고정 · 태그 필터 · 상세/댓글 · 글쓰기 시트) 앱 셸 새 버전
+ * v1.9.6 · 수업모아 v4.6.6(방문·사용시간 수집 · 관리자 사용 현황) 앱 셸 새 버전
  */
-const VERSION = 'v1.9.5';
+const VERSION = 'v1.9.6';
 const SHELL_CACHE = 'afterschool-shell-' + VERSION;
 const DATA_CACHE = 'afterschool-data-' + VERSION;
 

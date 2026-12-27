@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.6.5';
+  var APP_VERSION = '4.6.6';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -1056,6 +1056,236 @@
       pwaWhenAuthSettled(function () { sendPwaInstallEvent('standalone_open'); });
     } catch (e3) {}
   }
+
+  /* ------------------------------------------------------------------ */
+  /* v4.6.6 · 방문·사용시간 수집 (POST /api/usage)                        */
+  /*   - 앱 진입마다 새 session_id · start 1회, 화면이 보일 때 30초마다 ping */
+  /*   - 탭 전환: 이전 탭에 머문 시간은 이전 탭으로 정산, 새 탭 조회는 1회 기록 */
+  /*   - 숨김/종료: sendBeacon(end) · 복귀: ping(0초)으로 이어서 기록        */
+  /*   - 오프라인·실패·CORS 오류는 모두 조용히 무시 (UI·콘솔 오류 0)        */
+  /* ------------------------------------------------------------------ */
+  var USAGE_API_URL = 'https://suupmoa.vercel.app/api/usage';
+  var USAGE_PING_MS = 30000;
+  var USAGE_MAX_DELTA_SEC = 120;
+  var USAGE_VIEW_DEBOUNCE_MS = 400;
+  var usageTrack = {
+    sessionId: '',
+    started: false,
+    active: false,
+    lastSentAt: 0,
+    lastToken: '',
+    pingTimer: null,
+    viewTimer: null,
+    queue: null
+  };
+
+  function usageUuid() {
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') return String(window.crypto.randomUUID());
+    } catch (e) {}
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+      var r = Math.random() * 16 | 0;
+      var v = (c === 'x') ? r : ((r & 0x3) | 0x8);
+      return v.toString(16);
+    });
+  }
+
+  function usageCurrentToken() {
+    try {
+      if (authState && authState.session && authState.session.access_token) return String(authState.session.access_token);
+    } catch (e) {}
+    return pwaStoredAccessToken();
+  }
+
+  function usageIsVisible() {
+    try { return document.visibilityState !== 'hidden'; } catch (e) { return true; }
+  }
+
+  function usageElapsedSec() {
+    if (!usageTrack.lastSentAt) return 0;
+    return Math.max(0, Math.floor((Date.now() - usageTrack.lastSentAt) / 1000));
+  }
+
+  function usageClampDelta(sec) {
+    var n = Number(sec);
+    if (!isFinite(n) || n < 0) n = 0;
+    return Math.min(USAGE_MAX_DELTA_SEC, Math.floor(n));
+  }
+
+  function usageEnqueue(fn) {
+    var prev = usageTrack.queue || Promise.resolve();
+    usageTrack.queue = prev.then(fn, fn).catch(function () {});
+  }
+
+  function usagePayload(event, tab, delta) {
+    return {
+      session_id: usageTrack.sessionId,
+      device_id: pwaDeviceId(),
+      event: event,
+      tab: (typeof tab === 'string' && tab) ? tab : state.tab,
+      duration_delta_sec: usageClampDelta(delta),
+      is_standalone: isStandaloneMode() === true,
+      platform: pwaPlatform()
+    };
+  }
+
+  function usageFetch(payload) {
+    try {
+      var headers = { 'Content-Type': 'application/json' };
+      var token = usageCurrentToken();
+      if (token) headers['Authorization'] = 'Bearer ' + token;
+      usageTrack.lastToken = token;
+      var req = fetch(USAGE_API_URL, {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify(payload),
+        keepalive: true,
+        credentials: 'omit',
+        cache: 'no-store'
+      });
+      if (req && typeof req.then === 'function') req.then(function () {}, function () {});
+    } catch (e) {}
+  }
+
+  function usageSendBeacon(payload) {
+    var body = JSON.stringify(payload);
+    try {
+      if (navigator && typeof navigator.sendBeacon === 'function') {
+        var blob = new Blob([body], { type: 'text/plain;charset=UTF-8' });
+        if (navigator.sendBeacon(USAGE_API_URL, blob)) return;
+      }
+    } catch (e) {}
+    try {
+      var req = fetch(USAGE_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+        body: body,
+        keepalive: true,
+        credentials: 'omit',
+        cache: 'no-store'
+      });
+      if (req && typeof req.then === 'function') req.then(function () {}, function () {});
+    } catch (e2) {}
+  }
+
+  function usageSend(event, tab, delta) {
+    if (!usageTrack.sessionId) return;
+    var d = (typeof delta === 'number') ? delta : usageElapsedSec();
+    var payload = usagePayload(event, tab, d);
+    usageTrack.lastSentAt = Date.now();
+    if (event === 'end') {
+      usageSendBeacon(payload);
+      return;
+    }
+    usageEnqueue(function () { usageFetch(payload); });
+  }
+
+  function usageStopTimer() {
+    if (usageTrack.pingTimer) {
+      clearInterval(usageTrack.pingTimer);
+      usageTrack.pingTimer = null;
+    }
+    if (usageTrack.viewTimer) {
+      clearTimeout(usageTrack.viewTimer);
+      usageTrack.viewTimer = null;
+    }
+  }
+
+  function usageStartTimer() {
+    if (usageTrack.pingTimer) clearInterval(usageTrack.pingTimer);
+    usageTrack.pingTimer = setInterval(function () {
+      try {
+        if (!usageTrack.started || !usageTrack.active || !usageIsVisible()) return;
+        var elapsed = usageElapsedSec();
+        if (elapsed <= 0) return;
+        usageSend('ping', state.tab, elapsed);
+      } catch (e) {}
+    }, USAGE_PING_MS);
+  }
+
+  function startUsageTracking() {
+    try {
+      if (usageTrack.started) return;
+      usageTrack.sessionId = usageUuid();
+      usageTrack.started = true;
+      usageTrack.active = true;
+      usageTrack.lastSentAt = Date.now();
+      usageTrack.lastToken = usageCurrentToken();
+      usageSend('start', state.tab, 0);
+      usageStartTimer();
+      /* 로그인 세션 확인 중이면 확인되자마자 ping으로 회원 귀속 */
+      var wasLoading = false;
+      try { wasLoading = !!(authState && authState.loading); } catch (e) {}
+      if (wasLoading) {
+        pwaWhenAuthSettled(function () {
+          try {
+            if (!usageTrack.started || !usageTrack.active || !usageIsVisible()) return;
+            if (usageTrack.lastToken) return;
+            if (!usageCurrentToken()) return;
+            usageSend('ping', state.tab, usageElapsedSec());
+          } catch (e) {}
+        });
+      }
+    } catch (e) {}
+  }
+
+  /* 탭 전환: 직전 탭에 머문 시간은 직전 탭으로 보내고, 새 탭 조회는 잠깐 모아 1회만 보낸다 */
+  function usageOnTabChange(prevTab) {
+    try {
+      if (!usageTrack.started || !usageTrack.active || !usageIsVisible()) return;
+      if (prevTab && prevTab !== state.tab) {
+        var elapsed = usageElapsedSec();
+        if (elapsed >= 1) usageSend('ping', prevTab, elapsed);
+      }
+      if (usageTrack.viewTimer) { clearTimeout(usageTrack.viewTimer); usageTrack.viewTimer = null; }
+      usageTrack.viewTimer = setTimeout(function () {
+        usageTrack.viewTimer = null;
+        try {
+          if (!usageTrack.started || !usageTrack.active || !usageIsVisible()) return;
+          usageSend('ping', state.tab, usageElapsedSec());
+        } catch (e) {}
+      }, USAGE_VIEW_DEBOUNCE_MS);
+    } catch (e) {}
+  }
+
+  /* 로그인·로그아웃으로 토큰이 바뀌면 바로 ping으로 회원 귀속(익명 세션 → 회원) */
+  function usageOnAuthSessionChange() {
+    try {
+      if (!usageTrack.started || !usageTrack.active || !usageIsVisible()) return;
+      var token = usageCurrentToken();
+      if (token === usageTrack.lastToken) return;
+      if (!token) { usageTrack.lastToken = ''; return; }
+      usageSend('ping', state.tab, usageElapsedSec());
+    } catch (e) {}
+  }
+
+  function usageOnHidden() {
+    try {
+      if (!usageTrack.started || !usageTrack.active) return;
+      usageTrack.active = false;
+      usageStopTimer();
+      usageSend('end', state.tab, usageElapsedSec());
+    } catch (e) {}
+  }
+
+  function usageOnVisible() {
+    try {
+      if (!usageTrack.started || usageTrack.active) return;
+      usageTrack.active = true;
+      usageTrack.lastSentAt = Date.now();
+      usageTrack.lastToken = usageCurrentToken();
+      usageSend('ping', state.tab, 0);
+      usageStartTimer();
+    } catch (e) {}
+  }
+
+  try {
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') usageOnHidden();
+      else if (document.visibilityState === 'visible') usageOnVisible();
+    });
+    window.addEventListener('pagehide', function () { usageOnHidden(); });
+  } catch (e) {}
 
   /* 설치창을 띄울 수 있을 때(안드로이드 크롬 등)와 설치가 끝났을 때를 기억해 둔다 */
   try {
@@ -5262,7 +5492,11 @@
 
   function switchTab(tab) {
     if (['home', 'scraps', 'recommend', 'postings', 'calendar', 'board', 'settings'].indexOf(tab) === -1) return;
+    var prevTabForUsage = state.tab;
     state.tab = tab;
+    if (prevTabForUsage !== tab) {
+      try { usageOnTabChange(prevTabForUsage); } catch (e) {}
+    }
     state.ui.detailId = null;
     state.ui.detailAdd = false;
     state.ui.detailDraft = null;
@@ -11999,6 +12233,7 @@
     var nextAuthUid = (user && user.id) ? String(user.id) : '';
     authState.user = user;
     authState.session = session || null;
+    try { usageOnAuthSessionChange(); } catch (e) {}
     /* v4.3 · 사용자가 바뀌면 관리자 판별·익명 통계 동기화 상태를 새로 맞춘다 */
     adminState.checkedFor = ''; adminState.checking = false; adminState.isAdmin = false;
     usageSync.lastAt = 0; usageSync.lastHash = ''; usageSync.disabled = false; usageSync.pending = false;
@@ -12316,6 +12551,7 @@
     requestSubjectGroupsOverride();
     initAuth();
     trackPwaStandaloneOpen(); /* v4.6.3 · 설치된 앱으로 열면 기기당 1일 1회 전송 */
+    startUsageTracking(); /* v4.6.6 · 방문·사용시간 수집 시작(앱 진입 1회) */
   }
 
   if (document.readyState === 'loading') {

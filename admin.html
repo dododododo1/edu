@@ -212,7 +212,7 @@
   .modal h3 { font-size: 16px; font-weight: 800; margin-bottom: 10px; }
   .modal-body { display: flex; flex-direction: column; gap: 7px; font-size: 13px; color: #334155; line-height: 1.5; }
   .modal-kv { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; min-width: 0; }
-  .modal-k { flex: 0 0 52px; color: var(--muted); font-weight: 700; }
+  .modal-k { flex: 0 0 auto; min-width: 52px; color: var(--muted); font-weight: 700; white-space: nowrap; }
   .modal-v { flex: 1; min-width: 0; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
   .modal-change {
     background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a;
@@ -245,6 +245,50 @@
   .toast[hidden] { display: none; }
   .toast.success { background: #065f46; }
   .toast.error { background: #b91c1c; }
+
+  /* ── v4.6.6 추가: 사용 현황 ── */
+  .usegrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .usebox { background: #f4f7fc; border-radius: 12px; padding: 10px 6px; min-width: 0; text-align: center; }
+  .usebox .lbl { font-size: 11px; color: var(--muted); font-weight: 700; margin-bottom: 3px; }
+  .usebox .val { font-size: 19px; font-weight: 800; line-height: 1.2; color: var(--blue); overflow-wrap: anywhere; }
+  .usebox .val small { font-size: 11px; font-weight: 700; color: var(--muted); margin-left: 1px; }
+  .usebox .sub { font-size: 10.5px; color: var(--muted); margin-top: 4px; line-height: 1.4; overflow-wrap: anywhere; word-break: keep-all; }
+  .usetime { font-size: 11.5px; color: #334155; line-height: 1.55; background: #f8fafc; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-bottom: 12px; overflow-wrap: anywhere; word-break: keep-all; }
+  .usetime b { font-weight: 800; color: var(--text); }
+  .sec-title { font-size: 12px; font-weight: 800; color: #334155; margin: 2px 0 8px; }
+  .utrend { display: flex; align-items: flex-end; gap: 3px; height: 110px; padding-top: 2px; }
+  .utrend-col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; }
+  .utrend-num { font-size: 9px; font-weight: 700; color: var(--muted); line-height: 1.1; min-height: 10px; }
+  .utrend-bar { width: 100%; max-width: 20px; border-radius: 5px 5px 3px 3px; background: #cbd5e1; min-height: 3px; }
+  .utrend-bar.has { background: #93c5fd; }
+  .utrend-col.today .utrend-bar.has { background: var(--blue); }
+  .utrend-lbl { font-size: 9px; color: var(--muted); line-height: 1.2; white-space: nowrap; }
+  .utrend-col.today .utrend-lbl { color: var(--blue); font-weight: 800; }
+  .utrend-caption { font-size: 11px; color: var(--muted); margin-bottom: 6px; overflow-wrap: anywhere; }
+  .utab-list { display: flex; flex-direction: column; gap: 6px; }
+  .utab-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: #f4f7fc; font-size: 12.5px; }
+  .utab-pos { flex: 0 0 22px; width: 22px; height: 22px; border-radius: 999px; background: #e2e8f0; color: var(--muted); font-size: 11.5px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+  .utab-pos.top { background: #dbeafe; color: #1d4ed8; }
+  .utab-name { flex: 1; min-width: 0; font-weight: 800; overflow-wrap: anywhere; }
+  .utab-val { flex: 0 0 auto; font-size: 11.5px; color: #334155; font-weight: 700; white-space: nowrap; }
+  .utab-val b { color: var(--blue); font-weight: 800; }
+  .uempty { font-size: 12px; color: var(--muted); background: #f8fafc; border: 1px dashed var(--line); border-radius: 10px; padding: 10px 11px; line-height: 1.5; overflow-wrap: anywhere; word-break: keep-all; }
+  .umem-list { display: flex; flex-direction: column; gap: 8px; }
+  .umem { background: #f4f7fc; border-radius: 12px; padding: 11px 12px; min-width: 0; }
+  .umem-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .umem-name { font-size: 13.5px; font-weight: 800; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; }
+  .umem-nick { display: inline-block; font-size: 11px; font-weight: 700; color: #475569; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; margin-left: 4px; max-width: 100%; overflow-wrap: anywhere; vertical-align: middle; }
+  .umem-time { flex: 0 0 auto; font-size: 12px; font-weight: 800; color: var(--blue); white-space: nowrap; }
+  .umem-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; align-items: center; }
+  .umem-tag { font-size: 11px; color: #475569; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; overflow-wrap: anywhere; word-break: keep-all; max-width: 100%; }
+  .umem-row { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 7px; font-size: 12px; color: #334155; font-weight: 600; }
+  .umem-row b { font-weight: 800; color: var(--text); }
+  .umem-seen { margin-top: 5px; font-size: 11px; color: var(--muted); font-weight: 600; overflow-wrap: anywhere; }
+  @media (max-width: 370px) {
+    .usegrid { gap: 6px; }
+    .usebox { padding: 9px 4px; }
+    .usebox .val { font-size: 17px; }
+  }
 </style>
 </head>
 <body>
@@ -326,6 +370,16 @@
         <div class="delta-sub" id="deltaPeakSub">-</div>
       </div>
     </div>
+  </div>
+
+  <div class="card" id="usageCard">
+    <h2>📊 사용 현황</h2>
+    <div id="usageBody"><div class="uempty">사용 현황을 불러오는 중...</div></div>
+  </div>
+
+  <div class="card" id="usageMembersCard">
+    <h2>👥 회원별 사용 현황</h2>
+    <div id="usageMembersBody"><div class="uempty">사용 현황을 불러오는 중...</div></div>
   </div>
 
   <div class="card" id="pendingCard">
@@ -542,7 +596,7 @@ function renderServiceHealth(h) {
     if (d) idle = Math.max(0, Math.floor((Date.now() - d.getTime()) / 86400000));
   }
   if (idle === null) actEl.textContent = "최근 활동 -";
-  else if (idle <= 0) actEl.textContent = "최근 활동 오늘";
+  else if (idle < 1) actEl.textContent = "최근 활동 오늘";
   else actEl.textContent = "최근 활동 " + Math.floor(idle) + "일 전";
 
   const warnIdle = !!(s && s.warn_idle === true);
@@ -1010,6 +1064,223 @@ async function runPendingAction() {
   }
 }
 
+/* ── v4.6.6: 사용 현황 (방문 횟수 · 사용 시간 · 많이 본 메뉴 · 회원별 사용 현황) ── */
+const USAGE_TAB_LABELS = {
+  home: "홈", recommend: "맞춤 추천", postings: "전체 공고", calendar: "내 캘린더",
+  saved: "저장", scraps: "저장", board: "소통", settings: "설정", other: "기타"
+};
+
+function usageTabLabel(tab) {
+  const raw = (tab === null || tab === undefined) ? "" : String(tab).trim();
+  if (!raw) return "기록 없음";
+  const low = raw.toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(USAGE_TAB_LABELS, low)) return USAGE_TAB_LABELS[low];
+  return raw;
+}
+
+function usageProviderText(p) {
+  const raw = (p === null || p === undefined) ? "" : String(p).trim();
+  if (!raw || raw.toLowerCase() === "unknown") return "가입 수단 정보 없음";
+  return providerLabel(raw);
+}
+
+function fmtDuration(sec) {
+  const n = toNum(sec);
+  if (n === null || n <= 0) return "0초";
+  const r = Math.round(n);
+  if (r < 60) return r + "초";
+  if (r < 3600) {
+    const m = Math.floor(r / 60);
+    const s = r % 60;
+    return s > 0 ? m + "분 " + s + "초" : m + "분";
+  }
+  const h = Math.floor(r / 3600);
+  const m = Math.floor((r % 3600) / 60);
+  return m > 0 ? h + "시간 " + m + "분" : h + "시간";
+}
+
+function renderUsageUnavailable() {
+  const card = document.getElementById("usageCard");
+  const body = document.getElementById("usageBody");
+  const memCard = document.getElementById("usageMembersCard");
+  if (card) card.style.display = "";
+  if (body) {
+    body.textContent = "";
+    body.appendChild(makeEl("div", "uempty", "사용 현황을 불러오지 못했어요"));
+  }
+  if (memCard) memCard.style.display = "none";
+}
+
+function usageStatBox(lbl, visits, subs) {
+  const box = makeEl("div", "usebox");
+  box.appendChild(makeEl("div", "lbl", lbl));
+  const val = makeEl("div", "val");
+  val.appendChild(document.createTextNode(String(visits)));
+  val.appendChild(makeEl("small", "", "회"));
+  box.appendChild(val);
+  (subs || []).forEach(function (t) { box.appendChild(makeEl("div", "sub", t)); });
+  return box;
+}
+
+function renderUsageSummary(summary) {
+  const body = document.getElementById("usageBody");
+  const memBody = document.getElementById("usageMembersBody");
+  const memCard = document.getElementById("usageMembersCard");
+  if (!body || !memBody || !memCard) return;
+  if (summary === null || summary === undefined || typeof summary !== "object" || Array.isArray(summary)) {
+    renderUsageUnavailable();
+    return;
+  }
+  const s = summary;
+  memCard.style.display = "";
+  body.textContent = "";
+  memBody.textContent = "";
+
+  const todayVisits = toNum(s.today_visits) || 0;
+  const todayUnique = toNum(s.today_unique_visitors) || 0;
+  const todayMembers = toNum(s.today_active_members) || 0;
+  const todayTotal = toNum(s.today_total_duration_sec) || 0;
+  const todayAvg = toNum(s.today_avg_duration_sec) || 0;
+  const weekVisits = toNum(s.last7d_visits) || 0;
+  const weekUnique = toNum(s.last7d_unique_visitors) || 0;
+  const weekTotal = toNum(s.last7d_total_duration_sec) || 0;
+  const weekAvg = toNum(s.last7d_avg_duration_sec) || 0;
+  const totalVisits = toNum(s.total_visits) || 0;
+  const totalUnique = toNum(s.total_unique_visitors) || 0;
+  const totalTotal = toNum(s.total_total_duration_sec) || 0;
+  const totalAvg = toNum(s.total_avg_duration_sec) || 0;
+
+  if (totalVisits <= 0) {
+    body.appendChild(makeEl("div", "uempty", "아직 사용 기록이 없어요. 앱을 켜면 오늘부터 기록돼요."));
+  }
+
+  const grid = makeEl("div", "usegrid");
+  grid.appendChild(usageStatBox("오늘", todayVisits, [
+    "순방문자 " + todayUnique + "명 · 활동 회원 " + todayMembers + "명",
+    "총 " + fmtDuration(todayTotal) + " · 평균 " + fmtDuration(todayAvg)
+  ]));
+  grid.appendChild(usageStatBox("최근 7일", weekVisits, [
+    "순방문자 " + weekUnique + "명",
+    "총 " + fmtDuration(weekTotal) + " · 평균 " + fmtDuration(weekAvg)
+  ]));
+  grid.appendChild(usageStatBox("누적", totalVisits, [
+    "순방문자 " + totalUnique + "명",
+    "총 " + fmtDuration(totalTotal) + " · 평균 " + fmtDuration(totalAvg)
+  ]));
+  body.appendChild(grid);
+
+  const timeNote = makeEl("div", "usetime");
+  const timeStrong = makeEl("b", "", "사용 시간");
+  timeNote.appendChild(timeStrong);
+  timeNote.appendChild(document.createTextNode(
+    " · 오늘 " + fmtDuration(todayTotal) + " (1회 평균 " + fmtDuration(todayAvg) + ")" +
+    " · 최근 7일 " + fmtDuration(weekTotal) + " (1회 평균 " + fmtDuration(weekAvg) + ")" +
+    " · 누적 " + fmtDuration(totalTotal) + " (1회 평균 " + fmtDuration(totalAvg) + ")"
+  ));
+  body.appendChild(timeNote);
+
+  /* 최근 14일 방문 추이 */
+  const trend = Array.isArray(s.daily_trend) ? s.daily_trend.filter(function (x) { return x && typeof x === "object"; }) : [];
+  body.appendChild(makeEl("div", "sec-title", "최근 14일 방문 추이"));
+  if (!trend.length) {
+    body.appendChild(makeEl("div", "uempty", "최근 방문 추이 기록이 없어요."));
+  } else {
+    const fmtDay = function (d) {
+      const raw = (d === null || d === undefined) ? "" : String(d);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw.slice(5, 7) + "/" + raw.slice(8, 10);
+      return raw || "-";
+    };
+    const firstDate = trend[0].date;
+    const lastDate = trend[trend.length - 1].date;
+    const todayKst = (typeof s.today_kst === "string") ? s.today_kst : "";
+    body.appendChild(makeEl("div", "utrend-caption", fmtDay(firstDate) + " ~ " + fmtDay(lastDate) + (todayKst ? " (오늘 " + fmtDay(todayKst) + ")" : "")));
+    let maxV = 0;
+    trend.forEach(function (item) { const v = toNum(item.visits) || 0; if (v > maxV) maxV = v; });
+    const chart = makeEl("div", "utrend");
+    trend.forEach(function (item, idx) {
+      const v = toNum(item.visits) || 0;
+      const rawDate = (item.date === null || item.date === undefined) ? "" : String(item.date);
+      const isToday = (todayKst && rawDate === todayKst) || (!todayKst && idx === trend.length - 1);
+      const col = makeEl("div", "utrend-col" + (isToday ? " today" : ""));
+      col.title = (rawDate || "") + " · 방문 " + v + "회";
+      col.appendChild(makeEl("div", "utrend-num", v > 0 ? String(v) : ""));
+      const bar = makeEl("div", "utrend-bar" + (v > 0 ? " has" : ""));
+      const h = maxV > 0 ? Math.max(4, Math.round((v / maxV) * 78)) : 3;
+      bar.style.height = h + "px";
+      col.appendChild(bar);
+      const lbl = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate.slice(8, 10) : (rawDate || "");
+      col.appendChild(makeEl("div", "utrend-lbl", lbl));
+      chart.appendChild(col);
+    });
+    body.appendChild(chart);
+  }
+
+  /* 많이 본 메뉴 */
+  body.appendChild(makeEl("div", "sec-title", "많이 본 메뉴"));
+  const tabs = Array.isArray(s.top_tabs) ? s.top_tabs.filter(function (x) { return x && typeof x === "object"; }) : [];
+  if (!tabs.length) {
+    body.appendChild(makeEl("div", "uempty", "아직 많이 본 메뉴 기록이 없어요."));
+  } else {
+    const list = makeEl("div", "utab-list");
+    tabs.forEach(function (t, i) {
+      const row = makeEl("div", "utab-row");
+      row.appendChild(makeEl("div", "utab-pos" + (i < 3 ? " top" : ""), String(i + 1)));
+      row.appendChild(makeEl("div", "utab-name", usageTabLabel(t.tab)));
+      const val = makeEl("div", "utab-val");
+      val.appendChild(document.createTextNode("조회 "));
+      val.appendChild(makeEl("b", "", String(toNum(t.views) || 0)));
+      val.appendChild(document.createTextNode("회 · " + fmtDuration(toNum(t.duration_sec) || 0)));
+      row.appendChild(val);
+      list.appendChild(row);
+    });
+    body.appendChild(list);
+  }
+
+  /* 회원별 사용 현황 */
+  const members = Array.isArray(s.by_member) ? s.by_member.filter(function (x) { return x && typeof x === "object"; }) : [];
+  if (!members.length) {
+    memBody.appendChild(makeEl("div", "uempty", "아직 로그인 회원의 사용 기록이 없어요."));
+  } else {
+    const mlist = makeEl("div", "umem-list");
+    members.forEach(function (m) {
+      const el = makeEl("div", "umem");
+      const top = makeEl("div", "umem-top");
+      const nameWrap = makeEl("div", "umem-name");
+      const masked = (m.masked_name === null || m.masked_name === undefined || m.masked_name === "") ? "회원" : String(m.masked_name);
+      nameWrap.appendChild(document.createTextNode(masked));
+      const nick = (m.nickname === null || m.nickname === undefined) ? "" : String(m.nickname).trim();
+      if (nick) nameWrap.appendChild(makeEl("span", "umem-nick", nick));
+      top.appendChild(nameWrap);
+      top.appendChild(makeEl("div", "umem-time", "총 " + fmtDuration(toNum(m.total_duration_sec) || 0)));
+      el.appendChild(top);
+
+      const tags = makeEl("div", "umem-tags");
+      tags.appendChild(makeEl("span", "badge prov", usageProviderText(m.provider)));
+      tags.appendChild(makeEl("span", "umem-tag", "1회 평균 " + fmtDuration(toNum(m.avg_duration_sec) || 0)));
+      tags.appendChild(makeEl("span", "umem-tag", "많이 본 메뉴: " + usageTabLabel(m.top_tab)));
+      el.appendChild(tags);
+
+      const row = makeEl("div", "umem-row");
+      const addStat = function (lbl, n) {
+        const sp = makeEl("span", "");
+        sp.appendChild(document.createTextNode(lbl + " "));
+        sp.appendChild(makeEl("b", "", String(toNum(n) || 0)));
+        sp.appendChild(document.createTextNode("회"));
+        row.appendChild(sp);
+      };
+      addStat("오늘", m.today_visits);
+      addStat("최근 7일", m.last7d_visits);
+      addStat("누적", m.total_visits);
+      el.appendChild(row);
+
+      const seenText = fmtKstRel(m.last_seen_at);
+      el.appendChild(makeEl("div", "umem-seen", "최근 접속: " + (seenText || "-")));
+      mlist.appendChild(el);
+    });
+    memBody.appendChild(mlist);
+  }
+}
+
 async function loadSummary() {
   const statusEl = document.getElementById("statusLine");
   const errEl = document.getElementById("errBox");
@@ -1072,10 +1343,14 @@ async function loadSummary() {
     inviterRanking = Array.isArray(d.inviter_ranking) ? d.inviter_ranking : [];
     renderInviterRanking();
     renderPwaInstalls(d.pwa_installs);
+    try { renderUsageSummary(d.usage_summary); } catch (e) { renderUsageUnavailable(); }
   } catch (e) {
     statusEl.textContent = "조회 실패";
     errEl.textContent = "불러오기 실패: " + e.message;
     errEl.style.display = "block";
+    if (document.getElementById("usageBody") && document.getElementById("usageBody").textContent.indexOf("불러오는 중") !== -1) {
+      renderUsageUnavailable();
+    }
   }
 }
 
