@@ -70,7 +70,7 @@ const MAX_COMMENTS_PER_POST = 500;
 const LIMITS = { title: 80, body: 2000, comment: 500, nickname: 20 };
 
 /* 관리자 전용 표시 이름·비관리자 닉네임 사칭 방어 */
-const ADMIN_NICKNAME = '도도';
+const ADMIN_NICKNAME = '관리자';
 const FALLBACK_NICKNAME = '강사';
 const RESERVED_NICKNAMES = ['관리자', '운영자', '수업모아'];
 

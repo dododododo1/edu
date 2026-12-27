@@ -148,7 +148,7 @@ revoke all on function public.board_touch_updated_at() from public, anon, authen
 insert into public.board_posts (author_id, author_nickname, is_admin, tag, is_notice, title, body)
 select
   null,
-  '도도',
+  '관리자',
   true,
   'notice',
   true,
@@ -162,6 +162,17 @@ where not exists (
      and is_admin = true
      and title = '2027학년도 공고 업데이트 · 소통 게시판 열었어요'
 );
+
+-- 9) 관리자 표시 이름 변경 백필 (2026-12-27: '도도' → '관리자')
+--    이미 있던 관리자 글·댓글만 바꾼다. 일반 회원 행은 건드리지 않음(멱등).
+update public.board_posts
+   set author_nickname = '관리자'
+ where is_admin = true
+   and author_nickname = '도도';
+update public.board_comments
+   set author_nickname = '관리자'
+ where is_admin = true
+   and author_nickname = '도도';
 
 -- 검증용(선택): 실행 후 아래를 따로 조회해 확인
 -- select count(*) from public.board_posts;                 -- 1 (초기 공지)
