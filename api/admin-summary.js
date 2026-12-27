@@ -9,9 +9,13 @@
  *     회원별 누적 공유 순위(inviter_ranking, 닉네임·초대 코드·건수·잔여·적립 일수·배지),
  *     홈 화면 설치 현황(pwa_installs, 고유 기기·회원 수와 플랫폼별 수만),
  *     오늘/어제 가입 증감(delta), 정회원 승인 대기(pending_members, 마스킹 이름만),
- *     공고 데이터 신선도(data_freshness), 서비스 상태(service_health)를 반환.
+ *     공고 데이터 신선도(data_freshness), 서비스 상태(service_health),
+ *     방문·사용시간 집계(usage_summary — 오늘/최근 7일/누적 방문·고유 방문자·체류 시간,
+ *     최근 14일 추이, 많이 본 탭, 로그인 회원별 현황)를 반환.
  *     이메일·UID 등 개인정보는 절대 포함하지 않음. (닉네임은 토큰 인증 관리자 전용 응답에만 포함)
  *     pwa_installs 에는 device_id·user_id 원문을 절대 넣지 않는다.
+ *     usage_summary 에는 user_id·device_id·session_id·이메일 원문을 넣지 않는다(마스킹 이름만).
+ *     usage_sessions 조회가 실패하거나 테이블이 없으면 usage_summary: null 로 기존 응답은 200 유지.
  *   - 환경변수: ADMIN_SUMMARY_TOKEN, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (서버에서만 읽음)
  */
 
@@ -25,6 +29,11 @@ const MAX_PAGES = 1000;
 const OWNER_INVITE_CODE = 'C6N26QL3';
 const PWA_EVENT_TYPES = ['appinstalled', 'standalone_open'];
 const PWA_PLATFORMS = ['android', 'ios', 'desktop', 'unknown'];
+const USAGE_TABS = ['home', 'recommend', 'postings', 'calendar', 'saved', 'board', 'settings', 'other'];
+const USAGE_MAX_DURATION_SEC = 14400;
+const USAGE_TREND_DAYS = 14;
+const USAGE_LAST7_DAYS = 7;
+const USAGE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -151,6 +160,32 @@ async function fetchPwaInstallEvents(supabaseUrl, serviceRoleKey) {
   } catch (error) {
     const code = error && typeof error.message === 'string' ? error.message : 'unknown';
     console.error('admin-summary pwa_install_events failure: ' + code.slice(0, 60));
+    return [];
+  }
+}
+
+/* usage_sessions 조회(방문·사용시간). 테이블이 없거나 실패하면 null → usage_summary: null 로 응답 유지. */
+async function fetchUsageSessions(supabaseUrl, serviceRoleKey) {
+  try {
+    return await fetchRestRows(
+      supabaseUrl,
+      serviceRoleKey,
+      'usage_sessions?select=session_id,user_id,device_id,started_at,last_ping_at,ended_at,duration_sec,tab_counts,tab_durations,last_tab,date_kst'
+    );
+  } catch (error) {
+    const code = error && typeof error.message === 'string' ? error.message : 'unknown';
+    console.error('admin-summary usage_sessions failure: ' + code.slice(0, 60));
+    return null;
+  }
+}
+
+/* 회원 닉네임(user_profiles). 실패해도 빈 배열 → 메타데이터 닉네임으로 대체. */
+async function fetchUserProfiles(supabaseUrl, serviceRoleKey) {
+  try {
+    return await fetchRestRows(supabaseUrl, serviceRoleKey, 'user_profiles?select=id,nickname');
+  } catch (error) {
+    const code = error && typeof error.message === 'string' ? error.message : 'unknown';
+    console.error('admin-summary user_profiles failure: ' + code.slice(0, 60));
     return [];
   }
 }
@@ -489,6 +524,266 @@ function buildServiceHealth(latestSignupAt, latestInviteUseAt, pwaEvents, nowMs,
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* 방문·사용시간 집계 (public.usage_sessions)                          */
+/*   - 응답에 user_id·device_id·session_id·이메일 원문은 절대 넣지 않는다. */
+/* ------------------------------------------------------------------ */
+
+function kstDateFromMs(ms) {
+  return new Date(ms + KST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+function shiftDateStr(dateStr, deltaDays) {
+  const ms = Date.parse(dateStr + 'T00:00:00Z');
+  if (!Number.isFinite(ms)) return dateStr;
+  return new Date(ms + deltaDays * DAY_MS).toISOString().slice(0, 10);
+}
+
+function normalizeUsageTab(tab) {
+  if (typeof tab !== 'string') return null;
+  const t = tab.trim().toLowerCase();
+  if (!t) return null;
+  if (t === 'scraps') return 'saved';
+  return USAGE_TABS.indexOf(t) === -1 ? 'other' : t;
+}
+
+/* jsonb { 탭: 숫자 } → Map<탭, 합>. 허용 탭만, 숫자 아니면 무시(화이트리스트 밖 키는 'other' 로 합산) */
+function readTabNumberMap(value) {
+  const out = new Map();
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
+  for (const key of Object.keys(value)) {
+    const tab = normalizeUsageTab(key);
+    if (!tab) continue;
+    const n = Number(value[key]);
+    if (!Number.isFinite(n) || n <= 0) continue;
+    out.set(tab, (out.get(tab) || 0) + Math.trunc(n));
+  }
+  return out;
+}
+
+function avgPerVisit(totalSec, visits) {
+  return visits > 0 ? Math.round(totalSec / visits) : 0;
+}
+
+function pickTopTab(viewMap, durationMap) {
+  let topTab = null;
+  let topViews = 0;
+  let topDuration = 0;
+  for (const tab of USAGE_TABS) {
+    const views = viewMap.get(tab) || 0;
+    const duration = durationMap.get(tab) || 0;
+    if (views > topViews || (views === topViews && duration > topDuration)) {
+      topTab = tab;
+      topViews = views;
+      topDuration = duration;
+    }
+  }
+  return topTab;
+}
+
+/* rows: usage_sessions 행 배열(null 이면 호출 전에 걸러진다) · users: auth.users · profiles: user_profiles */
+function buildUsageSummary(rows, users, profiles, nowMs) {
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const todayKst = kstDateFromMs(now);
+  const last7Start = shiftDateStr(todayKst, -(USAGE_LAST7_DAYS - 1));
+
+  const dayStats = new Map();
+  const todayStats = { visits: 0, visitors: new Set(), duration: 0, members: new Set() };
+  const last7Stats = { visits: 0, visitors: new Set(), duration: 0 };
+  const totalStats = { visits: 0, visitors: new Set(), duration: 0 };
+  const tabViews = new Map();
+  const tabDurations = new Map();
+  const memberStats = new Map();
+
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (!row || typeof row !== 'object') continue;
+    let date = typeof row.date_kst === 'string' && USAGE_DATE_PATTERN.test(row.date_kst) ? row.date_kst : '';
+    if (!date) {
+      const ms = Date.parse(row.started_at);
+      if (!Number.isFinite(ms)) continue;
+      date = kstDateFromMs(ms);
+    }
+    const userId = typeof row.user_id === 'string' && row.user_id ? row.user_id : null;
+    const deviceId = typeof row.device_id === 'string' && row.device_id.trim() ? row.device_id.trim() : '';
+    const sessionId = typeof row.session_id === 'string' ? row.session_id : '';
+    /* 고유 방문자 키: 기기(device_id) 우선, 없으면 회원, 그다음 세션 (응답에 원문 없음) */
+    const visitorKey = deviceId ? 'd:' + deviceId : userId ? 'u:' + userId : 's:' + sessionId;
+    const rawDuration = Number(row.duration_sec);
+    const duration = Number.isFinite(rawDuration)
+      ? Math.max(0, Math.min(USAGE_MAX_DURATION_SEC, Math.trunc(rawDuration)))
+      : 0;
+
+    let day = dayStats.get(date);
+    if (!day) {
+      day = { visits: 0, visitors: new Set(), duration: 0 };
+      dayStats.set(date, day);
+    }
+    day.visits += 1;
+    day.visitors.add(visitorKey);
+    day.duration += duration;
+
+    totalStats.visits += 1;
+    totalStats.visitors.add(visitorKey);
+    totalStats.duration += duration;
+
+    const inLast7 = date >= last7Start && date <= todayKst;
+    if (inLast7) {
+      last7Stats.visits += 1;
+      last7Stats.visitors.add(visitorKey);
+      last7Stats.duration += duration;
+    }
+    if (date === todayKst) {
+      todayStats.visits += 1;
+      todayStats.visitors.add(visitorKey);
+      todayStats.duration += duration;
+      if (userId) todayStats.members.add(userId);
+    }
+
+    const views = readTabNumberMap(row.tab_counts);
+    for (const [tab, n] of views) tabViews.set(tab, (tabViews.get(tab) || 0) + n);
+    const durations = readTabNumberMap(row.tab_durations);
+    for (const [tab, n] of durations) tabDurations.set(tab, (tabDurations.get(tab) || 0) + n);
+
+    if (userId) {
+      let m = memberStats.get(userId);
+      if (!m) {
+        m = {
+          today_visits: 0,
+          last7d_visits: 0,
+          total_visits: 0,
+          total_duration_sec: 0,
+          tabViews: new Map(),
+          tabDurations: new Map(),
+          lastSeenMs: -Infinity
+        };
+        memberStats.set(userId, m);
+      }
+      m.total_visits += 1;
+      m.total_duration_sec += duration;
+      if (inLast7) m.last7d_visits += 1;
+      if (date === todayKst) m.today_visits += 1;
+      for (const [tab, n] of views) m.tabViews.set(tab, (m.tabViews.get(tab) || 0) + n);
+      for (const [tab, n] of durations) m.tabDurations.set(tab, (m.tabDurations.get(tab) || 0) + n);
+      const seenMs = Date.parse(row.last_ping_at || row.ended_at || row.started_at);
+      if (Number.isFinite(seenMs) && seenMs > m.lastSeenMs) m.lastSeenMs = seenMs;
+    }
+  }
+
+  const dailyTrend = [];
+  for (let i = USAGE_TREND_DAYS - 1; i >= 0; i -= 1) {
+    const date = shiftDateStr(todayKst, -i);
+    const day = dayStats.get(date);
+    const visits = day ? day.visits : 0;
+    const duration = day ? day.duration : 0;
+    dailyTrend.push({
+      date,
+      visits,
+      unique_visitors: day ? day.visitors.size : 0,
+      total_duration_sec: duration,
+      avg_duration_sec: avgPerVisit(duration, visits)
+    });
+  }
+
+  const topTabs = USAGE_TABS.map((tab) => ({
+    tab,
+    views: tabViews.get(tab) || 0,
+    duration_sec: tabDurations.get(tab) || 0
+  }))
+    .filter((item) => item.views > 0 || item.duration_sec > 0)
+    .sort(
+      (a, b) =>
+        b.views - a.views ||
+        b.duration_sec - a.duration_sec ||
+        USAGE_TABS.indexOf(a.tab) - USAGE_TABS.indexOf(b.tab)
+    );
+
+  const userById = new Map();
+  for (const user of Array.isArray(users) ? users : []) {
+    if (user && typeof user.id === 'string') userById.set(user.id, user);
+  }
+  const profileNicknameByUserId = new Map();
+  for (const profile of Array.isArray(profiles) ? profiles : []) {
+    if (!profile || typeof profile.id !== 'string') continue;
+    if (typeof profile.nickname !== 'string') continue;
+    const nickname = profile.nickname.trim().slice(0, 40);
+    if (nickname) profileNicknameByUserId.set(profile.id, nickname);
+  }
+
+  const byMember = Array.from(memberStats.entries())
+    .map((entry) => {
+      const uid = entry[0];
+      const m = entry[1];
+      const user = userById.get(uid) || null;
+      const meta = (user && (user.user_metadata || user.raw_user_meta_data)) || {};
+      const appMeta = (user && user.app_metadata) || {};
+      const provider =
+        typeof appMeta.provider === 'string' && appMeta.provider.trim()
+          ? appMeta.provider.trim()
+          : 'unknown';
+      /* 이름은 마스킹만(첫 글자+*+끝 글자) — 이메일·UID 원문 없음 */
+      const maskedName = user ? userLabel(user, provider) : '회원';
+      let nickname = profileNicknameByUserId.get(uid) || '';
+      if (!nickname && typeof meta.nickname === 'string' && meta.nickname.trim()) {
+        /* 프로필 행이 없을 때만 메타데이터의 표시 닉네임으로 대체(실명 후보 name·full_name 은 쓰지 않는다) */
+        nickname = meta.nickname.trim().slice(0, 40);
+      }
+      return {
+        masked_name: maskedName,
+        nickname,
+        provider,
+        today_visits: m.today_visits,
+        last7d_visits: m.last7d_visits,
+        total_visits: m.total_visits,
+        total_duration_sec: m.total_duration_sec,
+        avg_duration_sec: avgPerVisit(m.total_duration_sec, m.total_visits),
+        top_tab: pickTopTab(m.tabViews, m.tabDurations),
+        last_seen_at: Number.isFinite(m.lastSeenMs)
+          ? kstIsoWithOffset(new Date(m.lastSeenMs).toISOString())
+          : null,
+        _sortSeenMs: m.lastSeenMs
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.total_duration_sec - a.total_duration_sec ||
+        (a._sortSeenMs === b._sortSeenMs ? 0 : b._sortSeenMs - a._sortSeenMs) ||
+        b.total_visits - a.total_visits ||
+        (a.masked_name < b.masked_name ? -1 : a.masked_name > b.masked_name ? 1 : 0)
+    )
+    .map((item) => ({
+      masked_name: item.masked_name,
+      nickname: item.nickname,
+      provider: item.provider,
+      today_visits: item.today_visits,
+      last7d_visits: item.last7d_visits,
+      total_visits: item.total_visits,
+      total_duration_sec: item.total_duration_sec,
+      avg_duration_sec: item.avg_duration_sec,
+      top_tab: item.top_tab,
+      last_seen_at: item.last_seen_at
+    }));
+
+  return {
+    today_kst: todayKst,
+    today_visits: todayStats.visits,
+    today_unique_visitors: todayStats.visitors.size,
+    today_active_members: todayStats.members.size,
+    today_avg_duration_sec: avgPerVisit(todayStats.duration, todayStats.visits),
+    today_total_duration_sec: todayStats.duration,
+    last7d_visits: last7Stats.visits,
+    last7d_unique_visitors: last7Stats.visitors.size,
+    last7d_total_duration_sec: last7Stats.duration,
+    last7d_avg_duration_sec: avgPerVisit(last7Stats.duration, last7Stats.visits),
+    total_visits: totalStats.visits,
+    total_unique_visitors: totalStats.visitors.size,
+    total_total_duration_sec: totalStats.duration,
+    total_avg_duration_sec: avgPerVisit(totalStats.duration, totalStats.visits),
+    daily_trend: dailyTrend,
+    top_tabs: topTabs,
+    by_member: byMember
+  };
+}
+
 function buildSummary(users, codes, uses, pwaEvents, options) {
   const opts = options || {};
   const nowMs = Number.isFinite(opts.nowMs) ? opts.nowMs : Date.now();
@@ -547,6 +842,13 @@ function buildSummary(users, codes, uses, pwaEvents, options) {
 
   const pwaInstalls = buildPwaInstalls(Array.isArray(pwaEvents) ? pwaEvents : []);
 
+  /* usage_sessions 조회 실패(null) → usage_summary: null. 빈 배열 → 0 기본값. */
+  const usageRows = opts.usageRows;
+  const usageSummary =
+    usageRows === null || usageRows === undefined
+      ? null
+      : buildUsageSummary(usageRows, users, opts.userProfiles || [], nowMs);
+
   return {
     ok: true,
     generated_at: new Date(nowMs).toISOString(),
@@ -568,7 +870,8 @@ function buildSummary(users, codes, uses, pwaEvents, options) {
     delta: buildDelta(signupsByDate, signupsByHourKst, users.length, pwaInstalls.installed_users, nowMs),
     pending_members: buildPendingMembers(users, codes),
     data_freshness: buildDataFreshness(meta),
-    service_health: buildServiceHealth(latestSignupAt, latestInviteUseAt, pwaEvents, nowMs, dbLatencyMs)
+    service_health: buildServiceHealth(latestSignupAt, latestInviteUseAt, pwaEvents, nowMs, dbLatencyMs),
+    usage_summary: usageSummary
   };
 }
 
@@ -607,7 +910,7 @@ module.exports = async function handler(req, res) {
 
   try {
     const dbStartedAt = Date.now();
-    const [users, codes, uses, pwaEvents] = await Promise.all([
+    const [users, codes, uses, pwaEvents, usageRows, userProfiles] = await Promise.all([
       fetchAdminUsers(supabaseUrl, serviceRoleKey),
       fetchRestRows(
         supabaseUrl,
@@ -615,7 +918,9 @@ module.exports = async function handler(req, res) {
         'invite_codes?select=is_member,remaining_count,created_at,user_id,code,total_used_count,is_unlimited,pro_coupons_3d,pro_bonus_days,reward_badge'
       ),
       fetchRestRows(supabaseUrl, serviceRoleKey, 'invite_uses?select=created_at,code'),
-      fetchPwaInstallEvents(supabaseUrl, serviceRoleKey)
+      fetchPwaInstallEvents(supabaseUrl, serviceRoleKey),
+      fetchUsageSessions(supabaseUrl, serviceRoleKey),
+      fetchUserProfiles(supabaseUrl, serviceRoleKey)
     ]);
     const dbLatencyMs = Date.now() - dbStartedAt;
 
@@ -628,7 +933,13 @@ module.exports = async function handler(req, res) {
     }
 
     res.status(200).json(
-      buildSummary(users, codes, uses, pwaEvents, { nowMs: Date.now(), dbLatencyMs, meta })
+      buildSummary(users, codes, uses, pwaEvents, {
+        nowMs: Date.now(),
+        dbLatencyMs,
+        meta,
+        usageRows,
+        userProfiles
+      })
     );
   } catch (error) {
     const code = error && typeof error.message === 'string' ? error.message : 'unknown';
@@ -636,4 +947,11 @@ module.exports = async function handler(req, res) {
     console.error('admin-summary upstream failure: ' + code.slice(0, 60));
     res.status(502).json({ ok: false, error: 'upstream_failed' });
   }
+};
+
+module.exports._internal = {
+  buildSummary,
+  buildUsageSummary,
+  maskName,
+  kstIsoWithOffset
 };
