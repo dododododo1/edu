@@ -3070,6 +3070,73 @@ body.tab-home .main { padding: 0 16px 10px; }
 }
 
 /* ==========================================================================
+   v4.6.8 · 친구 초대 혜택 안내 팝업 (정회원 최초 1회)
+   ========================================================================== */
+.invitebenefit-modal {
+  position: relative; width: 100%; max-width: 342px; margin: auto;
+  background: #fff; border-radius: 26px; padding: 22px 20px 14px;
+  text-align: center; overflow: hidden;
+  box-shadow: 0 22px 55px rgba(15, 23, 42, .30);
+  animation: sharekingPop .22s cubic-bezier(.2, .8, .2, 1);
+}
+.invitebenefit-glow {
+  position: absolute; top: 0; left: 0; right: 0; height: 96px; pointer-events: none;
+  background:
+    radial-gradient(circle at 18% 26%, rgba(250, 204, 21, 0.34) 0 18px, transparent 19px),
+    radial-gradient(circle at 82% 22%, rgba(59, 130, 246, 0.20) 0 16px, transparent 17px),
+    radial-gradient(circle at 50% 0%, rgba(251, 191, 36, 0.18) 0 96px, transparent 97px);
+}
+.invitebenefit-dot { position: absolute; border-radius: 50%; pointer-events: none; }
+.invitebenefit-dot.d1 { width: 8px; height: 8px; background: #F59E0B; top: 46px; left: 42px; }
+.invitebenefit-dot.d2 { width: 6px; height: 6px; background: #3B82F6; top: 62px; right: 48px; }
+.invitebenefit-pill {
+  position: relative; display: inline-block; margin-bottom: 10px;
+  background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE;
+  font-size: 12px; font-weight: 700; padding: 5px 12px; border-radius: 999px;
+}
+.invitebenefit-title {
+  position: relative; margin: 0 0 12px;
+  font-size: 20px; font-weight: 800; letter-spacing: -.03em; color: #111827;
+  word-break: keep-all;
+}
+.invitebenefit-lead {
+  margin: 0 0 12px; font-size: 15px; font-weight: 600; line-height: 1.55;
+  color: #1E293B; letter-spacing: -.02em; word-break: keep-all;
+}
+.invitebenefit-lead b { color: #1F4FD8; font-weight: 800; }
+.invitebenefit-desc {
+  margin: 0 0 12px; font-size: 13px; line-height: 1.55;
+  color: #4B5563; letter-spacing: -.01em; word-break: keep-all;
+}
+.invitebenefit-list {
+  margin: 0 0 14px; padding: 9px 12px; text-align: left;
+  background: #F8FAFC; border: 1px solid #E5E7EB; border-radius: 14px;
+}
+.invitebenefit-item {
+  margin: 0; padding: 3px 0;
+  font-size: 12.5px; font-weight: 600; line-height: 1.45; color: #334155;
+  letter-spacing: -.01em; word-break: keep-all;
+}
+.invitebenefit-item-sub {
+  margin-top: -1px; padding-left: 10px;
+  font-size: 11.5px; font-weight: 600; line-height: 1.45; color: #64748B;
+  letter-spacing: -.01em; word-break: keep-all;
+}
+.invitebenefit-btn-primary {
+  display: block; width: 100%; height: 48px; border: none; border-radius: 14px;
+  background: #1F4FD8; color: #fff; font-size: 15px; font-weight: 800;
+  box-shadow: 0 8px 18px rgba(31, 79, 216, 0.28); cursor: pointer;
+}
+.invitebenefit-btn-primary:active { background: #1A44BE; }
+.invitebenefit-btn-ghost {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 100%; min-height: 44px; margin-top: 4px; padding: 8px 16px;
+  border: none; background: transparent; color: #64748B; font-size: 13.5px; font-weight: 700;
+  cursor: pointer;
+}
+.invitebenefit-layer .shareking-close { width: 44px; height: 44px; }
+
+/* ==========================================================================
    v4.6.5 · 소통 게시판 + 7탭 하단 바
    ========================================================================== */
 

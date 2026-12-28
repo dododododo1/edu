@@ -1,5 +1,5 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.6.7)
+   수업모아 — 일당백하자! · app.js (v4.6.8)
    초·중·고 외부강사 공고(홈 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 저장 · 소통 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.6.7';
+  var APP_VERSION = '4.6.8';
   var LS_SETTINGS = 'afterschool.settings.v1';
   var LS_EVENTS = 'afterschool.events.v1';
   var LS_SCRAPS = 'afterschool.scraps.v1';
@@ -722,6 +722,7 @@
       inviteHelp: false, /* v4.6.7 · ‘초대받는 방법’ 안내 모달 */
       inviteLock: null, /* v4.5.0 · 초대 잠금 모달 { code, error, busy } */
       rewardPopup: null, /* v4.6.2 · 오늘의 공유왕 축하 팝업 — 로그인 후 1회만 */
+      inviteBenefit: false, /* v4.6.8 · 친구 초대 혜택 안내 팝업 — 정회원 최초 1회만 */
       detailId: null,
       detailAdd: false,
       detailDraft: null,
@@ -5422,7 +5423,7 @@
   }
 
   function isAnyModalOpen() {
-    return !!(state.ui.onboarding || state.ui.confirm || state.ui.eventForm || state.ui.watchlinksOpen || state.ui.draftHelper || state.ui.icsPreview || state.ui.icsGuide || state.ui.detailId || state.ui.errorReport || state.ui.resultDates || state.ui.loginPrompt || state.ui.inviteHelp || state.ui.timetableWide || state.ui.inviteLock || state.ui.rewardPopup || (state.board && (state.board.compose || state.board.detailId)));
+    return !!(state.ui.onboarding || state.ui.confirm || state.ui.eventForm || state.ui.watchlinksOpen || state.ui.draftHelper || state.ui.icsPreview || state.ui.icsGuide || state.ui.detailId || state.ui.errorReport || state.ui.resultDates || state.ui.loginPrompt || state.ui.inviteHelp || state.ui.timetableWide || state.ui.inviteLock || state.ui.rewardPopup || state.ui.inviteBenefit || (state.board && (state.board.compose || state.board.detailId)));
   }
 
   var modalHistoryActive = false;
@@ -5447,6 +5448,7 @@
     modalHistoryActive = false;
     var wasOnboarding = state.ui.onboarding;
     var wasRewardPopup = state.ui.rewardPopup;
+    var wasInviteBenefit = state.ui.inviteBenefit;
     state.ui.onboarding = false;
     state.ui.confirm = null;
     state.ui.eventForm = null;
@@ -5465,6 +5467,7 @@
     state.ui.detailDraft = null;
     state.ui.appCheck = null;
     state.ui.rewardPopup = null;
+    state.ui.inviteBenefit = false;
     /* v4.6.5 · 소통 게시판 시트 */
     if (state.board) {
       state.board.compose = null;
@@ -5481,12 +5484,15 @@
       state.board.deleteError = '';
     }
     if (wasRewardPopup) markRewardPopupSeen();
+    if (wasInviteBenefit) markInviteBenefitSeen();
     if (wasOnboarding) saveOnboarded();
     renderModal();
     if (state.ui.scrapsDirty) {
       state.ui.scrapsDirty = false;
       if (state.tab === 'scraps') refreshViewPreservingPosition();
     }
+    /* v4.6.8 · 뒤로 가기로 공유왕 팝업을 닫았으면 친구 초대 혜택 안내 팝업이 이어서 (겹치지 않음) */
+    if (wasRewardPopup) setTimeout(function () { maybeShowInviteBenefit(); }, 350);
   });
 
   /* v4.6.4 · QA P2 — 같은 내용이면 모달 DOM을 다시 만들지 않는다.
@@ -5511,6 +5517,7 @@
     else if (state.ui.timetableWide) html = renderWideTimetableModal();
     else if (state.ui.detailId) html = renderDetailModal();
     else if (state.ui.rewardPopup) html = renderRewardPopupModal();
+    else if (state.ui.inviteBenefit) html = renderInviteBenefitModal(); /* v4.6.8 · 친구 초대 혜택 안내 팝업 */
     /* v4.6.5 · 소통 게시판 시트(글쓰기 · 상세/댓글) */
     else if (state.board.compose) html = renderBoardComposeModal();
     else if (state.board.detailId) html = renderBoardDetailModal();
@@ -5625,6 +5632,7 @@
     state.ui.inviteHelp = false;
     state.ui.inviteLock = null;
     state.ui.rewardPopup = null;
+    state.ui.inviteBenefit = false;
     state.ui.calMenuOpen = false;
     state.ui.timetableWide = false;
     state.ui.recShowAll = false;
@@ -10432,6 +10440,9 @@
     /* v4.6.2 · 오늘의 공유왕 축하 팝업 — 닫기/✕/내 초대권 보러 가기 모두 본 것으로 기록 */
     'reward-popup-close': function () { closeRewardPopup(false); },
     'reward-popup-go': function () { closeRewardPopup(true); },
+    /* v4.6.8 · 친구 초대 혜택 안내 팝업 — 닫기/다시 보지 않기 · 내 초대 코드 복사 */
+    'invite-benefit-close': function () { closeInviteBenefit(); },
+    'invite-benefit-copy': function () { onInviteBenefitCopy(); },
     'invite-redeem': function () { onInviteRedeemClick(); },
     'invite-kakao-login': function () { onInviteKakaoLoginClick(); },
     'invite-copy-link': function () { onInviteCopyLink(); },
@@ -10823,6 +10834,7 @@
       if (state.ui.loginPrompt) { state.ui.loginPrompt = null; renderModal(); return; }
       if (state.ui.inviteLock) { state.ui.inviteLock = null; renderModal(); return; }
       if (state.ui.rewardPopup) { closeRewardPopup(false); return; }
+      if (state.ui.inviteBenefit) { closeInviteBenefit(); return; }
       if (state.ui.watchlinksOpen) { state.ui.watchlinksOpen = false; renderModal(); return; }
       if (state.ui.draftHelper) { state.ui.draftHelper = null; renderModal(); return; }
       if (state.ui.timetableWide) { state.ui.timetableWide = false; renderModal(); return; }
@@ -11322,6 +11334,7 @@
     if (state.ui.inviteLock && isFullMember()) { state.ui.inviteLock = null; renderModal(); }
     refreshInviteViews();
     maybeShowRewardPopup();
+    maybeShowInviteBenefit(); /* v4.6.8 · 정회원 최초 1회 친구 초대 혜택 안내 팝업 (공유왕 팝업이 있으면 그 뒤에) */
   }
 
   function refreshInviteViews() {
@@ -11705,8 +11718,111 @@
     if (!state.ui.rewardPopup) return;
     markRewardPopupSeen();
     state.ui.rewardPopup = null;
+    /* v4.6.8 · 공유왕 팝업이 닫힌 뒤에 친구 초대 혜택 안내 팝업을 이어서 띄운다(겹치지 않음) */
+    if (!goInvites && openInviteBenefitIfIdle()) { renderModal(); return; }
     renderModal();
-    if (goInvites) goMyInvites();
+    if (goInvites) {
+      goMyInvites();
+      setTimeout(function () { maybeShowInviteBenefit(); }, 450);
+    }
+  }
+
+  /* v4.6.8 · 친구 초대 혜택 안내 팝업 — 정회원(로그인 + 초대 승인 완료)에게 최초 1회만 노출.
+     - 계정별 localStorage 키(suupmoa_invite_benefit_seen_v1:<user_id>)로 본 것으로 영구 기록
+     - 오늘의 공유왕 축하 팝업(rewardPopup)이 먼저 뜨고, 닫힌 뒤에 이어서 노출한다(겹침 없음).
+     - 비로그인 · 미승인 회원 · 초대 상태 확인 전에는 노출하지 않는다.
+     - 초대권 개수·주간 리셋 안내 문구는 넣지 않는다.
+     - '주간 공유왕 3개월 유료회원권'은 안내 문구만 표시(자동 지급 DB 로직 없음, pro_coupons_3d 계산 무변경). */
+  var inviteBenefitTimer = null;
+  var LS_INVITE_BENEFIT_SEEN = 'suupmoa_invite_benefit_seen_v1';
+  function inviteBenefitSeenKey() {
+    return LS_INVITE_BENEFIT_SEEN + ':' + (currentAuthUid() || inviteState.code || 'member');
+  }
+  function isInviteBenefitSeen() {
+    try { return localStorage.getItem(inviteBenefitSeenKey()) === '1'; } catch (e) { return false; }
+  }
+  function markInviteBenefitSeen() {
+    try { localStorage.setItem(inviteBenefitSeenKey(), '1'); } catch (e) {}
+  }
+  function isInviteBenefitMember() {
+    return !!(isLoggedIn() && inviteState.loaded && !inviteState.tableMissing && inviteState.isMember === true && inviteState.code);
+  }
+  function inviteBenefitCanShow() {
+    return isInviteBenefitMember() && !isInviteBenefitSeen();
+  }
+  /* 다른 모달도 공유왕 팝업도 없을 때만 바로 연다. 열었으면 true */
+  function openInviteBenefitIfIdle() {
+    if (!inviteBenefitCanShow()) return false;
+    if (state.ui.inviteBenefit) return true;
+    if (state.ui.rewardPopup) return false;
+    if (isAnyModalOpen() || inviteState.redeemBusy) return false;
+    state.ui.inviteBenefit = true;
+    return true;
+  }
+  function maybeShowInviteBenefit() {
+    if (state.ui.inviteBenefit) return;
+    if (!inviteBenefitCanShow()) return;
+    /* 공유왕 축하 팝업이 우선 — 닫힐 때(closeRewardPopup · popstate) 다시 호출된다 */
+    if (state.ui.rewardPopup) return;
+    if (isAnyModalOpen() || inviteState.redeemBusy) {
+      if (!inviteBenefitTimer) {
+        inviteBenefitTimer = setTimeout(function () { inviteBenefitTimer = null; maybeShowInviteBenefit(); }, 400);
+      }
+      return;
+    }
+    state.ui.inviteBenefit = true;
+    renderModal();
+  }
+  function closeInviteBenefit() {
+    markInviteBenefitSeen();
+    if (!state.ui.inviteBenefit) return;
+    state.ui.inviteBenefit = false;
+    renderModal();
+  }
+  /* 내 초대 코드(8자리) 복사 — 기존 copyPlainText(클립보드 + 폴백) 사용 */
+  function copyMyInviteCode(cb) {
+    var code = String(inviteState.code || '');
+    if (!code) { if (cb) cb(false, ''); return; }
+    copyPlainText(code, function (ok) { if (cb) cb(!!ok, code); });
+  }
+  function onInviteBenefitCopy() {
+    var code = String(inviteState.code || '');
+    if (!code) {
+      /* 초대 코드가 아직 없으면 본 것으로 저장하지 않고 팝업을 그대로 둔다 */
+      toast('초대 코드를 아직 불러오지 못했어요. 잠시 후 다시 시도해 주세요', 'warn', 2800);
+      return;
+    }
+    copyMyInviteCode(function (ok, copied) {
+      if (ok) {
+        toast('초대 코드를 복사했어요: ' + copied, 'ok', 2600);
+        markInviteBenefitSeen();
+        if (state.ui.inviteBenefit) { state.ui.inviteBenefit = false; renderModal(); }
+      } else {
+        /* 복사 실패 시에는 본 것으로 저장하지 않고 팝업을 유지해 다시 시도할 수 있게 한다 */
+        toast('복사하지 못했어요 · 내 초대 코드는 ' + copied + '예요', 'error', 3400);
+      }
+    });
+  }
+  function renderInviteBenefitModal() {
+    return '<div class="shareking-layer invitebenefit-layer" id="inviteBenefitModal" role="dialog" aria-modal="true" aria-labelledby="inviteBenefitTitle">'
+      + '<div class="invitebenefit-modal">'
+      +   '<div class="invitebenefit-glow" aria-hidden="true"></div>'
+      +   '<span class="invitebenefit-dot d1" aria-hidden="true"></span>'
+      +   '<span class="invitebenefit-dot d2" aria-hidden="true"></span>'
+      +   '<button type="button" class="shareking-close invitebenefit-close" data-action="invite-benefit-close" aria-label="닫기">×</button>'
+      +   '<div class="invitebenefit-pill">수업모아 초대 혜택</div>'
+      +   '<h2 class="invitebenefit-title" id="inviteBenefitTitle">🎁 친구 초대 혜택 안내</h2>'
+      +   '<p class="invitebenefit-lead">친구 1명 초대할 때마다<br><b>유료 기능 3일 무료권</b>이 쌓여요!</p>'
+      +   '<p class="invitebenefit-desc">방과후 일정이 바쁜 동료 선생님께<br>수업모아를 공유해 주세요.</p>'
+      +   '<div class="invitebenefit-list">'
+      +     '<p class="invitebenefit-item">- 초대받은 선생님이 가입하면 바로 적립</p>'
+      +     '<p class="invitebenefit-item">- 쌓인 무료권은 추후 유료 기능 오픈 시 사용</p>'
+      +     '<p class="invitebenefit-item">- 주간 공유왕에게는 3개월 유료회원권 증정!</p>'
+      +     '<p class="invitebenefit-item invitebenefit-item-sub">(집계: 12/28(월)~1/3(일) · 발표: 1/4(월) 오전 11시)</p>'
+      +   '</div>'
+      +   '<button type="button" class="invitebenefit-btn-primary" data-action="invite-benefit-copy">내 초대 코드 복사</button>'
+      +   '<button type="button" class="invitebenefit-btn-ghost" data-action="invite-benefit-close">다시 보지 않기</button>'
+      + '</div></div>';
   }
   function renderRewardPopupModal() {
     var nick = rewardPopupNickname();
@@ -12441,6 +12557,7 @@
     } else {
       authState.profile = null;
       resetInviteState();
+      if (state.ui.inviteBenefit) { state.ui.inviteBenefit = false; closedPrompt = true; } /* v4.6.8 · 로그아웃되면 친구 초대 혜택 팝업 닫기 */
       if (state.ui.statsOpen) state.ui.statsOpen = false;
     }
     refreshAuthViews();
