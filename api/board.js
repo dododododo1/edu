@@ -816,7 +816,17 @@ async function adminListReports(res, ctx, query) {
     '&order=created_at.desc,id.desc' +
     '&limit=' + limit + '&offset=' + offset;
 
-  const listRes = await restGetRows(ctx, listPath, { headers: { Prefer: 'count=exact' } });
+  let listRes;
+  try {
+    listRes = await restGetRows(ctx, listPath, { headers: { Prefer: 'count=exact' } });
+  } catch (error) {
+    /* board_reports 테이블 미생성(v469-admin-ops.sql 미적용)이면 빈 목록으로 응답 */
+    if (error && (error.status === 404 || String(error.code || error.message || '').indexOf('404') !== -1)) {
+      res.status(200).json({ ok: true, admin: 'reports', limit, offset, total: 0, has_more: false, reports: [] });
+      return;
+    }
+    throw error;
+  }
   const total = parseTotalFromContentRange(listRes.contentRange);
   const rows = listRes.rows;
 
