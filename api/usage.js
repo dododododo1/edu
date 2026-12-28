@@ -20,6 +20,10 @@
  *     - body.user_id 등 신원 필드는 무시한다. user_id 는 Authorization 토큰으로만 정한다.
  *   - Authorization: Bearer <Supabase access token> (선택)
  *     · 유효하면 user_id 를 기록, 없거나 무효·만료·검증 실패면 user_id=null 익명 세션 (에러 아님).
+ *   - 레이트 리밋(v4.6.9, 인메모리 · 서버리스 인스턴스별):
+ *     · 키: 해시(ip + '|' + device_id) 우선, device_id 없으면 해시(ip). IP는 x-forwarded-for 첫 값. 원문 저장·로그 없음.
+ *     · 방문자당 60초 창에 120회, 같은 IP 전체 300회/60초. 초과 시 429 { ok:false, error:'rate_limited' }
+ *       + Retry-After(남은 초) 헤더 · Cache-Control: no-store.
  *   - 서버 방어
  *     · session_id UUID 형식 아니면 400 invalid_session_id
  *     · event 셋 중 하나 아니면 400 invalid_event
@@ -30,12 +34,14 @@
  *   - 응답: 200 { ok: true, duration_sec: <반영 후 세션 누적 초> } — 그 외 어떤 정보도 반환하지 않는다.
  *   - 에러: { ok:false, error:'<code>' }
  *       400 invalid_body | invalid_session_id | invalid_event · 405 method_not_allowed
- *       413 body_too_large · 500 server_misconfigured · 502 upstream_failed
+ *       413 body_too_large · 429 rate_limited · 500 server_misconfigured · 502 upstream_failed
  *
  * 환경변수(서버 전용): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
  *   SUPABASE_ANON_KEY(선택: /auth/v1/user 조회용 apikey, 없으면 service role 키 사용)
  * 테이블: public.usage_sessions (RLS 전면 차단, service_role 전용) — supabase/usage.sql
  */
+
+const crypto = require('crypto');
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -53,6 +59,14 @@ const MAX_SESSION_SEC = 14400;
 const MAX_DEVICE_ID_LEN = 128;
 const MAX_BODY_BYTES = 4096;
 const AUTH_TIMEOUT_MS = 3000;
+
+/* v4.6.9 · 인메모리 레이트 리밋 (서버리스 인스턴스별) */
+const RATE_WINDOW_MS = 60 * 1000;
+const RATE_LIMIT_PER_VISITOR = 120;
+const RATE_LIMIT_PER_IP = 300;
+const RATE_MAP_MAX_KEYS = 5000;
+const rateVisitorBuckets = new Map();
+const rateIpBuckets = new Map();
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /* 줄바꿈(\n)·탭 제외한 제어문자와 보이지 않는 문자(ZW/BiDi/BOM) */
@@ -319,6 +333,77 @@ async function applyUsageSession(ctx, payload, userId) {
 }
 
 /* ------------------------------------------------------------------ */
+/* 레이트 리밋 (v4.6.9 · 인메모리, 서버리스 인스턴스별)                  */
+/* ------------------------------------------------------------------ */
+
+function sha256Hex(value) {
+  return crypto.createHash('sha256').update(String(value), 'utf8').digest('hex');
+}
+
+/* IP는 x-forwarded-for 첫 값(없으면 x-real-ip·socket). 원문은 저장·로그하지 않는다(해시만). */
+function getClientIp(req) {
+  const xff = readHeader(req, 'x-forwarded-for');
+  if (xff) {
+    const first = xff.split(',')[0].trim();
+    if (first) return first;
+  }
+  const realIp = readHeader(req, 'x-real-ip').trim();
+  if (realIp) return realIp;
+  const socketIp = req && req.socket && typeof req.socket.remoteAddress === 'string' ? req.socket.remoteAddress : '';
+  return socketIp || 'unknown';
+}
+
+function pruneWindowMap(map, nowMs) {
+  for (const [key, entry] of map) {
+    if (!entry || nowMs - entry.windowStart >= RATE_WINDOW_MS) map.delete(key);
+  }
+}
+
+function ensureRateCapacity(map, nowMs) {
+  if (map.size < RATE_MAP_MAX_KEYS) return;
+  pruneWindowMap(map, nowMs);
+  while (map.size >= RATE_MAP_MAX_KEYS) {
+    const oldestKey = map.keys().next().value;
+    map.delete(oldestKey);
+  }
+}
+
+/* 60초 고정 창 카운터. 한도 초과 시 { allowed:false, retryAfter: 남은 초 } */
+function takeToken(map, key, limit, nowMs) {
+  const windowStart = Math.floor(nowMs / RATE_WINDOW_MS) * RATE_WINDOW_MS;
+  let entry = map.get(key);
+  if (!entry || entry.windowStart !== windowStart) {
+    if (!entry) ensureRateCapacity(map, nowMs);
+    entry = { windowStart, count: 0 };
+  }
+  if (entry.count >= limit) {
+    map.set(key, entry);
+    const retryAfter = Math.max(1, Math.ceil((windowStart + RATE_WINDOW_MS - nowMs) / 1000));
+    return { allowed: false, retryAfter };
+  }
+  entry.count += 1;
+  map.set(key, entry);
+  return { allowed: true, retryAfter: 0 };
+}
+
+function checkRateLimit(req, deviceId, nowMs) {
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const ipHash = sha256Hex(getClientIp(req));
+  const ipRes = takeToken(rateIpBuckets, 'ip:' + ipHash, RATE_LIMIT_PER_IP, now);
+  if (!ipRes.allowed) return ipRes;
+  const sanitizedDevice = typeof deviceId === 'string' ? deviceId : '';
+  const visitorKey = sanitizedDevice
+    ? 'v:' + sha256Hex(getClientIp(req) + '|' + sanitizedDevice)
+    : 'v:' + ipHash;
+  return takeToken(rateVisitorBuckets, visitorKey, RATE_LIMIT_PER_VISITOR, now);
+}
+
+function resetRateLimitState() {
+  rateVisitorBuckets.clear();
+  rateIpBuckets.clear();
+}
+
+/* ------------------------------------------------------------------ */
 /* 핸들러                                                              */
 /* ------------------------------------------------------------------ */
 
@@ -390,6 +475,15 @@ async function handler(req, res) {
     authApiKey: process.env.SUPABASE_ANON_KEY || serviceRoleKey
   };
 
+  /* 레이트 리밋: 방문자(ip+device_id 해시) 120회/60초 · IP 전체 300회/60초 */
+  const rate = checkRateLimit(req, payload.device_id, Date.now());
+  if (!rate.allowed) {
+    res.setHeader('Retry-After', String(rate.retryAfter));
+    res.setHeader('Cache-Control', 'no-store');
+    sendError(res, 429, 'rate_limited');
+    return;
+  }
+
   const userId = await resolveUserId(req, ctx);
 
   try {
@@ -410,6 +504,10 @@ module.exports._internal = {
   MAX_DELTA_SEC,
   MAX_SESSION_SEC,
   MAX_DEVICE_ID_LEN,
+  RATE_WINDOW_MS,
+  RATE_LIMIT_PER_VISITOR,
+  RATE_LIMIT_PER_IP,
+  RATE_MAP_MAX_KEYS,
   parseUuid,
   parseEvent,
   parseTab,
@@ -418,5 +516,8 @@ module.exports._internal = {
   parsePlatform,
   sanitizeDeviceId,
   extractDurationSec,
-  parsePayload
+  parsePayload,
+  getClientIp,
+  checkRateLimit,
+  resetRateLimitState
 };

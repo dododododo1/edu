@@ -35,6 +35,12 @@
 <body class="tab-home">
   <a class="skip-link" href="#view">본문으로 바로가기</a>
 
+  <!-- v4.6.9 · 카톡·네이버 등 인앱 브라우저일 때만 JS가 표시하는 1줄 탈출 안내 (일반 브라우저·설치 앱은 숨김) -->
+  <div class="inapp-bar" id="inappBar" hidden>
+    <span class="inapp-bar-text">크롬/사파리로 열면 로그인이 더 잘 유지돼요</span>
+    <button type="button" class="inapp-bar-btn" data-action="inapp-open-external">외부 브라우저로 열기</button>
+  </div>
+
   <div class="app" id="app">
     <header class="appbar" id="appbar">
       <div class="appbar-inner">

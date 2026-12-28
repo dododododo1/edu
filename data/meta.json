@@ -1,34 +1,34 @@
 {
- "generatedAt": "2026-12-28T02:34:53+09:00",
- "totalPostings": 871,
+ "generatedAt": "2026-12-29T01:22:33+09:00",
+ "totalPostings": 924,
  "byRegion": {
-  "서울": 228,
-  "대전": 145,
-  "광주": 16,
+  "서울": 240,
   "세종": 8,
-  "경기": 289,
-  "인천": 89,
-  "부산": 76,
-  "대구": 20
+  "대전": 128,
+  "광주": 15,
+  "부산": 108,
+  "경기": 309,
+  "인천": 102,
+  "대구": 14
  },
  "byType": {
-  "기간제교원": 247,
-  "시간강사": 75,
-  "늘봄·맞춤형": 89,
-  "방과후": 235,
-  "돌봄": 110,
-  "협력강사": 11,
-  "동아리·자유학기": 36,
-  "유치원특성화": 64,
-  "기타": 4
+  "기간제교원": 359,
+  "방과후": 197,
+  "시간강사": 94,
+  "돌봄": 80,
+  "늘봄·맞춤형": 75,
+  "유치원특성화": 72,
+  "협력강사": 10,
+  "동아리·자유학기": 32,
+  "기타": 5
  },
  "byScheduleConfidence": {
-  "high": 78,
-  "low": 234,
-  "none": 462,
-  "medium": 97
+  "none": 508,
+  "low": 281,
+  "medium": 65,
+  "high": 70
  },
- "detailParsed": 713,
+ "detailParsed": 802,
  "schoolMetrics": {
   "schoolsWithMetrics": 6467,
   "totalSchools": 6481
@@ -40,7 +40,7 @@
    "kind": "html_post",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-28T02:18:49+09:00"
+   "last_ok_at": "2026-12-29T01:22:33+09:00"
   },
   {
    "code": "dju_as",
@@ -48,7 +48,7 @@
    "kind": "html_get",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-28T02:21:12+09:00"
+   "last_ok_at": "2026-12-29T01:22:33+09:00"
   },
   {
    "code": "dju_web",
@@ -56,7 +56,7 @@
    "kind": "html_get",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-28T02:27:54+09:00"
+   "last_ok_at": "2026-12-29T01:22:33+09:00"
   },
   {
    "code": "gju_web",
@@ -64,7 +64,7 @@
    "kind": "html_get",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-28T02:21:48+09:00"
+   "last_ok_at": "2026-12-29T01:22:33+09:00"
   },
   {
    "code": "goe_web_A",
@@ -72,7 +72,7 @@
    "kind": "html_post",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-28T02:10:46+09:00"
+   "last_ok_at": "2026-12-29T01:22:33+09:00"
   },
   {
    "code": "goe_web_B",
@@ -80,7 +80,7 @@
    "kind": "html_post",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-28T02:10:46+09:00"
+   "last_ok_at": "2026-12-29T01:22:33+09:00"
   },
   {
    "code": "goe_web_C",
@@ -88,7 +88,7 @@
    "kind": "html_post",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-28T02:10:46+09:00"
+   "last_ok_at": "2026-12-29T01:22:33+09:00"
   },
   {
    "code": "goe_web_F",
@@ -96,7 +96,7 @@
    "kind": "html_post",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-28T02:10:46+09:00"
+   "last_ok_at": "2026-12-29T01:22:33+09:00"
   },
   {
    "code": "ice_after",
@@ -104,7 +104,7 @@
    "kind": "html_get",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-28T02:14:00+09:00"
+   "last_ok_at": "2026-12-29T01:22:33+09:00"
   },
   {
    "code": "ice_main",
@@ -112,7 +112,7 @@
    "kind": "html_get",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-28T02:13:31+09:00"
+   "last_ok_at": "2026-12-29T01:22:33+09:00"
   },
   {
    "code": "pus_web",
@@ -120,7 +120,7 @@
    "kind": "html_get",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-28T02:17:50+09:00"
+   "last_ok_at": "2026-12-29T01:22:33+09:00"
   },
   {
    "code": "sej_web",
@@ -128,7 +128,7 @@
    "kind": "html_get",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-28T02:23:20+09:00"
+   "last_ok_at": "2026-12-29T01:22:33+09:00"
   },
   {
    "code": "sen_api",
@@ -136,7 +136,7 @@
    "kind": "api",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-28T02:10:45+09:00"
+   "last_ok_at": "2026-12-29T01:22:33+09:00"
   },
   {
    "code": "sen_web",
@@ -144,7 +144,7 @@
    "kind": "html_get",
    "enabled": 1,
    "disabled_reason": null,
-   "last_ok_at": "2026-12-28T02:10:45+09:00"
+   "last_ok_at": "2026-12-29T01:22:33+09:00"
   },
   {
    "code": "use_web",
@@ -157,83 +157,83 @@
  ],
  "recentRuns": [
   {
-   "source_code": "dju_web",
+   "source_code": "sen_api",
    "status": "ok",
-   "items_seen": 200,
-   "items_new": 2,
-   "items_updated": 138,
+   "items_seen": 407,
+   "items_new": 67,
+   "items_updated": 0,
    "items_failed": 0,
-   "finished_at": "2026-12-28T02:27:54+09:00",
+   "finished_at": "2026-12-29T01:22:17+09:00",
    "error_message": null
   },
   {
-   "source_code": "sej_web",
+   "source_code": "sen_web",
    "status": "ok",
-   "items_seen": 30,
+   "items_seen": 1,
    "items_new": 0,
-   "items_updated": 12,
+   "items_updated": 0,
    "items_failed": 0,
-   "finished_at": "2026-12-28T02:23:20+09:00",
+   "finished_at": "2026-12-29T01:22:17+09:00",
    "error_message": null
   },
   {
-   "source_code": "gju_web",
+   "source_code": "goe_web_B",
    "status": "ok",
-   "items_seen": 80,
-   "items_new": 0,
-   "items_updated": 50,
+   "items_seen": 146,
+   "items_new": 38,
+   "items_updated": 0,
    "items_failed": 0,
-   "finished_at": "2026-12-28T02:21:48+09:00",
+   "finished_at": "2026-12-29T01:22:17+09:00",
    "error_message": null
   },
   {
-   "source_code": "dju_as",
+   "source_code": "goe_web_A",
    "status": "ok",
-   "items_seen": 200,
-   "items_new": 0,
-   "items_updated": 83,
+   "items_seen": 179,
+   "items_new": 106,
+   "items_updated": 0,
    "items_failed": 0,
-   "finished_at": "2026-12-28T02:21:12+09:00",
+   "finished_at": "2026-12-29T01:22:17+09:00",
    "error_message": null
   },
   {
-   "source_code": "dgu_web",
+   "source_code": "goe_web_C",
    "status": "ok",
-   "items_seen": 250,
-   "items_new": 0,
-   "items_updated": 20,
+   "items_seen": 132,
+   "items_new": 1,
+   "items_updated": 0,
    "items_failed": 0,
-   "finished_at": "2026-12-28T02:18:49+09:00",
+   "finished_at": "2026-12-29T01:22:17+09:00",
    "error_message": null
   },
   {
-   "source_code": "pus_web",
+   "source_code": "goe_web_F",
    "status": "ok",
-   "items_seen": 350,
+   "items_seen": 50,
    "items_new": 0,
-   "items_updated": 196,
+   "items_updated": 0,
    "items_failed": 0,
-   "finished_at": "2026-12-28T02:17:50+09:00",
-   "error_message": null
-  },
-  {
-   "source_code": "ice_after",
-   "status": "ok",
-   "items_seen": 60,
-   "items_new": 0,
-   "items_updated": 19,
-   "items_failed": 0,
-   "finished_at": "2026-12-28T02:14:00+09:00",
+   "finished_at": "2026-12-29T01:22:17+09:00",
    "error_message": null
   },
   {
    "source_code": "ice_main",
    "status": "ok",
    "items_seen": 80,
-   "items_new": 3,
-   "items_updated": 71,
+   "items_new": 37,
+   "items_updated": 0,
    "items_failed": 0,
-   "finished_at": "2026-12-28T02:13:31+09:00",
+   "finished_at": "2026-12-29T01:22:17+09:00",
+   "error_message": null
+  },
+  {
+   "source_code": "ice_after",
+   "status": "ok",
+   "items_seen": 60,
+   "items_new": 1,
+   "items_updated": 0,
+   "items_failed": 0,
+   "finished_at": "2026-12-29T01:22:17+09:00",
    "error_message": null
   }
  ],
@@ -256,7 +256,7 @@
  },
  "subjectGroupsFile": "subject-groups.json",
  "subjectGroupsVersion": "1.0.0",
- "subjectGroupsMatched": 654,
+ "subjectGroupsMatched": 673,
  "exports": [
   "postings.json",
   "schools.json",
@@ -264,7 +264,7 @@
   "subject-groups.json"
  ],
  "dataFix": {
-  "note": "v4.1.2 데이터 감사 보정 (goe 마감시각 196건, 학교매칭 6건, 복합공고 5교 11건); 2026-12-24 교원 결원 대체 시간강사 공고 10건 기본 숨김, 특수학급/키워드 오분류 과목태그 10건 정리; 2026-12-24 비강사 직종 공고(급식·조리·행정·보건·사서·자원봉사·지원인력 등) 39건 데이터에서 삭제; 2026-12-24 기본 숨김(hiddenByDefault) 안의 비강사 직종 공고(조리·급식·영양, 행정·실무사·시설관리, 배움터지킴이·미화·통학, 상담·보건·사서·응급위기대응관·봉사·보조인력, 교원 결원 대체) 158건 데이터에서 삭제; 2026-12-27 전국 즉시 재수집: 비강사 직종 신규 14건 추가 제외(급식·조리, 행정·사무·실무사, 사서·상담사·보건지원, 보조·지원인력, 업무지원) — 누적 211건 제외 유지; 재수집으로 비워진 첨부 보강 시간표 32건·강사료 75건 복원, 학교알리미 지표 6467교 복원; 2026-12-27 데이터 품질 보정: 유치원 공고(병설유치원 포함) 초/중/고 지표 오매칭 46건 schoolId 제거(level 유치원, 표시 기관명 병설유치원명으로 정정), 제목·본문 기준 학교 재매칭 21건(제목 학교 우선 5건 + 본문 학교명 부착 16건), 병설유치원 제목 붙여쓰기 6건(앱 제목 기반 초등 지표 재매칭 방지), 제목 끝 '공고'를 고등학교로 오인한 school_level 27건 정정; 강사료 목록번호·문단형 payText 정제 72건, placeholder('시급'·'월급') → 금액 미기재(null) 272건, 연봉·월급여·최저시급 단위 분리 3건; 중복 일정 블록 11행(5건) 제거; 2026-12-28 자동 재수집: 마감 지난 공고 58건 제외·신규 14건 반영; 비강사 보조교사 1건(sen_api_116980) 추가 제외 — 누적 212건 제외 유지; 재수집으로 되돌아간 12-27 품질 보정 재적용(병설유치원 제목 붙여쓰기 6건, 본문 학교명 부착 1건), 첨부 보강 강사료 70건·레벨 4건·괄호 깨진 강사료 표기 5건 복원, 학교알리미 지표 6467교 유지",
-  "fixedAt": "2026-12-28T02:34:53+09:00"
+  "note": "v4.1.2 데이터 감사 보정 (goe 마감시각 196건, 학교매칭 6건, 복합공고 5교 11건); 2026-12-24 교원 결원 대체 시간강사 공고 10건 기본 숨김, 특수학급/키워드 오분류 과목태그 10건 정리; 2026-12-24 비강사 직종 공고(급식·조리·행정·보건·사서·자원봉사·지원인력 등) 39건 데이터에서 삭제; 2026-12-24 기본 숨김(hiddenByDefault) 안의 비강사 직종 공고(조리·급식·영양, 행정·실무사·시설관리, 배움터지킴이·미화·통학, 상담·보건·사서·응급위기대응관·봉사·보조인력, 교원 결원 대체) 158건 데이터에서 삭제; 2026-12-27 전국 즉시 재수집: 비강사 직종 신규 14건 추가 제외(급식·조리, 행정·사무·실무사, 사서·상담사·보건지원, 보조·지원인력, 업무지원) — 누적 211건 제외 유지; 재수집으로 비워진 첨부 보강 시간표 32건·강사료 75건 복원, 학교알리미 지표 6467교 복원; 2026-12-27 데이터 품질 보정: 유치원 공고(병설유치원 포함) 초/중/고 지표 오매칭 46건 schoolId 제거(level 유치원, 표시 기관명 병설유치원명으로 정정), 제목·본문 기준 학교 재매칭 21건(제목 학교 우선 5건 + 본문 학교명 부착 16건), 병설유치원 제목 붙여쓰기 6건(앱 제목 기반 초등 지표 재매칭 방지), 제목 끝 '공고'를 고등학교로 오인한 school_level 27건 정정; 강사료 목록번호·문단형 payText 정제 72건, placeholder('시급'·'월급') → 금액 미기재(null) 272건, 연봉·월급여·최저시급 단위 분리 3건; 중복 일정 블록 11행(5건) 제거; 2026-12-28 자동 재수집: 마감 지난 공고 58건 제외·신규 14건 반영; 비강사 보조교사 1건(sen_api_116980) 추가 제외 — 누적 212건 제외 유지; 재수집으로 되돌아간 12-27 품질 보정 재적용(병설유치원 제목 붙여쓰기 6건, 본문 학교명 부착 1건), 첨부 보강 강사료 70건·레벨 4건·괄호 깨진 강사료 표기 5건 복원, 학교알리미 지표 6467교 유지; 2026-12-29 수동 즉시 취합: 마감 지난 공고 292건 제외·신규 345건 반영(활성 14개 소스 전부 성공, 울산 use_web WAF 차단 유지)",
+  "fixedAt": "2026-12-29T01:22:33+09:00"
  }
 }

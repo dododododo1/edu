@@ -3470,3 +3470,113 @@ body.tab-home .main { padding: 0 16px 10px; }
   .tt.tt-example:not(.tt-wide) .tt-ev .tt-ev-school { font-size: 11px; letter-spacing: -.06em; }
   .tt.tt-example:not(.tt-wide) .tt-ev .tt-ev-subject { font-size: 10px; }
 }
+
+/* ==========================================================================
+   v4.6.9 · 인앱 탈출 1줄 바 · 날짜 옆 D-day 배지 · 겹침 1줄 · 저장 상태 알약
+            · 마감 정리 · 잠긴 미리보기 카드 · 주간 공유 1줄 · 공고 오류 제보
+   ========================================================================== */
+
+/* 인앱 브라우저(카톡·네이버·인스타·페북)에서만 보이는 1줄 탈출 안내 바 */
+.inapp-bar {
+  position: sticky; top: 0; z-index: 70;
+  max-width: 540px; margin: 0 auto;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 5px 10px;
+  background: #fff7e6; border-bottom: 1px solid #ffe0a3;
+  color: #7a4a00; font-size: 11px; font-weight: 700; line-height: 1.25; letter-spacing: -.01em;
+}
+.inapp-bar[hidden] { display: none; }
+.inapp-bar-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inapp-bar-btn {
+  flex: none; min-height: 28px; padding: 3px 9px; border-radius: 999px;
+  border: 1px solid #efb43a; background: #fff; color: #7a4a00;
+  font-family: inherit; font-size: 11px; font-weight: 800; line-height: 1.2;
+  white-space: nowrap; cursor: pointer;
+}
+.inapp-bar-btn:active { background: #fff1d6; }
+body.has-inapp-bar .appbar { top: var(--inapp-h, 37px); }
+@media (max-width: 370px) {
+  .inapp-bar { font-size: 10px; padding: 5px 6px; gap: 4px; }
+  .inapp-bar-btn { font-size: 10px; padding: 3px 7px; min-height: 26px; }
+}
+
+/* 카드 캡션(날짜) 옆 컴팩트 D-day 배지 */
+.card-caption .ddl,
+.rec-deadline .ddl {
+  font-size: 11px; padding: 2px 6px; border-radius: 6px;
+  vertical-align: middle; letter-spacing: -.01em;
+}
+.card-caption .ddl { margin-left: 2px; }
+
+/* 카드에서 내 캘린더와 겹칠 때: 겹치는 내 수업 + 시간 1줄 */
+.card-conflict-line {
+  display: flex; align-items: flex-start; gap: 5px;
+  margin-top: 8px; font-size: 12.5px; font-weight: 700; line-height: 1.35;
+  color: var(--danger-dark); letter-spacing: -.01em; word-break: keep-all; overflow-wrap: anywhere;
+}
+.card-conflict-line svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+.card-conflict-line b { font-weight: 800; }
+
+/* 저장 탭 카드 — 지원 상태 알약 1개 (관심 / 지원 예정 / 지원 완료 / 결과 대기) */
+.scrap-status-row {
+  display: flex; justify-content: flex-end;
+  margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line);
+}
+.scrap-status-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  min-height: 34px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid var(--line-strong); background: #fff;
+  font-family: inherit; font-size: 12.5px; font-weight: 800; line-height: 1.2;
+  color: var(--muted); cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.scrap-status-pill .ssp-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.scrap-status-pill.is-interest { color: #475569; }
+.scrap-status-pill.is-planned { border-color: #bfdbfe; background: #eff6ff; color: #1d4ed8; }
+.scrap-status-pill.is-applied { border-color: #a7f3d0; background: #ecfdf5; color: #047857; }
+.scrap-status-pill.is-result { border-color: #fcd34d; background: #fffbeb; color: #b45309; }
+.scrap-status-pill:active { transform: scale(.97); }
+
+/* 저장 탭 마감 정리 버튼 */
+.scrap-clean-btn { min-height: 34px; padding: 0 10px; font-size: 12px; color: var(--danger-dark); border-color: #f3c9c9; background: #fff7f7; }
+
+/* 잠긴 미리보기 카드 — 흐림 대신 지역 · 과목 · 마감일만 까끔하게 1줄 */
+.invite-preview-tail .invite-blur-stack.invite-locked-list {
+  display: flex; flex-direction: column; gap: 8px;
+  max-height: none; overflow: visible;
+  filter: none; opacity: 1;
+  -webkit-mask-image: none; mask-image: none;
+}
+.invite-locked-card {
+  display: flex; align-items: center; gap: 8px;
+  padding: 11px 13px; border-radius: 14px;
+  border: 1px dashed var(--line-strong); background: #f8fafc;
+  box-shadow: none; pointer-events: none; user-select: none;
+}
+.invite-locked-badge { flex: none; font-size: 12px; line-height: 1; opacity: .85; }
+.invite-locked-line {
+  flex: 1 1 auto; min-width: 0;
+  font-size: 13px; font-weight: 700; color: var(--ink-2); letter-spacing: -.01em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.invite-preview-tail .invite-lock-card {
+  position: static; transform: none; max-width: none;
+  margin: 8px 0 0; box-shadow: 0 8px 22px rgba(30, 64, 175, .12);
+}
+
+/* 설정 > 내 초대권 — 주간 공유 1줄 (백엔드 주간 필드가 있을 때만 렌더됨) */
+.invite-weekly-line {
+  margin: 6px 0 2px; padding: 8px 11px; border-radius: 12px;
+  background: #eef6ff; border: 1px solid #cfe3fb;
+  font-size: 12.5px; font-weight: 700; color: #12335f; letter-spacing: -.01em;
+}
+.invite-weekly-line b { font-weight: 800; color: #1d4ed8; }
+
+/* 공고 상세 맨 아래 오류 제보 링크 + 최소 제보 시트 */
+.detail-report-row { display: flex; justify-content: center; margin: 14px 0 4px; }
+.detail-report-link {
+  background: none; border: none; padding: 6px 8px;
+  font-size: 12px; font-weight: 600; color: var(--muted-2);
+  text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+}
+.pr-id { margin: 0 0 10px; font-size: 12px; font-weight: 600; color: var(--muted-2); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.pr-textarea { min-height: 78px; resize: vertical; }

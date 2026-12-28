@@ -60,7 +60,16 @@ const CORS_HEADERS = {
 };
 
 const TAGS = ['notice', 'qna', 'sub', 'free'];
-const ACTIONS = ['post', 'comment', 'delete_post', 'delete_comment'];
+const ACTIONS = ['post', 'comment', 'delete_post', 'delete_comment', 'update_post', 'report', 'resolve_report'];
+const REPORT_TARGET_TYPES = ['post', 'comment'];
+const REPORT_REASONS = ['spam', 'abuse', 'privacy', 'wrong_info', 'other'];
+const REPORT_STATUSES = ['open', 'resolved', 'dismissed'];
+const REPORT_DETAIL_MAX = 500;
+const RESOLUTION_NOTE_MAX = 300;
+const ADMIN_QUERY_Q_MAX = 40;
+const OWNER_INVITE_CODE = 'C6N26QL3';
+const REPORT_COLUMNS =
+  'id,created_at,target_type,post_id,comment_id,reporter_id,reporter_nickname,reason,detail,status,resolved_at,resolved_by,resolution_note';
 
 const DEFAULT_LIMIT = 30;
 const MAX_LIMIT = 50;
@@ -369,6 +378,30 @@ function toPublicComment(row, viewerUid) {
   };
 }
 
+/* 신고 응답: 신고자 정보(reporter_id·reporter_nickname)는 넣지 않는다. */
+function toPublicReport(row) {
+  const r = row || {};
+  return {
+    id: r.id,
+    target_type: r.target_type,
+    target_id: r.target_type === 'comment' ? r.comment_id : r.post_id,
+    post_id: r.post_id,
+    reason: r.reason,
+    detail: r.detail || '',
+    status: r.status || 'open',
+    created_at: r.created_at
+  };
+}
+
+/* 관리자 글 목록 응답: 공개 Post + is_deleted + report_count */
+function toAdminPost(row, reportCount) {
+  const r = row || {};
+  return Object.assign(toPublicPost(r, null), {
+    is_deleted: r.is_deleted === true,
+    report_count: toInt(reportCount)
+  });
+}
+
 function parseTotalFromContentRange(value) {
   if (typeof value !== 'string') return null;
   const slash = value.lastIndexOf('/');
@@ -663,8 +696,228 @@ async function fetchCommentsCount(ctx, postId) {
 /* GET                                                                 */
 /* ------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------ */
+/* GET 관리자 조회 (?admin=posts | ?admin=reports)                     */
+/* ------------------------------------------------------------------ */
+
+function isAdminTokenRequest(req, ctx) {
+  const adminToken = readHeader(req, 'x-admin-token').trim();
+  if (adminToken) return matchesAnyToken(adminToken, ctx.adminTokens);
+  const bearer = extractBearer(req);
+  if (bearer) return matchesAnyToken(bearer, ctx.adminTokens);
+  return false;
+}
+
+function sanitizeSearchTerm(value) {
+  if (typeof value !== 'string') return '';
+  let q = value.trim();
+  if (Array.from(q).length > ADMIN_QUERY_Q_MAX) q = Array.from(q).slice(0, ADMIN_QUERY_Q_MAX).join('');
+  /* PostgREST or= 문법 구분자·와일드카드 제거 (부분일치 검색에만 사용) */
+  return q.replace(/[%*,()\\:]/g, ' ').replace(/ {2,}/g, ' ').trim();
+}
+
+async function adminListPosts(res, ctx, query) {
+  let tag = 'all';
+  if (query.tag !== undefined && query.tag !== null && String(query.tag).trim() !== '') {
+    tag = String(query.tag).trim().toLowerCase();
+    if (tag !== 'all' && TAGS.indexOf(tag) === -1) {
+      sendError(res, 400, 'invalid_tag');
+      return;
+    }
+  }
+  const limit = parseQueryInt(query.limit, DEFAULT_LIMIT, 1, MAX_LIMIT);
+  if (limit === null) {
+    sendError(res, 400, 'invalid_limit');
+    return;
+  }
+  const offset = parseQueryInt(query.offset, 0, 0, MAX_OFFSET);
+  if (offset === null) {
+    sendError(res, 400, 'invalid_offset');
+    return;
+  }
+  const rawIncludeDeleted = query.include_deleted;
+  const includeDeleted =
+    rawIncludeDeleted === '1' || rawIncludeDeleted === 'true' || rawIncludeDeleted === 1 || rawIncludeDeleted === true;
+  const q = sanitizeSearchTerm(query.q);
+
+  const filters = [];
+  if (!includeDeleted) filters.push('is_deleted=eq.false');
+  if (tag !== 'all') filters.push('tag=eq.' + tag);
+  if (q) {
+    filters.push(
+      'or=(title.ilike.*' + q + '*,body.ilike.*' + q + '*,author_nickname.ilike.*' + q + '*)'
+    );
+  }
+  const listPath =
+    'board_posts?' + (filters.length ? filters.join('&') + '&' : '') +
+    'select=' + POST_COLUMNS +
+    '&order=is_notice.desc,created_at.desc,id.desc' +
+    '&limit=' + limit + '&offset=' + offset;
+
+  const listRes = await restGetRows(ctx, listPath, { headers: { Prefer: 'count=exact' } });
+  const total = parseTotalFromContentRange(listRes.contentRange);
+
+  /* 열린 신고 건수(게시글별) — board_reports 테이블이 아직 없어도 목록은 그대로 보여 준다 */
+  const reportCountByPost = new Map();
+  const ids = listRes.rows.map((row) => row && row.id).filter(Boolean);
+  if (ids.length > 0) {
+    try {
+      const reportsRes = await restGetRows(
+        ctx,
+        'board_reports?status=eq.open&post_id=in.(' + ids.join(',') + ')&select=post_id&limit=1000'
+      );
+      for (const row of reportsRes.rows) {
+        if (!row || !row.post_id) continue;
+        reportCountByPost.set(row.post_id, (reportCountByPost.get(row.post_id) || 0) + 1);
+      }
+    } catch (error) {
+      /* 신고 테이블 미생성 → report_count 0 */
+    }
+  }
+
+  const posts = listRes.rows.map((row) => toAdminPost(row, reportCountByPost.get(row.id) || 0));
+  const hasMore = total !== null ? offset + posts.length < total : posts.length === limit;
+  res.status(200).json({
+    ok: true,
+    admin: 'posts',
+    limit,
+    offset,
+    total,
+    has_more: hasMore,
+    posts
+  });
+}
+
+async function adminListReports(res, ctx, query) {
+  let status = 'open';
+  if (query.status !== undefined && query.status !== null && String(query.status).trim() !== '') {
+    status = String(query.status).trim().toLowerCase();
+  }
+  if (status !== 'all' && REPORT_STATUSES.indexOf(status) === -1) {
+    sendError(res, 400, 'invalid_status');
+    return;
+  }
+  const limit = parseQueryInt(query.limit, DEFAULT_LIMIT, 1, MAX_LIMIT);
+  if (limit === null) {
+    sendError(res, 400, 'invalid_limit');
+    return;
+  }
+  const offset = parseQueryInt(query.offset, 0, 0, MAX_OFFSET);
+  if (offset === null) {
+    sendError(res, 400, 'invalid_offset');
+    return;
+  }
+
+  const filters = [];
+  if (status !== 'all') filters.push('status=eq.' + status);
+  const listPath =
+    'board_reports?' + (filters.length ? filters.join('&') + '&' : '') +
+    'select=' + REPORT_COLUMNS +
+    '&order=created_at.desc,id.desc' +
+    '&limit=' + limit + '&offset=' + offset;
+
+  const listRes = await restGetRows(ctx, listPath, { headers: { Prefer: 'count=exact' } });
+  const total = parseTotalFromContentRange(listRes.contentRange);
+  const rows = listRes.rows;
+
+  const postIds = Array.from(new Set(rows.map((r) => r && r.post_id).filter(Boolean)));
+  const commentIds = Array.from(
+    new Set(rows.filter((r) => r && r.target_type === 'comment' && r.comment_id).map((r) => r.comment_id))
+  );
+
+  const postMap = new Map();
+  const commentMap = new Map();
+  if (postIds.length > 0) {
+    try {
+      const postRes = await restGetRows(
+        ctx,
+        'board_posts?id=in.(' + postIds.join(',') + ')&select=id,title,body,author_nickname,is_admin,is_deleted&limit=500'
+      );
+      for (const row of postRes.rows) {
+        if (row && row.id) postMap.set(row.id, row);
+      }
+    } catch (error) {
+      /* 대상 글 조회 실패 → target 필드를 빈 값으로 */
+    }
+  }
+  if (commentIds.length > 0) {
+    try {
+      const commentRes = await restGetRows(
+        ctx,
+        'board_comments?id=in.(' + commentIds.join(',') + ')&select=id,post_id,body,author_nickname,is_admin,is_deleted&limit=500'
+      );
+      for (const row of commentRes.rows) {
+        if (row && row.id) commentMap.set(row.id, row);
+      }
+    } catch (error) {
+      /* 대상 댓글 조회 실패 → target 필드를 빈 값으로 */
+    }
+  }
+
+  const reports = rows.map((r) => {
+    const post = postMap.get(r.post_id) || null;
+    const comment = r.target_type === 'comment' ? commentMap.get(r.comment_id) || null : null;
+    const source = r.target_type === 'comment' ? comment : post;
+    const target = {
+      author_nickname: source && source.author_nickname !== undefined ? source.author_nickname : null,
+      is_admin: source ? source.is_admin === true : false,
+      is_deleted: source ? source.is_deleted === true : false,
+      excerpt: source && typeof source.body === 'string' ? makeExcerpt(source.body, 120) : '',
+      post_title: post && typeof post.title === 'string' ? post.title : ''
+    };
+    return {
+      id: r.id,
+      created_at: r.created_at,
+      target_type: r.target_type,
+      target_id: r.target_type === 'comment' ? r.comment_id : r.post_id,
+      post_id: r.post_id,
+      reason: r.reason,
+      detail: r.detail || '',
+      status: r.status,
+      reporter_nickname: r.reporter_nickname || '',
+      resolved_at: r.resolved_at || null,
+      target
+    };
+  });
+
+  const hasMore = total !== null ? offset + reports.length < total : reports.length === limit;
+  res.status(200).json({
+    ok: true,
+    admin: 'reports',
+    limit,
+    offset,
+    total,
+    has_more: hasMore,
+    reports
+  });
+}
+
+async function handleAdminGet(req, res, ctx, query) {
+  if (!isAdminTokenRequest(req, ctx)) {
+    sendError(res, 401, 'unauthorized');
+    return;
+  }
+  const admin = String(query.admin).trim().toLowerCase();
+  if (admin === 'posts') {
+    await adminListPosts(res, ctx, query);
+    return;
+  }
+  if (admin === 'reports') {
+    await adminListReports(res, ctx, query);
+    return;
+  }
+  sendError(res, 400, 'invalid_admin_query');
+}
+
 async function handleGet(req, res, ctx) {
   const query = parseQuery(req);
+
+  /* 관리자 조회(?admin=posts|reports)는 관리자 토큰 필수 */
+  if (query.admin !== undefined && query.admin !== null && String(query.admin).trim() !== '') {
+    await handleAdminGet(req, res, ctx, query);
+    return;
+  }
+
   const viewerUid = await resolveViewerUid(req, ctx);
 
   if (typeof query.post_id === 'string' && query.post_id.trim() !== '') {
@@ -947,6 +1200,255 @@ async function doDeleteComment(ctx, actor, body) {
   };
 }
 
+/* v4.6.9 · 관리자 전용 글 수정(고정 해제·공지 수정). 관리자 토큰만 허용. */
+async function doUpdatePost(ctx, actor, body) {
+  if (actor.type !== 'admin_token') {
+    return { status: 403, body: { ok: false, error: 'admin_only' } };
+  }
+
+  const postId = parseUuid(body.post_id);
+  if (!postId) return { status: 400, body: { ok: false, error: 'invalid_post_id' } };
+
+  const hasIsNotice = body.is_notice !== undefined && body.is_notice !== null;
+  const hasTag = body.tag !== undefined && body.tag !== null && String(body.tag).trim() !== '';
+  const hasTitle = body.title !== undefined && body.title !== null;
+  const hasBody = body.body !== undefined && body.body !== null;
+  if (!hasIsNotice && !hasTag && !hasTitle && !hasBody) {
+    return { status: 400, body: { ok: false, error: 'empty_update' } };
+  }
+
+  const patch = {};
+  if (hasIsNotice) {
+    const value = parseBoolean(body.is_notice, null);
+    if (value === null || value === undefined) {
+      return { status: 400, body: { ok: false, error: 'invalid_is_notice' } };
+    }
+    patch.is_notice = value;
+  }
+  if (hasTag) {
+    const value = parseTag(body.tag, null);
+    if (!value) return { status: 400, body: { ok: false, error: 'invalid_tag' } };
+    patch.tag = value;
+  }
+  if (hasTitle) {
+    const value = sanitizeSingleLine(body.title, LIMITS.title);
+    if (!value) return { status: 400, body: { ok: false, error: 'invalid_title' } };
+    patch.title = value;
+  }
+  if (hasBody) {
+    const value = sanitizeMultiline(body.body, LIMITS.body);
+    if (!value) return { status: 400, body: { ok: false, error: 'invalid_body' } };
+    patch.body = value;
+  }
+
+  const found = await restGetRows(
+    ctx,
+    'board_posts?id=eq.' + postId + '&select=' + POST_COLUMNS + '&limit=1'
+  );
+  if (found.rows.length === 0) {
+    return { status: 404, body: { ok: false, error: 'post_not_found' } };
+  }
+
+  patch.updated_at = new Date().toISOString();
+  const patched = await restPatchRows(ctx, 'board_posts?id=eq.' + postId, patch);
+  const row = patched.length > 0 ? patched[0] : Object.assign({}, found.rows[0], patch);
+  return {
+    status: 200,
+    body: { ok: true, type: 'update_post', post: toPublicPost(row, null) }
+  };
+}
+
+/* v4.6.9 · 회원 신고(소통 게시판). 정회원 JWT 필수(관리자 토큰은 오너 코드의 회원 UID 로 기록). */
+async function doReport(ctx, actor, body) {
+  let reporterId = null;
+  let reporterNickname = actor.nickname;
+  if (actor.type === 'user' && actor.userId) {
+    reporterId = actor.userId;
+  } else if (actor.type === 'admin_token') {
+    /* 관리자 토큰에는 Auth UID가 없어서 오너 초대코드의 user_id 를 신고자 UID 로 쓴다 */
+    let ownerRows;
+    try {
+      ownerRows = await restGetRows(
+        ctx,
+        'invite_codes?code=eq.' + OWNER_INVITE_CODE + '&select=user_id&limit=1'
+      );
+    } catch (error) {
+      ownerRows = { rows: [] };
+    }
+    const ownerUid = ownerRows.rows.length > 0 ? parseUuid(ownerRows.rows[0].user_id) : null;
+    if (!ownerUid) return { status: 401, body: { ok: false, error: 'unauthorized' } };
+    reporterId = ownerUid;
+    reporterNickname = ADMIN_NICKNAME;
+  } else {
+    return { status: 401, body: { ok: false, error: 'unauthorized' } };
+  }
+
+  const targetType = typeof body.target_type === 'string' ? body.target_type.trim().toLowerCase() : '';
+  if (REPORT_TARGET_TYPES.indexOf(targetType) === -1) {
+    return { status: 400, body: { ok: false, error: 'invalid_target_type' } };
+  }
+
+  const targetId = parseUuid(body.target_id);
+  if (!targetId) return { status: 400, body: { ok: false, error: 'invalid_target_id' } };
+
+  const reason = typeof body.reason === 'string' ? body.reason.trim().toLowerCase() : '';
+  if (REPORT_REASONS.indexOf(reason) === -1) {
+    return { status: 400, body: { ok: false, error: 'invalid_reason' } };
+  }
+
+  let detail = '';
+  if (body.detail !== undefined && body.detail !== null) {
+    if (typeof body.detail !== 'string') {
+      return { status: 400, body: { ok: false, error: 'invalid_detail' } };
+    }
+    const cleaned = body.detail.replace(/\r\n?/g, '\n').replace(CONTROL_CHARS, '').trim();
+    if (Array.from(cleaned).length > REPORT_DETAIL_MAX) {
+      return { status: 400, body: { ok: false, error: 'invalid_detail' } };
+    }
+    detail = cleaned;
+  }
+
+  let postId = null;
+  let commentId = null;
+  if (targetType === 'post') {
+    const postRes = await restGetRows(
+      ctx,
+      'board_posts?id=eq.' + targetId + '&select=id,is_deleted&limit=1'
+    );
+    if (postRes.rows.length === 0 || postRes.rows[0].is_deleted === true) {
+      return { status: 404, body: { ok: false, error: 'target_not_found' } };
+    }
+    postId = targetId;
+  } else {
+    const commentRes = await restGetRows(
+      ctx,
+      'board_comments?id=eq.' + targetId + '&select=id,post_id,is_deleted&limit=1'
+    );
+    if (commentRes.rows.length === 0 || commentRes.rows[0].is_deleted === true) {
+      return { status: 404, body: { ok: false, error: 'target_not_found' } };
+    }
+    postId = parseUuid(commentRes.rows[0].post_id);
+    commentId = targetId;
+    if (!postId) return { status: 404, body: { ok: false, error: 'target_not_found' } };
+    const postRes = await restGetRows(
+      ctx,
+      'board_posts?id=eq.' + postId + '&select=id,is_deleted&limit=1'
+    );
+    if (postRes.rows.length === 0 || postRes.rows[0].is_deleted === true) {
+      return { status: 404, body: { ok: false, error: 'target_not_found' } };
+    }
+  }
+
+  /* 같은 회원이 같은 대상에 열린 신고를 다시 하면 새로 만들지 않고 duplicate:true */
+  const dupFilters = [
+    'status=eq.open',
+    'target_type=eq.' + targetType,
+    'post_id=eq.' + postId,
+    'reporter_id=eq.' + encodeURIComponent(reporterId),
+    targetType === 'comment' ? 'comment_id=eq.' + commentId : 'comment_id=is.null'
+  ];
+  const dupRes = await restGetRows(
+    ctx,
+    'board_reports?' + dupFilters.join('&') + '&select=' + REPORT_COLUMNS + '&limit=1'
+  );
+  if (dupRes.rows.length > 0) {
+    return {
+      status: 200,
+      body: { ok: true, type: 'report', duplicate: true, report: toPublicReport(dupRes.rows[0]) }
+    };
+  }
+
+  let inserted;
+  try {
+    inserted = await restInsert(ctx, 'board_reports', {
+      target_type: targetType,
+      post_id: postId,
+      comment_id: commentId,
+      reporter_id: reporterId,
+      reporter_nickname: reporterNickname,
+      reason,
+      detail,
+      status: 'open'
+    });
+  } catch (error) {
+    /* 부분 유니크 인덱스 충돌(동시 신고) → 기존 열린 신고를 돌려준다 */
+    if (error && error.status === 409) {
+      const again = await restGetRows(
+        ctx,
+        'board_reports?' + dupFilters.join('&') + '&select=' + REPORT_COLUMNS + '&limit=1'
+      );
+      if (again.rows.length > 0) {
+        return {
+          status: 200,
+          body: { ok: true, type: 'report', duplicate: true, report: toPublicReport(again.rows[0]) }
+        };
+      }
+    }
+    throw error;
+  }
+
+  return {
+    status: 201,
+    body: { ok: true, type: 'report', report: toPublicReport(inserted) }
+  };
+}
+
+/* v4.6.9 · 관리자 전용 신고 처리(resolve_report) */
+async function doResolveReport(ctx, actor, body) {
+  if (actor.type !== 'admin_token') {
+    return { status: 403, body: { ok: false, error: 'admin_only' } };
+  }
+
+  const reportId = parseUuid(body.report_id);
+  if (!reportId) return { status: 400, body: { ok: false, error: 'invalid_report_id' } };
+
+  const status = typeof body.status === 'string' ? body.status.trim().toLowerCase() : '';
+  if (status !== 'resolved' && status !== 'dismissed') {
+    return { status: 400, body: { ok: false, error: 'invalid_status' } };
+  }
+
+  let note = '';
+  if (body.note !== undefined && body.note !== null) {
+    if (typeof body.note !== 'string') {
+      return { status: 400, body: { ok: false, error: 'invalid_note' } };
+    }
+    note = body.note.replace(/\r\n?/g, '\n').replace(CONTROL_CHARS, '').trim();
+    if (Array.from(note).length > RESOLUTION_NOTE_MAX) {
+      return { status: 400, body: { ok: false, error: 'invalid_note' } };
+    }
+  }
+
+  const found = await restGetRows(
+    ctx,
+    'board_reports?id=eq.' + reportId + '&select=id,status&limit=1'
+  );
+  if (found.rows.length === 0) {
+    return { status: 404, body: { ok: false, error: 'report_not_found' } };
+  }
+
+  const resolvedAt = new Date().toISOString();
+  const patched = await restPatchRows(ctx, 'board_reports?id=eq.' + reportId, {
+    status,
+    resolved_at: resolvedAt,
+    resolved_by: 'admin_token',
+    resolution_note: note
+  });
+  if (patched.length === 0) {
+    return { status: 404, body: { ok: false, error: 'report_not_found' } };
+  }
+
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      type: 'resolve_report',
+      report_id: reportId,
+      status,
+      resolved_at: resolvedAt
+    }
+  };
+}
+
 async function handlePost(req, res, ctx) {
   /* 인증을 본문 검증보다 먼저: 비로그인 POST 는 항상 401 */
   const actor = await resolveActor(req, ctx);
@@ -993,7 +1495,10 @@ async function handlePost(req, res, ctx) {
   if (action === 'post') result = await doCreatePost(ctx, actor, body);
   else if (action === 'comment') result = await doCreateComment(ctx, actor, body);
   else if (action === 'delete_post') result = await doDeletePost(ctx, actor, body);
-  else result = await doDeleteComment(ctx, actor, body);
+  else if (action === 'delete_comment') result = await doDeleteComment(ctx, actor, body);
+  else if (action === 'update_post') result = await doUpdatePost(ctx, actor, body);
+  else if (action === 'report') result = await doReport(ctx, actor, body);
+  else result = await doResolveReport(ctx, actor, body);
 
   if (result.status >= 200 && result.status < 300 && cacheKey) {
     idempotencySet(cacheKey, result);
@@ -1053,9 +1558,12 @@ module.exports._internal = {
   parseUuid,
   parseQueryInt,
   parseClientRequestId,
+  sanitizeSearchTerm,
   makeExcerpt,
   toPublicPost,
   toPublicComment,
+  toPublicReport,
+  toAdminPost,
   parseTotalFromContentRange,
   constantTimeEqual,
   idempotencyStore,

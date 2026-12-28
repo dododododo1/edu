@@ -289,6 +289,126 @@
     .usebox { padding: 9px 4px; }
     .usebox .val { font-size: 17px; }
   }
+
+  /* ── v4.6.9 추가: 주간 공유왕 토글 · 검색/필터/CSV 바 · 전체 승인 · 접힘 관리 패널 ── */
+  .rank-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .seg { display: inline-flex; background: #e6edf5; border-radius: 999px; padding: 3px; gap: 2px; }
+  .seg-btn {
+    border: none; background: transparent; border-radius: 999px; min-height: 32px; padding: 0 13px;
+    font-family: inherit; font-size: 12.5px; font-weight: 700; color: #64748b; cursor: pointer; white-space: nowrap;
+  }
+  .seg-btn.is-active { background: #fff; color: var(--text); box-shadow: 0 1px 3px rgba(15,23,42,.12); font-weight: 800; }
+  .rank-window { font-size: 11.5px; font-weight: 700; color: var(--muted); overflow-wrap: anywhere; text-align: right; }
+  .rank-week-range { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; font-size: 11.5px; font-weight: 700; color: #475569; }
+  .rank-week-range[hidden] { display: none; }
+  .rank-week-range label { display: inline-flex; align-items: center; gap: 4px; }
+  .fb-date {
+    height: 34px; padding: 0 6px; border: 1px solid var(--line); border-radius: 9px;
+    font-family: inherit; font-size: 11.5px; font-weight: 700; color: var(--text); background: #fff; min-width: 0;
+  }
+  .wr-tilde { color: var(--muted); }
+  .rank-week-actions { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+  .rank-week-actions[hidden] { display: none; }
+  .king90-btn {
+    min-height: 36px; padding: 0 13px; border-radius: 10px; border: 1px solid #fcd34d;
+    background: #fffbeb; color: #b45309; font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap;
+  }
+  .king90-btn:disabled { opacity: .55; cursor: default; }
+  .rank-tie { margin-top: 3px; font-size: 10.5px; font-weight: 700; color: #64748b; overflow-wrap: anywhere; }
+  .rank-opened { margin-top: 3px; font-size: 10.5px; color: var(--muted); overflow-wrap: anywhere; }
+  .rank-week-note { font-size: 12px; color: var(--muted); padding: 4px 2px; line-height: 1.5; word-break: keep-all; }
+  .pending-head-right { display: flex; align-items: center; gap: 6px; flex: none; }
+  .approve-all-btn {
+    min-height: 36px; padding: 0 11px; border-radius: 10px; border: 1px solid var(--blue);
+    background: var(--blue); color: #fff; font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap;
+  }
+  .approve-all-btn[hidden] { display: none; }
+  .approve-all-btn:disabled { opacity: .6; cursor: default; }
+  .filter-bar {
+    display: flex; align-items: center; gap: 4px; margin-bottom: 12px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px;
+  }
+  .fb-input {
+    flex: 1 1 70px; min-width: 0; height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: 9px;
+    font-family: inherit; font-size: 12px; color: var(--text); background: #fff; outline: none;
+  }
+  .fb-input:focus { border-color: var(--blue); }
+  .fb-select {
+    flex: 0 0 auto; height: 36px; padding: 0 4px; border: 1px solid var(--line); border-radius: 9px;
+    font-family: inherit; font-size: 11.5px; font-weight: 700; color: #334155; background: #fff; outline: none;
+  }
+  .fb-csv {
+    flex: 0 0 auto; height: 36px; padding: 0 9px; border: 1px solid var(--line); border-radius: 9px;
+    background: #f8fafc; color: #1d4ed8; font-family: inherit; font-size: 11.5px; font-weight: 800; cursor: pointer; white-space: nowrap;
+  }
+  .fb-csv:active { background: #eff6ff; }
+  @media (max-width: 370px) {
+    .filter-bar { gap: 3px; padding: 5px; }
+    .fb-input { padding: 0 6px; font-size: 11.5px; }
+    .fb-select { font-size: 11px; }
+    .fb-csv { padding: 0 7px; font-size: 11px; }
+  }
+  .acc-card { padding: 4px 0; }
+  .acc { border-bottom: 1px solid var(--line); }
+  .acc:last-child { border-bottom: none; }
+  .acc-sum {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    min-height: 48px; padding: 0 14px; cursor: pointer; list-style: none;
+    font-size: 13.5px; font-weight: 800; color: var(--text);
+  }
+  .acc-sum::-webkit-details-marker { display: none; }
+  .acc-sum .acc-chev { color: var(--muted); font-size: 12px; transition: transform .15s; }
+  .acc[open] .acc-sum .acc-chev { transform: rotate(180deg); }
+  .acc-body { padding: 2px 14px 14px; }
+  .acc-note { font-size: 11.5px; color: var(--muted); line-height: 1.5; margin-bottom: 8px; overflow-wrap: anywhere; word-break: keep-all; }
+  .acc-empty { font-size: 12px; color: var(--muted); background: #f8fafc; border: 1px dashed var(--line); border-radius: 10px; padding: 10px 11px; line-height: 1.5; overflow-wrap: anywhere; word-break: keep-all; }
+  .acc-list { display: flex; flex-direction: column; gap: 7px; margin-top: 8px; }
+  .ba-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .ba-input {
+    width: 100%; min-height: 38px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 9px;
+    font-family: inherit; font-size: 12.5px; color: var(--text); background: #fff; outline: none; margin-bottom: 6px;
+  }
+  textarea.ba-input { resize: vertical; line-height: 1.45; }
+  .ba-input:focus { border-color: var(--blue); }
+  .ba-row .ba-input { margin-bottom: 0; flex: 1 1 auto; min-width: 0; }
+  .ba-check { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: #334155; white-space: nowrap; }
+  .ba-submit { width: 100%; }
+  .ba-err, .acc-err {
+    display: none; margin: 6px 0 8px; font-size: 11.5px; font-weight: 700; color: #991b1b;
+    background: #fef2f2; border: 1px solid #fecaca; border-radius: 9px; padding: 8px 10px; overflow-wrap: anywhere;
+  }
+  .ba-err.show, .acc-err.show { display: block; }
+  .btn-mini {
+    min-height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: #fff;
+    font-family: inherit; font-size: 11.5px; font-weight: 700; color: #334155; cursor: pointer; margin-bottom: 8px; white-space: nowrap;
+  }
+  .ba-post { display: flex; align-items: flex-start; gap: 8px; padding: 9px 10px; border-radius: 11px; background: #f4f7fc; }
+  .ba-post.is-notice { background: #fffbeb; border: 1px solid #fde68a; }
+  .ba-post-main { flex: 1 1 auto; min-width: 0; }
+  .ba-post-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 2px; }
+  .ba-post-time { font-size: 10.5px; color: var(--muted); font-weight: 600; }
+  .ba-post-title { font-size: 13px; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; }
+  .ba-post-meta { font-size: 11px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+  .ba-del-btn {
+    flex: 0 0 auto; min-height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid #fecaca;
+    background: #fff; color: #b91c1c; font-family: inherit; font-size: 11.5px; font-weight: 800; cursor: pointer;
+  }
+  .acc-field { display: block; margin-bottom: 6px; }
+  .acc-field > span { display: block; font-size: 11.5px; font-weight: 700; color: #475569; margin-bottom: 3px; }
+  .acc-field .ba-input { margin-bottom: 0; }
+  .acc-kv { font-size: 12px; color: #334155; line-height: 1.55; overflow-wrap: anywhere; word-break: keep-all; }
+  .acc-kv b { color: var(--text); font-weight: 800; }
+  .acc-log { padding: 9px 10px; border-radius: 11px; background: #f4f7fc; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; word-break: keep-all; }
+  .acc-log-top { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-bottom: 2px; }
+  .acc-log-time { font-size: 10.5px; color: var(--muted); font-weight: 600; }
+  .acc-log-code { font-size: 11px; font-weight: 800; color: #b45309; }
+  .acc-log-msg { color: #334155; }
+  .acc-sec-title { font-size: 12px; font-weight: 800; color: #334155; margin: 10px 0 6px; }
+  .acc-sec-title:first-child { margin-top: 0; }
+  .acc-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .acc-chip { font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: #f4f7fc; border: 1px solid var(--line); color: #334155; overflow-wrap: anywhere; }
+  .acc-chip.bad { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+  .acc-chip.ok { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
 </style>
 </head>
 <body>
@@ -377,18 +497,50 @@
     <div id="usageBody"><div class="uempty">사용 현황을 불러오는 중...</div></div>
   </div>
 
+  <div class="filter-bar" id="adminFilterBar" role="search" aria-label="회원 검색·필터·CSV">
+    <input type="search" class="fb-input" id="fbQuery" placeholder="닉네임·코드 검색" autocomplete="off" aria-label="닉네임·코드 검색">
+    <select class="fb-select" id="fbStatus" aria-label="상태 필터">
+      <option value="all">전체</option>
+      <option value="member">정회원</option>
+      <option value="pending">대기</option>
+      <option value="unlimited">무제한</option>
+    </select>
+    <select class="fb-select" id="fbSort" aria-label="정렬">
+      <option value="default">기본</option>
+      <option value="name">이름순</option>
+      <option value="recent">최근순</option>
+      <option value="invites">초대순</option>
+    </select>
+    <button type="button" class="fb-csv" id="btnCsv">CSV 다운로드</button>
+  </div>
+
   <div class="card" id="usageMembersCard">
     <h2>👥 회원별 사용 현황</h2>
     <div id="usageMembersBody"><div class="uempty">사용 현황을 불러오는 중...</div></div>
   </div>
 
   <div class="card" id="pendingCard">
-    <div class="card-head"><h2>⏳ 미인증 회원 승인</h2><span class="count-pill" id="pendingCount">-</span></div>
+    <div class="card-head"><h2>⏳ 미인증 회원 승인</h2><div class="pending-head-right"><span class="count-pill" id="pendingCount">-</span><button type="button" class="approve-all-btn" id="btnApproveAll" hidden>전체 승인</button></div></div>
     <div class="pending-list" id="pendingList"></div>
   </div>
 
   <div class="card" id="rankCard">
     <h2>🏆 회원별 누적 공유 순위</h2>
+    <div class="rank-top">
+      <div class="seg rank-seg" role="tablist" aria-label="공유 순위 기간">
+        <button type="button" class="seg-btn is-active" id="rankViewAll" data-rank-view="all" role="tab" aria-selected="true">전체</button>
+        <button type="button" class="seg-btn" id="rankViewWeek" data-rank-view="week" role="tab" aria-selected="false">이번 주</button>
+      </div>
+      <span class="rank-window" id="rankWindow">누적 순위</span>
+    </div>
+    <div class="rank-week-range" id="rankWeekRange" hidden>
+      <label>시작 <input type="date" class="fb-date" id="weekStart" aria-label="조회 시작일"></label>
+      <span class="wr-tilde">~</span>
+      <label>끝 <input type="date" class="fb-date" id="weekEnd" aria-label="조회 종료일"></label>
+    </div>
+    <div class="rank-week-actions" id="rankWeekActions" hidden>
+      <button type="button" class="king90-btn" id="btnWeek90" disabled>90일 지급</button>
+    </div>
     <div class="rank-list" id="rankList"></div>
     <button type="button" class="rank-toggle" id="btnRankToggle" style="display:none;" aria-expanded="false"></button>
   </div>
@@ -409,6 +561,64 @@
   <div class="card">
     <h2>최근 가입 기록 (최신순)</h2>
     <div id="recentList" style="display:flex;flex-direction:column;gap:8px;"></div>
+  </div>
+
+  <div class="card acc-card" id="accCard">
+    <details class="acc" id="accBoard">
+      <summary class="acc-sum"><span>💬 소통 게시판 관리</span><span class="acc-chev" aria-hidden="true">▾</span></summary>
+      <div class="acc-body">
+        <div class="acc-note">공지·글 등록, 고정/해제, 삭제, 신고 처리를 해요.</div>
+        <div class="ba-row">
+          <select class="ba-input" id="baTag" aria-label="태그">
+            <option value="notice">📌 공지</option>
+            <option value="qna">질문</option>
+            <option value="sub">대강·양도</option>
+            <option value="free">자유</option>
+          </select>
+          <label class="ba-check"><input type="checkbox" id="baPin" checked> 상단 고정</label>
+        </div>
+        <input class="ba-input" id="baTitle" maxlength="80" placeholder="제목 (최대 80자)" autocomplete="off">
+        <textarea class="ba-input" id="baBody" rows="3" maxlength="2000" placeholder="내용 (최대 2000자)"></textarea>
+        <button type="button" class="approve-btn ba-submit" id="btnBoardPost">공지·글 등록</button>
+        <div class="ba-err" id="baErr" role="alert"></div>
+        <div class="ba-row" style="margin-top:8px;">
+          <input class="ba-input" id="baQuery" maxlength="40" placeholder="글 검색 (제목·본문·닉네임)" autocomplete="off">
+          <button type="button" class="btn-mini" id="btnBoardReload" style="margin-bottom:0;">새로고침</button>
+        </div>
+        <div class="acc-list" id="baList"><div class="acc-empty">펼치면 게시판 글을 불러와요.</div></div>
+        <div class="acc-sec-title" style="margin-top:12px;">🚩 신고 목록 <span class="count-pill" id="baReportCount">-</span></div>
+        <div class="acc-list" id="baReports"><div class="acc-empty">펼치면 신고 목록을 불러와요.</div></div>
+      </div>
+    </details>
+    <details class="acc" id="accQuota">
+      <summary class="acc-sum"><span>🎟️ 초대 코드·무제한 관리</span><span class="acc-chev" aria-hidden="true">▾</span></summary>
+      <div class="acc-body">
+        <div class="acc-note">회원의 무제한 초대·무료 이용권 일수를 바꿔요. 변경 사유는 필수예요.</div>
+        <label class="acc-field"><span>회원 코드</span><input class="ba-input" id="quotaCode" list="quotaCodeList" placeholder="예: AB3K9M2P" maxlength="16" autocomplete="off"><datalist id="quotaCodeList"></datalist></label>
+        <div class="ba-row">
+          <label class="ba-check"><input type="checkbox" id="quotaUnlimited"> 무제한 초대</label>
+          <button type="button" class="approve-btn" id="btnQuotaUnlimited" style="flex:1 1 auto;">무제한 적용</button>
+        </div>
+        <div class="ba-row" style="margin-top:6px;">
+          <select class="ba-input" id="quotaBonusMode" aria-label="일수 조정 방식">
+            <option value="add">일수 추가</option>
+            <option value="set">일수 덮어쓰기</option>
+          </select>
+          <input class="ba-input" id="quotaBonusDays" type="number" min="0" max="3650" value="90" inputmode="numeric" placeholder="일수" aria-label="일수">
+          <button type="button" class="approve-btn" id="btnQuotaBonus" style="flex:0 0 auto;">일수 조정</button>
+        </div>
+        <label class="acc-field" style="margin-top:6px;"><span>변경 사유 (필수)</span><input class="ba-input" id="quotaReason" maxlength="200" placeholder="예: 12/29 주간 공유왕 90일 지급" autocomplete="off"></label>
+        <div class="acc-err" id="quotaErr" role="alert"></div>
+      </div>
+    </details>
+    <details class="acc" id="accErrors">
+      <summary class="acc-sum"><span>🛠️ 수집 실패·오류 로그</span><span class="acc-chev" aria-hidden="true">▾</span></summary>
+      <div class="acc-body" id="accErrorsBody"><div class="acc-empty">펼치면 최신 상태를 보여줘요.</div></div>
+    </details>
+    <details class="acc" id="accAudit">
+      <summary class="acc-sum"><span>📜 운영 변경 이력(감사 로그)</span><span class="acc-chev" aria-hidden="true">▾</span></summary>
+      <div class="acc-body" id="accAuditBody"><div class="acc-empty">펼치면 변경 이력을 보여줘요.</div></div>
+    </details>
   </div>
 
   <div class="install-box">
@@ -708,6 +918,15 @@ function renderPendingMembers(list) {
 
   const isArray = Array.isArray(list);
   const rows = isArray ? list.filter(x => x && typeof x === "object") : [];
+  pendingMembersData = isArray ? rows : null;
+  const allBtn = document.getElementById("btnApproveAll");
+  if (allBtn) {
+    const validCodes = rows.map(p => String(p.code || "").trim().toUpperCase()).filter(c => /^[A-Z0-9]{4,16}$/.test(c));
+    allBtn.hidden = !isArray || validCodes.length === 0;
+    allBtn.disabled = actionInFlight;
+    allBtn.dataset.count = String(validCodes.length);
+    allBtn.textContent = validCodes.length ? "전체 승인 " + validCodes.length : "전체 승인";
+  }
 
   if (!isArray) {
     countEl.textContent = "-";
@@ -754,49 +973,135 @@ function renderPendingMembers(list) {
   });
 }
 
-/* ── 2번: 회원별 누적 공유 순위 (+ 공유왕 보상 버튼) ── */
+/* ── 2번: 회원별 공유 순위 (+ 주간 토글 · 공유왕 보상 · v4.6.9 필터) ── */
 let inviterRanking = [];
 let rankShowAll = false;
+let summaryData = null;          // 최신 admin-summary 응답
+let usageSummaryData = null;     // usage_summary
+let retentionData = null;        // retention_summary
+let pendingMembersData = null;   // pending_members 배열 | null
+let recentSignupsData = [];      // recent_signups
+let filterState = { q: "", status: "all", sort: "default" };
+let rankQuery = { mode: "all" }; // all | week | range
+let lastRankPeriod = { period: "all", from: null, to: null, unsupported: false };
+let weeklyShareKing = null;
+let memberStatusIndex = new Map();
+let boardAdminPosts = [];
+let boardAdminLoaded = false;
 
+function normName(s) { return String(s || "").replace(/\s+/g, "").toLowerCase(); }
+function shortMd(ymd) {
+  const p = String(ymd || "").split("-");
+  return p.length === 3 ? Number(p[1]) + "/" + Number(p[2]) : String(ymd || "");
+}
+function defaultWeekRange() {
+  const now = new Date();
+  const k = kstParts(now);
+  const utc = Date.UTC(k.y, k.m - 1, k.d);
+  const dow = new Date(utc).getUTCDay();
+  const off = dow === 0 ? -6 : 1 - dow;
+  const fmt = (ms) => { const d = new Date(ms); return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + String(d.getUTCDate()).padStart(2, "0"); };
+  return { start: fmt(utc + off * 86400000), end: fmt(utc + (off + 6) * 86400000) };
+}
+function buildSummaryUrl(q) {
+  if (!q || q.mode === "all") return API_URL + "?period=all";
+  if (q.mode === "week") return API_URL + "?period=week";
+  if (q.mode === "range" && q.from && q.to) return API_URL + "?from=" + encodeURIComponent(q.from) + "&to=" + encodeURIComponent(q.to);
+  return API_URL + "?period=all";
+}
+function rankRowStatus(r) { return r.is_unlimited === true ? "unlimited" : "member"; }
+function firstPeriodLeader() {
+  for (const r of inviterRanking) {
+    if (Number(r.used_count || 0) > 0 && r.code) return r;
+  }
+  return null;
+}
+function rankRowHTML(r, pos) {
+  const used = Number(r.used_count || 0);
+  const remaining = Number(r.remaining_count || 0);
+  const days = Number(r.pro_total_days || 0);
+  const medal = pos === 1 ? "🥇" : pos === 2 ? "🥈" : pos === 3 ? "🥉" : String(pos);
+  const isMedal = pos >= 1 && pos <= 3;
+  const limit = r.is_unlimited ? `<span class="badge limit">무제한</span>` : "";
+  const king = r.reward_badge ? `<span class="badge king">👑 ${escapeHtml(r.reward_badge)}</span>` : "";
+  const quota = r.is_unlimited ? `무제한 · 이용권 ${days}일` : `잔여 ${remaining}장 · 이용권 ${days}일`;
+  const canReward = lastRankPeriod.period === "all" && !r.is_unlimited && pos !== 1 && !!r.code;
+  const remKnown = !(r.remaining_count === null || r.remaining_count === undefined || r.remaining_count === "" || !Number.isFinite(Number(r.remaining_count)));
+  const remAttr = remKnown ? String(Math.trunc(Number(r.remaining_count))) : "";
+  const kingBtn = canReward
+    ? `<button type="button" class="king-btn" data-action="grant_share_king" data-code="${escapeHtml(r.code)}" data-name="${escapeHtml(r.name || "회원")}" data-remaining="${remAttr}" aria-label="${escapeHtml((r.name || "회원") + " 공유왕 보상")}">공유왕 보상</button>`
+    : "";
+  const tie = r.last_used_at ? `<div class="rank-tie">선착순(동점 기준) ${escapeHtml(fmtKst(r.last_used_at))}</div>` : "";
+  return `<div class="rank-row" data-rank-code="${escapeHtml(r.code)}" data-rank-status="${rankRowStatus(r)}">
+    <div class="rank-pos${isMedal ? " medal" : ""}">${medal}</div>
+    <div class="rank-main">
+      <div class="rank-name">${escapeHtml(r.name || "회원")}</div>
+      <div class="rank-meta"><span class="rank-code">${escapeHtml(r.code)}</span>${limit}${king}</div>
+      ${tie}
+      ${kingBtn}
+    </div>
+    <div class="rank-right"><div class="rank-count">${used}명</div><div class="rank-sub">${escapeHtml(quota)}</div></div>
+  </div>`;
+}
+function getFilteredRanking() {
+  const q = filterState.q.trim().toLowerCase();
+  const st = filterState.status;
+  const sort = filterState.sort;
+  const posByRow = new Map(inviterRanking.map((r, i) => [r, (Number.isFinite(Number(r.rank)) && Number(r.rank) > 0) ? Math.trunc(Number(r.rank)) : i + 1]));
+  let rows = inviterRanking.slice();
+  if (!rankShowAll && !q && st === "all") rows = rows.filter(r => Number(r.used_count || 0) > 0);
+  if (q) rows = rows.filter(r => String(r.name || "").toLowerCase().includes(q) || String(r.code || "").toLowerCase().includes(q));
+  if (st !== "all") rows = rows.filter(r => rankRowStatus(r) === st);
+  if (sort === "name") rows.sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "ko"));
+  else if (sort === "recent") rows.sort((a, b) => (a.last_used_at ? Date.parse(a.last_used_at) : 0) < (b.last_used_at ? Date.parse(b.last_used_at) : 0) ? 1 : -1);
+  else if (sort === "invites") rows.sort((a, b) => Number(b.used_count || 0) - Number(a.used_count || 0));
+  return rows.map(r => ({ r, pos: posByRow.get(r) || 0 }));
+}
+function syncRankUi() {
+  const isAll = !lastRankPeriod.period || lastRankPeriod.period === "all";
+  const bAll = document.getElementById("rankViewAll"), bWeek = document.getElementById("rankViewWeek");
+  if (bAll) { bAll.classList.toggle("is-active", isAll); bAll.setAttribute("aria-selected", isAll ? "true" : "false"); }
+  if (bWeek) { bWeek.classList.toggle("is-active", !isAll); bWeek.setAttribute("aria-selected", isAll ? "false" : "true"); }
+  const rangeEl = document.getElementById("rankWeekRange");
+  const actionsEl = document.getElementById("rankWeekActions");
+  if (rangeEl) rangeEl.hidden = isAll;
+  if (actionsEl) actionsEl.hidden = isAll;
+  const win = document.getElementById("rankWindow");
+  if (win) {
+    if (isAll) win.textContent = "누적 순위";
+    else if (lastRankPeriod.from && lastRankPeriod.to) {
+      const part = (lastRankPeriod.period === "week" && weeklyShareKing && Number.isFinite(Number(weeklyShareKing.participants)))
+        ? " · 참여 " + Math.trunc(Number(weeklyShareKing.participants)) + "명" : "";
+      win.textContent = shortMd(lastRankPeriod.from) + "~" + shortMd(lastRankPeriod.to) + (lastRankPeriod.period === "week" ? " (이번 주)" : "") + part;
+    }
+    else win.textContent = "이번 주";
+  }
+  if (!isAll) {
+    const ws = document.getElementById("weekStart"), we = document.getElementById("weekEnd");
+    if (ws && lastRankPeriod.from) ws.value = lastRankPeriod.from;
+    if (we && lastRankPeriod.to) we.value = lastRankPeriod.to;
+  }
+  const btn = document.getElementById("btnWeek90");
+  if (btn) btn.disabled = isAll || !!lastRankPeriod.unsupported || !firstPeriodLeader();
+}
 function renderInviterRanking() {
   const listEl = document.getElementById("rankList");
   const toggleEl = document.getElementById("btnRankToggle");
+  const periodView = lastRankPeriod.period && lastRankPeriod.period !== "all";
+  syncRankUi();
+  if (periodView && lastRankPeriod.unsupported) {
+    listEl.innerHTML = `<div class="rank-week-note">기간별(주간) 집계는 백엔드 업데이트 후 표시돼요.</div>`;
+    toggleEl.style.display = "none";
+    return;
+  }
+  const rows = getFilteredRanking();
+  const emptyText = periodView
+    ? ((filterState.q || filterState.status !== "all") ? "조건에 맞는 회원이 없어요." : "이 기간에 초대한 회원이 없어요.")
+    : ((filterState.q || filterState.status !== "all") ? "조건에 맞는 회원이 없어요." : "아직 초대 1명 이상 공유한 회원이 없어요.");
+  listEl.innerHTML = rows.length ? rows.map(x => rankRowHTML(x.r, x.pos)).join("") : `<div class="rank-empty">${escapeHtml(emptyText)}</div>`;
+
   const all = inviterRanking;
   const withUsed = all.filter(r => Number(r.used_count || 0) > 0);
-  const rows = rankShowAll ? all : withUsed;
-  const posByCode = new Map(all.map((r, i) => [r.code, i + 1]));
-
-  listEl.innerHTML = rows.length
-    ? rows.map(r => {
-        const used = Number(r.used_count || 0);
-        const remaining = Number(r.remaining_count || 0);
-        const days = Number(r.pro_total_days || 0);
-        const pos = posByCode.get(r.code) || 0;
-        const medal = pos === 1 ? "🥇" : pos === 2 ? "🥈" : pos === 3 ? "🥉" : String(pos);
-        const isMedal = pos >= 1 && pos <= 3;
-        const limit = r.is_unlimited ? `<span class="badge limit">무제한</span>` : "";
-        const king = r.reward_badge ? `<span class="badge king">👑 ${escapeHtml(r.reward_badge)}</span>` : "";
-        const quota = r.is_unlimited
-          ? `무제한 · 이용권 ${days}일`
-          : `잔여 ${remaining}장 · 이용권 ${days}일`;
-        const canReward = !r.is_unlimited && pos !== 1 && !!r.code;
-        const remKnown = !(r.remaining_count === null || r.remaining_count === undefined || r.remaining_count === "" || !Number.isFinite(Number(r.remaining_count)));
-        const remAttr = remKnown ? String(Math.trunc(Number(r.remaining_count))) : "";
-        const kingBtn = canReward
-          ? `<button type="button" class="king-btn" data-action="grant_share_king" data-code="${escapeHtml(r.code)}" data-name="${escapeHtml(r.name || "회원")}" data-remaining="${remAttr}" aria-label="${escapeHtml((r.name || "회원") + " 공유왕 보상")}">공유왕 보상</button>`
-          : "";
-        return `<div class="rank-row">
-          <div class="rank-pos${isMedal ? " medal" : ""}">${medal}</div>
-          <div class="rank-main">
-            <div class="rank-name">${escapeHtml(r.name || "회원")}</div>
-            <div class="rank-meta"><span class="rank-code">${escapeHtml(r.code)}</span>${limit}${king}</div>
-            ${kingBtn}
-          </div>
-          <div class="rank-right"><div class="rank-count">${used}명</div><div class="rank-sub">${escapeHtml(quota)}</div></div>
-        </div>`;
-      }).join("")
-    : `<div class="rank-empty">아직 초대 1명 이상 공유한 회원이 없어요.</div>`;
-
   const hiddenCount = all.length - withUsed.length;
   if (hiddenCount > 0) {
     toggleEl.style.display = "block";
@@ -805,6 +1110,157 @@ function renderInviterRanking() {
     toggleEl.style.display = "none";
   }
   toggleEl.setAttribute("aria-expanded", rankShowAll ? "true" : "false");
+}
+
+/* ── 회원 검색·필터·정렬 (회원 사용 현황 · 공유 순위 · 최근 가입에 함께 적용) ── */
+function buildMemberStatusIndex() {
+  const map = new Map();
+  inviterRanking.forEach(r => { const k = normName(r.name); if (k && !map.has(k)) map.set(k, rankRowStatus(r)); });
+  (Array.isArray(pendingMembersData) ? pendingMembersData : []).forEach(p => { const k = normName(p && p.label); if (k && !map.has(k)) map.set(k, "pending"); });
+  (recentSignupsData || []).forEach(r => { const k = normName(r && r.label); if (k && !map.has(k)) map.set(k, r.is_member ? "member" : "pending"); });
+  memberStatusIndex = map;
+}
+function signupStatus(r) {
+  const idx = memberStatusIndex.get(normName(r && r.label));
+  if (idx === "unlimited") return "unlimited";
+  if (r && r.is_member) return "member";
+  return idx === "member" ? "member" : "pending";
+}
+function getFilteredRecent() {
+  const q = filterState.q.trim().toLowerCase();
+  const st = filterState.status;
+  let rows = recentSignupsData.filter(r => r && typeof r === "object").map(r => ({ r, st: signupStatus(r) }));
+  if (q) rows = rows.filter(x => String(x.r.label || "").toLowerCase().includes(q));
+  if (st !== "all") rows = rows.filter(x => x.st === st);
+  if (filterState.sort === "name") rows.sort((a, b) => String(a.r.label || "").localeCompare(String(b.r.label || ""), "ko"));
+  else if (filterState.sort === "recent") rows.sort((a, b) => (Date.parse(b.r.at) || 0) - (Date.parse(a.r.at) || 0));
+  return rows;
+}
+function renderRecentSignups() {
+  const el = document.getElementById("recentList");
+  if (!el) return;
+  const rows = getFilteredRecent();
+  el.innerHTML = rows.length
+    ? rows.map(x => {
+        const r = x.r;
+        const ts = fmtDate(r.at);
+        const who = escapeHtml(r.label || "카카오 가입");
+        const stLabel = x.st === "unlimited" ? "무제한" : (x.st === "member" ? "정회원" : "미인증");
+        const ok = x.st !== "pending";
+        const stCls = x.st === "unlimited" ? "limit" : (ok ? "ok" : "wait");
+        return `<div class="rec-item" data-signup-status="${x.st}"><span><strong>${escapeHtml(ts)}</strong> · ${who} 가입</span><span class="badge ${stCls}">${stLabel}</span></div>`;
+      }).join("")
+    : `<div style="color:#64748b;font-size:12px;">${(filterState.q || filterState.status !== "all") ? "조건에 맞는 가입 기록이 없어요." : "가입 기록이 없어요."}</div>`;
+}
+function usageMemberStatus(m) {
+  const a = memberStatusIndex.get(normName(m && m.masked_name));
+  if (a) return a;
+  const b = memberStatusIndex.get(normName(m && m.nickname));
+  return b || "member";
+}
+function getFilteredUsageMembers() {
+  const all = (usageSummaryData && Array.isArray(usageSummaryData.by_member)) ? usageSummaryData.by_member.filter(x => x && typeof x === "object") : [];
+  const q = filterState.q.trim().toLowerCase();
+  const st = filterState.status;
+  let rows = all.map(m => ({ m, st: usageMemberStatus(m) }));
+  if (q) rows = rows.filter(x => String(x.m.masked_name || "").toLowerCase().includes(q) || String(x.m.nickname || "").toLowerCase().includes(q));
+  if (st !== "all") rows = rows.filter(x => x.st === st);
+  if (filterState.sort === "name") rows.sort((a, b) => String(a.m.masked_name || "").localeCompare(String(b.m.masked_name || ""), "ko"));
+  else if (filterState.sort === "recent") rows.sort((a, b) => (Date.parse(b.m.last_seen_at) || 0) - (Date.parse(a.m.last_seen_at) || 0));
+  else if (filterState.sort === "invites") rows.sort((a, b) => (Number(b.m.total_visits) || 0) - (Number(a.m.total_visits) || 0));
+  return rows;
+}
+function renderUsageMembersList() {
+  const memBody = document.getElementById("usageMembersBody");
+  const memCard = document.getElementById("usageMembersCard");
+  if (!memBody || !memCard) return;
+  memBody.textContent = "";
+  const s = usageSummaryData;
+  if (!s || typeof s !== "object" || Array.isArray(s)) { memCard.style.display = "none"; return; }
+  memCard.style.display = "";
+  const rows = getFilteredUsageMembers();
+  if (!rows.length) {
+    memBody.appendChild(makeEl("div", "uempty", (filterState.q || filterState.status !== "all") ? "조건에 맞는 회원이 없어요." : "아직 로그인 회원의 사용 기록이 없어요."));
+    return;
+  }
+  const mlist = makeEl("div", "umem-list");
+  rows.forEach(function (x) {
+    const m = x.m;
+    const el = makeEl("div", "umem");
+    el.dataset.memberStatus = x.st;
+    const top = makeEl("div", "umem-top");
+    const nameWrap = makeEl("div", "umem-name");
+    const masked = (m.masked_name === null || m.masked_name === undefined || m.masked_name === "") ? "회원" : String(m.masked_name);
+    nameWrap.appendChild(document.createTextNode(masked));
+    const nick = (m.nickname === null || m.nickname === undefined) ? "" : String(m.nickname).trim();
+    if (nick) nameWrap.appendChild(makeEl("span", "umem-nick", nick));
+    top.appendChild(nameWrap);
+    top.appendChild(makeEl("div", "umem-time", "총 " + fmtDuration(toNum(m.total_duration_sec) || 0)));
+    el.appendChild(top);
+
+    const tags = makeEl("div", "umem-tags");
+    tags.appendChild(makeEl("span", "badge prov", usageProviderText(m.provider)));
+    if (x.st === "unlimited") tags.appendChild(makeEl("span", "badge limit", "무제한"));
+    else if (x.st === "pending") tags.appendChild(makeEl("span", "badge wait", "대기"));
+    tags.appendChild(makeEl("span", "umem-tag", "1회 평균 " + fmtDuration(toNum(m.avg_duration_sec) || 0)));
+    tags.appendChild(makeEl("span", "umem-tag", "많이 본 메뉴: " + usageTabLabel(m.top_tab)));
+    el.appendChild(tags);
+
+    const row = makeEl("div", "umem-row");
+    const addStat = function (lbl, n) {
+      const sp = makeEl("span", "");
+      sp.appendChild(document.createTextNode(lbl + " "));
+      sp.appendChild(makeEl("b", "", String(toNum(n) || 0)));
+      sp.appendChild(document.createTextNode("회"));
+      row.appendChild(sp);
+    };
+    addStat("오늘", m.today_visits);
+    addStat("최근 7일", m.last7d_visits);
+    addStat("누적", m.total_visits);
+    el.appendChild(row);
+
+    const seenText = fmtKstRel(m.last_seen_at);
+    el.appendChild(makeEl("div", "umem-seen", "최근 접속: " + (seenText || "-")));
+    mlist.appendChild(el);
+  });
+  memBody.appendChild(mlist);
+}
+function rerenderFilteredViews() {
+  renderInviterRanking();
+  renderRecentSignups();
+  renderUsageMembersList();
+}
+function csvCell(v) {
+  const s = (v === null || v === undefined) ? "" : String(v);
+  return '"' + s.replace(/"/g, '""') + '"';
+}
+function downloadMembersCsv() {
+  const rows = [["구분", "이름", "닉네임", "코드", "상태", "초대수", "잔여초대", "이용권일", "방문수", "사용시간", "최근활동"]];
+  const stKo = (st) => st === "unlimited" ? "무제한" : (st === "member" ? "정회원" : "대기");
+  getFilteredRanking().forEach(x => {
+    const r = x.r;
+    rows.push(["공유순위", r.name || "", "", r.code || "", stKo(rankRowStatus(r)), r.used_count ?? "", r.remaining_count ?? "", r.pro_total_days ?? "", "", "", r.last_used_at ? fmtKst(r.last_used_at, true) : ""]);
+  });
+  getFilteredRecent().forEach(x => {
+    const r = x.r;
+    rows.push(["최근가입", r.label || "", "", "", stKo(x.st), "", "", "", "", "", r.at ? fmtKst(r.at, true) : ""]);
+  });
+  getFilteredUsageMembers().forEach(x => {
+    const m = x.m;
+    rows.push(["회원사용", m.masked_name || "", m.nickname || "", "", stKo(x.st), "", "", "", m.total_visits ?? "", fmtDuration(toNum(m.total_duration_sec) || 0), m.last_seen_at ? fmtKst(m.last_seen_at, true) : ""]);
+  });
+  const csv = "\uFEFF" + rows.map(r => r.map(csvCell).join(",")).join("\r\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const p = kstParts(new Date());
+  a.href = url;
+  a.download = `suupmoa-members-${p.y}${String(p.m).padStart(2, "0")}${String(p.d).padStart(2, "0")}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  showToast("CSV를 내려받았어요", "success");
 }
 
 function renderPwaInstalls(pwa) {
@@ -918,6 +1374,37 @@ function openApproveModal(btn) {
   });
 }
 
+function buildReasonField(value) {
+  const wrap = document.createElement("label");
+  wrap.style.display = "block";
+  wrap.style.marginTop = "6px";
+  const sp = document.createElement("span");
+  sp.textContent = "사유 (필수)";
+  sp.style.display = "block";
+  sp.style.fontSize = "11.5px";
+  sp.style.fontWeight = "700";
+  sp.style.color = "#475569";
+  sp.style.marginBottom = "3px";
+  const inp = document.createElement("input");
+  inp.type = "text";
+  inp.id = "modalReason";
+  inp.maxLength = 200;
+  inp.className = "modal-reason";
+  inp.placeholder = "예: 12/29 주간 공유왕 90일 지급";
+  inp.value = value || "";
+  inp.autocomplete = "off";
+  inp.style.width = "100%";
+  inp.style.height = "40px";
+  inp.style.padding = "0 10px";
+  inp.style.border = "1px solid #cbd5e1";
+  inp.style.borderRadius = "10px";
+  inp.style.fontFamily = "inherit";
+  inp.style.fontSize = "13px";
+  wrap.appendChild(sp);
+  wrap.appendChild(inp);
+  return wrap;
+}
+
 function openShareKingModal(btn) {
   const code = btn.dataset.code || "";
   const name = btn.dataset.name || "회원";
@@ -925,12 +1412,14 @@ function openShareKingModal(btn) {
   const remNum = (remRaw !== undefined && remRaw !== "" && Number.isFinite(Number(remRaw)))
     ? Math.trunc(Number(remRaw)) : null;
   const curText = remNum === null ? "-" : String(remNum);
+  const reasonDefault = "오늘의 공유왕 보상";
 
   const nodes = [
     buildKv("이름", name),
     buildKv("코드", code || "-"),
     makeEl("div", "modal-reward", `현재 ${curText}장 → 10장 재설정 · 무료 이용권 +7일 · 오늘의 공유왕 배지 부여`),
-    makeEl("div", "modal-note", "초대장 10장 초기화 + 7일 이용권 + 오늘의 공유왕 배지 지급")
+    buildReasonField(reasonDefault),
+    makeEl("div", "modal-note", "실행하면 아래 사유로 감사 로그에 기록돼요.")
   ];
 
   openModal({
@@ -943,11 +1432,328 @@ function openShareKingModal(btn) {
       reset_remaining: 10,
       bonus_days: 7,
       badge: "오늘의 공유왕",
+      reason: reasonDefault,
       request_id: genRequestId()
     },
     triggerBtn: btn,
     origText: "공유왕 보상"
   });
+}
+
+/* v4.6.9 · 주간 공유왕 90일 지급 (기간 1위 — 2단계 확인 + 사유 필수) */
+function openWeekKing90Modal() {
+  const top = firstPeriodLeader();
+  if (!top) { showActionError("이 기간에 1위가 없어 90일을 지급할 수 없어요."); return; }
+  const label = shortMd(lastRankPeriod.from) + "~" + shortMd(lastRankPeriod.to);
+  const reasonDefault = (lastRankPeriod.period === "week" ? "이번 주(" + label + ") " : "") + "주간 공유왕 90일 지급";
+  const nodes = [
+    buildKv("이름", top.name || "회원"),
+    buildKv("코드", top.code || "-"),
+    buildKv("기간", label),
+    buildKv("초대 수", Number(top.used_count || 0) + "명"),
+    makeEl("div", "modal-reward", "무료 이용권 +90일 · 배지 '주간 공유왕' · 초대장 10장 재설정"),
+    buildReasonField(reasonDefault),
+    makeEl("div", "modal-note", "실행하면 아래 사유로 감사 로그에 기록돼요.")
+  ];
+  openModal({
+    action: "grant_share_king",
+    title: "주간 공유왕 90일 지급",
+    nodes: nodes,
+    payload: {
+      action: "grant_share_king",
+      code: top.code,
+      reset_remaining: 10,
+      bonus_days: 90,
+      badge: "주간 공유왕",
+      reason: reasonDefault,
+      request_id: genRequestId()
+    },
+    triggerBtn: document.getElementById("btnWeek90"),
+    origText: "90일 지급"
+  });
+}
+
+/* v4.6.9 · 대기 회원 전체 승인 (approve_members 일괄 — 미지원 백엔드면 approve_member 순차 폴백) */
+function openApproveAllModal(btn) {
+  const rows = Array.isArray(pendingMembersData) ? pendingMembersData : [];
+  const codes = rows.map(p => String(p.code || "").trim().toUpperCase()).filter(c => /^[A-Z0-9]{4,16}$/.test(c));
+  if (!codes.length) { showActionError("승인할 대기 회원이 없어요."); return; }
+  const names = rows.slice(0, 8).map(p => p.label || "회원").join(", ") + (rows.length > 8 ? " 외 " + (rows.length - 8) + "명" : "");
+  const reasonDefault = "대기 회원 전체 승인 (" + codes.length + "명)";
+  const nodes = [
+    buildKv("대상", codes.length + "명"),
+    buildKv("회원", names),
+    makeEl("div", "modal-change", "미인증 " + codes.length + "명을 모두 정회원으로 바꿔요."),
+    buildReasonField(reasonDefault)
+  ];
+  openModal({
+    action: "approve_members",
+    title: "대기 회원 전체 승인",
+    nodes: nodes,
+    payload: { action: "approve_members", codes: codes, reason: reasonDefault, request_id: genRequestId() },
+    triggerBtn: btn,
+    origText: "전체 승인"
+  });
+}
+
+/* v4.6.9 · 초대 코드·무제한 관리 (set_unlimited · adjust_bonus) */
+function showQuotaErr(msg) {
+  const el = document.getElementById("quotaErr");
+  if (!el) return;
+  el.textContent = msg || "";
+  el.classList.toggle("show", !!msg);
+}
+function readQuotaForm() {
+  const code = String(document.getElementById("quotaCode").value || "").trim().toUpperCase();
+  const reason = String(document.getElementById("quotaReason").value || "").trim().slice(0, 200);
+  if (!/^[A-Z0-9]{4,16}$/.test(code)) { showQuotaErr("회원 코드를 정확히 입력해 주세요 (영문·숫자 4~16자)."); return null; }
+  if (!reason) { showQuotaErr("변경 사유를 적어 주세요. (필수)"); return null; }
+  showQuotaErr("");
+  return { code, reason };
+}
+function openQuotaUnlimitedModal() {
+  const f = readQuotaForm(); if (!f) return;
+  const flag = !!document.getElementById("quotaUnlimited").checked;
+  const nodes = [
+    buildKv("코드", f.code),
+    makeEl("div", "modal-change", "무제한 초대 " + (flag ? "켜기 (ON)" : "끄기 (OFF)") + (flag ? "" : " — 오너 코드 C6N26QL3는 끌 수 없어요")),
+    buildReasonField(f.reason),
+    makeEl("div", "modal-note", "실행하면 아래 사유로 감사 로그에 기록돼요.")
+  ];
+  openModal({
+    action: "set_unlimited",
+    title: "무제한 초대 설정",
+    nodes: nodes,
+    payload: { action: "set_unlimited", code: f.code, is_unlimited: flag, reason: f.reason, request_id: genRequestId() },
+    triggerBtn: document.getElementById("btnQuotaUnlimited"),
+    origText: "무제한 적용"
+  });
+}
+function openQuotaBonusModal() {
+  const f = readQuotaForm(); if (!f) return;
+  const mode = document.getElementById("quotaBonusMode").value === "set" ? "set" : "add";
+  const raw = String(document.getElementById("quotaBonusDays").value || "").trim();
+  const days = Number(raw);
+  if (!raw || !Number.isInteger(days) || days < 0 || days > 3650 || (mode === "add" && days < 1)) {
+    showQuotaErr(mode === "add" ? "추가할 일수는 1~3650 사이 정수여야 해요." : "덮어쓸 일수는 0~3650 사이 정수여야 해요.");
+    return;
+  }
+  showQuotaErr("");
+  const nodes = [
+    buildKv("코드", f.code),
+    makeEl("div", "modal-change", "무료 이용권 보너스 일수 " + (mode === "add" ? "+" : "") + days + "일 " + (mode === "add" ? "추가" : "로 덮어쓰기")),
+    buildReasonField(f.reason),
+    makeEl("div", "modal-note", "초대장 수·배지는 그대로 두고 보너스 일수만 바꿔요.")
+  ];
+  openModal({
+    action: "adjust_bonus",
+    title: "이용권 일수 조정",
+    nodes: nodes,
+    payload: { action: "adjust_bonus", code: f.code, mode: mode, days: days, reason: f.reason, request_id: genRequestId() },
+    triggerBtn: document.getElementById("btnQuotaBonus"),
+    origText: "일수 조정"
+  });
+}
+
+/* v4.6.9 · 소통 게시판 관리 — GET ?admin=posts|reports, update_post, delete_post, resolve_report */
+const BOARD_URL = API_URL.replace(/\/admin-summary(\?.*)?$/, "/board");
+function showBaErr(msg) {
+  const el = document.getElementById("baErr");
+  if (!el) return;
+  el.textContent = msg || "";
+  el.classList.toggle("show", !!msg);
+}
+async function boardAdminRequest(method, query, body) {
+  const token = getToken();
+  if (!token) throw new Error("관리자 토큰이 없어요");
+  const res = await fetch(BOARD_URL + (query || ""), {
+    method: method,
+    headers: method === "GET"
+      ? { "x-admin-token": token, "Accept": "application/json" }
+      : { "Content-Type": "application/json", "x-admin-token": token },
+    cache: "no-store",
+    body: body ? JSON.stringify(body) : undefined
+  });
+  let data = null;
+  try { data = await res.json(); } catch (e) { data = null; }
+  if (res.status === 401) {
+    document.getElementById("tokenBox").style.display = "block";
+    throw new Error("토큰이 일치하지 않습니다. (401)");
+  }
+  if (!res.ok || !data || data.ok !== true) {
+    const detail = (data && typeof data.error === "string" && data.error) ? data.error : "";
+    const err = new Error(detail ? `${detail} (${res.status})` : "HTTP " + res.status);
+    err.code = detail;
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+function boardTagKo(tag) {
+  const t = String(tag || "");
+  if (t === "notice") return "공지";
+  if (t === "qna") return "질문";
+  if (t === "sub") return "대강·양도";
+  return "자유";
+}
+function renderBoardAdminList(posts) {
+  const listEl = document.getElementById("baList");
+  if (!listEl) return;
+  listEl.innerHTML = posts.length ? posts.map(p => {
+    const notice = p.is_notice === true || p.tag === "notice";
+    const deleted = p.is_deleted === true;
+    const rc = Number(p.report_count || 0);
+    const title = escapeHtml(p.title || "(제목 없음)");
+    const nick = escapeHtml(p.author_nickname || "익명");
+    const when = escapeHtml(fmtKst(p.created_at) || "-");
+    return `<div class="ba-post${notice ? " is-notice" : ""}" data-board-id="${escapeHtml(p.id)}">
+      <div class="ba-post-main">
+        <div class="ba-post-tags"><span class="badge ${notice ? 'king' : 'wait'}">${escapeHtml(boardTagKo(p.tag))}</span>${notice ? '<span class="badge limit">고정</span>' : ''}${deleted ? '<span class="badge" style="background:#fee2e2;color:#b91c1c;">삭제됨</span>' : ''}${rc ? `<span class="badge" style="background:#fee2e2;color:#b91c1c;">신고 ${rc}</span>` : ''}<span class="ba-post-time">${when}</span></div>
+        <div class="ba-post-title">${title}</div>
+        <div class="ba-post-meta">${nick} · 댓글 ${Number(p.comments_count || 0)}</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:4px;flex:none;">
+        ${!deleted ? `<button type="button" class="btn-mini" style="margin-bottom:0;" data-board-action="${notice ? 'unpin' : 'pin'}" data-id="${escapeHtml(p.id)}" data-title="${escapeHtml(p.title || '')}">${notice ? '고정 해제' : '공지 고정'}</button>` : ''}
+        ${!deleted ? `<button type="button" class="ba-del-btn" data-board-action="del" data-id="${escapeHtml(p.id)}" data-title="${escapeHtml(p.title || '')}">삭제</button>` : ''}
+      </div>
+    </div>`;
+  }).join("") : `<div class="acc-empty">게시글이 없어요.</div>`;
+}
+function renderBoardAdminReports(reports) {
+  const el = document.getElementById("baReports");
+  const cnt = document.getElementById("baReportCount");
+  if (!el) return;
+  if (cnt) cnt.textContent = reports.length + "건";
+  el.innerHTML = reports.length ? reports.map(r => {
+    const target = (r.target && typeof r.target === "object") ? r.target : {};
+    const tTitle = target.post_title || target.excerpt || "";
+    const reasonKo = { spam: "스팸·광고", abuse: "욕설·괴롭힘", privacy: "개인정보 노출", wrong_info: "잘못된 정보", other: "기타" }[r.reason] || String(r.reason || "기타");
+    return `<div class="acc-log" data-report-id="${escapeHtml(r.id)}">
+      <div class="acc-log-top"><span class="acc-log-code">${escapeHtml(reasonKo)}</span><span class="badge wait">${escapeHtml(String(r.target_type || "post"))}</span><span class="acc-log-time">${escapeHtml(fmtKst(r.created_at) || "-")}</span></div>
+      <div class="acc-log-msg"><b>${escapeHtml(String(tTitle).slice(0, 80))}</b>${r.detail ? " — " + escapeHtml(String(r.detail).slice(0, 160)) : ""}</div>
+      <div class="acc-log-time">작성자 ${escapeHtml(target.author_nickname || "-")} · 신고자 ${escapeHtml(r.reporter_nickname || "-")}</div>
+      <div style="display:flex;gap:6px;margin-top:6px;">
+        <button type="button" class="btn-mini" style="margin-bottom:0;" data-report-action="resolved" data-id="${escapeHtml(r.id)}">해결 처리</button>
+        <button type="button" class="btn-mini" style="margin-bottom:0;" data-report-action="dismissed" data-id="${escapeHtml(r.id)}">무시</button>
+      </div>
+    </div>`;
+  }).join("") : `<div class="acc-empty">처리할 신고가 없어요.</div>`;
+}
+async function loadBoardAdmin() {
+  const listEl = document.getElementById("baList");
+  const repEl = document.getElementById("baReports");
+  if (!listEl) return;
+  listEl.innerHTML = `<div class="acc-empty">불러오는 중...</div>`;
+  showBaErr("");
+  const q = String((document.getElementById("baQuery") || {}).value || "").trim().slice(0, 40);
+  try {
+    const data = await boardAdminRequest("GET", "?admin=posts&tag=all&limit=30&offset=0&include_deleted=1" + (q ? "&q=" + encodeURIComponent(q) : ""));
+    boardAdminPosts = Array.isArray(data.posts) ? data.posts : [];
+    boardAdminLoaded = true;
+    renderBoardAdminList(boardAdminPosts);
+  } catch (e) {
+    listEl.innerHTML = "";
+    listEl.appendChild(makeEl("div", "acc-empty", "게시글을 불러오지 못했어요: " + (e.message || "오류")));
+  }
+  if (repEl) {
+    try {
+      const rd = await boardAdminRequest("GET", "?admin=reports&status=open&limit=30&offset=0");
+      renderBoardAdminReports(Array.isArray(rd.reports) ? rd.reports : []);
+    } catch (e) {
+      if (document.getElementById("baReportCount")) document.getElementById("baReportCount").textContent = "-";
+      repEl.innerHTML = "";
+      repEl.appendChild(makeEl("div", "acc-empty", "신고 목록은 백엔드 배포 후 표시돼요: " + (e.message || "오류")));
+    }
+  }
+}
+
+/* v4.6.9 · 접힘 패널 — 수집 실패·오류 로그 / 운영 변경 이력(감사 로그) */
+function renderErrorsPanel() {
+  const body = document.getElementById("accErrorsBody");
+  if (!body) return;
+  const d = summaryData || {};
+  const sh = d.service_health;
+  const cr = d.collection_runs;
+  const el = d.error_logs;
+  const parts = [];
+  parts.push("<div class=\"acc-sec-title\">서비스 상태</div>");
+  if (sh && typeof sh === "object") {
+    const db = sh.db_ok === true ? "DB 정상" : (sh.db_ok === false ? "DB 조회 실패" : "DB 상태 -");
+    const ms = toNum(sh.db_latency_ms);
+    const idle = toNum(sh.idle_days);
+    parts.push(`<div class="acc-kv"><b>${escapeHtml(db)}</b>${ms !== null ? " · 응답 " + Math.round(ms) + "ms" : ""}${idle !== null ? " · 최근 활동 " + Math.floor(idle) + "일 전" : ""}${sh.warn_idle === true ? " · <b>비활동 주의</b>" : ""}</div>`);
+  } else {
+    parts.push("<div class=\"acc-empty\">서비스 상태 정보가 없어요.</div>");
+  }
+
+  parts.push("<div class=\"acc-sec-title\">수집 실패·중지 소스</div>");
+  if (cr && typeof cr === "object") {
+    const fc = toNum(cr.failed_count) || 0;
+    const en = toNum(cr.enabled_sources), tot = toNum(cr.total_sources);
+    parts.push(`<div class="acc-chips"><span class="acc-chip ${fc ? 'bad' : 'ok'}">최근 수집 실패 ${fc}건</span><span class="acc-chip">활성 소스 ${en !== null ? en : '-'}/${tot !== null ? tot : '-'}</span>${cr.generated_at ? "<span class=\"acc-chip\">기준 " + escapeHtml(fmtKst(cr.generated_at)) + "</span>" : ""}</div>`);
+    const recent = Array.isArray(cr.recent) ? cr.recent.filter(x => x && typeof x === "object") : [];
+    const bad = recent.filter(x => x.status !== "ok" || Number(x.items_failed || 0) > 0 || x.error_message);
+    if (bad.length) {
+      parts.push("<div class=\"acc-list\">" + bad.map(r => `<div class="acc-log"><div class="acc-log-top"><span class="acc-log-code">${escapeHtml(r.source_code || r.source_name || "소스")}</span><span class="acc-log-time">${escapeHtml(fmtKst(r.finished_at) || "-")}</span></div><div class="acc-log-msg">${escapeHtml(r.source_name || "")}${r.error_message ? " — " + escapeHtml(String(r.error_message).slice(0, 160)) : " · items_failed " + Number(r.items_failed || 0)}</div></div>`).join("") + "</div>");
+    } else {
+      parts.push("<div class=\"acc-empty\">최근 수집 실패 기록이 없어요.</div>");
+    }
+    const disabled = Array.isArray(cr.disabled_sources) ? cr.disabled_sources.filter(x => x && typeof x === "object") : [];
+    if (disabled.length) {
+      parts.push("<div class=\"acc-sec-title\">중지된 소스</div><div class=\"acc-chips\">" + disabled.map(s => `<span class="acc-chip bad">${escapeHtml(s.code || "")} · ${escapeHtml(String(s.disabled_reason || "사유 없음").slice(0, 80))}</span>`).join("") + "</div>");
+    }
+  } else {
+    parts.push("<div class=\"acc-empty\">수집 실행 정보(collection_runs)가 아직 없어요. 백엔드 업데이트 후 표시돼요.</div>");
+  }
+
+  parts.push("<div class=\"acc-sec-title\">프론트 오류·제보</div>");
+  if (el && typeof el === "object") {
+    const counts = Array.isArray(el.error_counts_7d) ? el.error_counts_7d.filter(x => x && typeof x === "object") : [];
+    if (counts.length) parts.push("<div class=\"acc-chips\">" + counts.slice(0, 8).map(c => `<span class="acc-chip">${escapeHtml(c.error_code || "-")} · ${Number(c.count || 0)}건</span>`).join("") + "</div>");
+    const reps = Array.isArray(el.recent_reports) ? el.recent_reports.filter(x => x && typeof x === "object") : [];
+    const errs = Array.isArray(el.recent_errors) ? el.recent_errors.filter(x => x && typeof x === "object") : [];
+    const logs = [];
+    reps.forEach(r => logs.push({ at: r.created_at, badge: "제보", msg: (r.message || "") + (r.last_error ? " / 최근 오류: " + r.last_error : ""), sub: [r.tab_name, r.app_version, r.device_info].filter(Boolean).join(" · ") }));
+    errs.forEach(e2 => logs.push({ at: e2.created_at, badge: e2.error_code || "오류", msg: "오류 기록", sub: [e2.tab_name, e2.app_version].filter(Boolean).join(" · ") }));
+    logs.sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
+    if (logs.length) {
+      parts.push("<div class=\"acc-list\">" + logs.slice(0, 15).map(l => `<div class="acc-log"><div class="acc-log-top"><span class="acc-log-code">${escapeHtml(l.badge)}</span><span class="acc-log-time">${escapeHtml(fmtKst(l.at) || "-")}</span></div><div class="acc-log-msg">${escapeHtml(String(l.msg).slice(0, 200))}</div>${l.sub ? `<div class="acc-log-time">${escapeHtml(l.sub)}</div>` : ""}</div>`).join("") + "</div>");
+    } else {
+      parts.push("<div class=\"acc-empty\">최근 오류·제보가 없어요.</div>");
+    }
+  } else {
+    parts.push("<div class=\"acc-empty\">오류 로그 테이블 준비 중이에요 (v43 SQL 적용 후 표시돼요).</div>");
+  }
+  body.innerHTML = parts.join("");
+}
+function renderAuditPanel() {
+  const body = document.getElementById("accAuditBody");
+  if (!body) return;
+  const d = summaryData || {};
+  const al = d.audit_log;
+  if (al === null || al === undefined) {
+    body.innerHTML = "<div class=\"acc-empty\">운영 변경 이력 테이블 준비 중이에요 (v469-admin-ops.sql 적용 후 표시돼요).</div>";
+    return;
+  }
+  const items = Array.isArray(al) ? al : (Array.isArray(al.items) ? al.items : []);
+  if (!items.length) {
+    body.innerHTML = "<div class=\"acc-empty\">기록된 운영 변경 이력이 없어요.</div>";
+    return;
+  }
+  const total = toNum(al.total);
+  body.innerHTML = `<div class="acc-kv" style="margin-bottom:6px;">총 <b>${total !== null ? total : items.length}</b>건 · 최신 ${Math.min(items.length, 50)}건</div><div class="acc-list">` + items.slice(0, 50).map(it => {
+    const before = it.before_state && typeof it.before_state === "object" ? JSON.stringify(it.before_state) : "";
+    const after = it.after_state && typeof it.after_state === "object" ? JSON.stringify(it.after_state) : "";
+    return `<div class="acc-log"><div class="acc-log-top"><span class="acc-log-code">${escapeHtml(it.action || "변경")}</span>${it.code ? `<span class="rank-code">${escapeHtml(it.code)}</span>` : ""}<span class="acc-log-time">${escapeHtml(fmtKst(it.created_at) || "-")}</span></div>${it.reason ? `<div class="acc-log-msg">사유: ${escapeHtml(String(it.reason).slice(0, 200))}</div>` : ""}${(before || after) ? `<div class="acc-log-time">${escapeHtml(before.slice(0, 120))} → ${escapeHtml(after.slice(0, 120))}</div>` : ""}</div>`;
+  }).join("") + "</div>";
+}
+function renderAccordionPanels() {
+  const e = document.getElementById("accErrors");
+  const a = document.getElementById("accAudit");
+  if (e && e.open) renderErrorsPanel();
+  if (a && a.open) renderAuditPanel();
+  const dl = document.getElementById("quotaCodeList");
+  if (dl) dl.innerHTML = inviterRanking.map(r => `<option value="${escapeHtml(r.code)}">${escapeHtml(r.name || "회원")}${r.is_unlimited ? " (무제한)" : ""}</option>`).join("");
 }
 
 let toastTimer = null;
@@ -995,12 +1801,56 @@ function setBtnLoading(btn, on, text) {
   }
 }
 
+/* v4.6.9 · 구버전 백엔드가 approve_members를 모를 때(invalid_action) approve_member를 코드별로 순차 호출 */
+async function fallbackApproveMembersSequential(codes) {
+  let ok = 0, fail = 0, firstErr = "";
+  for (const code of (codes || [])) {
+    try {
+      const res = await fetch(ACTION_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-admin-token": getToken() },
+        cache: "no-store",
+        body: JSON.stringify({ action: "approve_member", code: code })
+      });
+      let data = null;
+      try { data = await res.json(); } catch (e) { data = null; }
+      if (res.status === 401) {
+        document.getElementById("tokenBox").style.display = "block";
+        throw new Error("토큰이 일치하지 않습니다. (401)");
+      }
+      if (!res.ok || !data || data.ok !== true) {
+        fail++;
+        if (!firstErr) firstErr = (data && data.error) ? data.error : "HTTP " + res.status;
+        continue;
+      }
+      ok++;
+    } catch (err) {
+      fail++;
+      if (!firstErr) firstErr = (err && err.message) ? err.message : "오류";
+      if (String((err && err.message) || "").includes("401")) { fail = (codes || []).length - ok; break; }
+    }
+  }
+  const msg = `전체 승인 결과 · 성공 ${ok}건` + (fail ? ` · 실패 ${fail}건` : "");
+  showToast(msg, fail ? "error" : "success");
+  if (fail) showActionError(msg + (firstErr ? " (" + firstErr + ")" : ""));
+  return { ok, fail };
+}
+
 async function runPendingAction() {
   if (actionInFlight || !pendingAction) return;
   const pa = pendingAction;
   const execBtn = document.getElementById("modalExec");
   const cancelBtn = document.getElementById("modalCancel");
   const trigger = pa.triggerBtn;
+
+  /* v4.6.9 · 사유 필수 액션 — 모달의 사유 입력값을 payload.reason에 실어 보낸다 */
+  const reasonEl = document.getElementById("modalReason");
+  if (reasonEl && pa.payload && Object.prototype.hasOwnProperty.call(pa.payload, "reason")) {
+    const rv = String(reasonEl.value || "").trim();
+    if (!rv) { showModalError("사유를 입력해 주세요. (필수)"); try { reasonEl.focus(); } catch (e) {} return; }
+    if (rv.length > 200) { showModalError("사유는 200자까지 쓸 수 있어요."); return; }
+    pa.payload.reason = rv;
+  }
 
   actionInFlight = true;
   clearModalError();
@@ -1009,6 +1859,20 @@ async function runPendingAction() {
   cancelBtn.disabled = true;
 
   try {
+    /* v4.6.9 · 소통 게시판 관리 액션은 /api/board로 */
+    if (pa.action === "create_board_post" || pa.action === "delete_board_post" || pa.action === "update_board_post" || pa.action === "resolve_report") {
+      await boardAdminRequest("POST", "", pa.payload);
+      closeModal(true);
+      const okMsg = pa.action === "create_board_post" ? "게시글을 등록했어요" : pa.action === "delete_board_post" ? "게시글을 삭제했어요" : pa.action === "update_board_post" ? "게시글을 수정했어요" : "신고를 처리했어요";
+      showToast(okMsg, "success");
+      if (pa.action === "create_board_post") {
+        ["baTitle", "baBody"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
+        showBaErr("");
+      }
+      await loadBoardAdmin();
+      return;
+    }
+
     const token = getToken();
     const res = await fetch(ACTION_URL, {
       method: "POST",
@@ -1029,6 +1893,12 @@ async function runPendingAction() {
       throw new Error("토큰이 일치하지 않습니다. (401)" + (detail ? " · " + detail : ""));
     }
     if (res.status === 409) {
+      const detail = (data && typeof data.error === "string" && data.error) ? data.error : "";
+      if (detail === "owner_code_protected") {
+        showModalError("오너 코드 C6N26QL3는 무제한을 끌 수 없어요. (owner_code_protected)");
+        showActionError("처리 실패: 오너 코드는 무제한을 끌 수 없어요. (owner_code_protected)");
+        return;
+      }
       /* 충돌: 안내 + 버튼 복구 + 최신 값 자동 새로고침, 같은 request_id로 재시도 가능 */
       showModalError("다른 요청과 충돌했습니다. 잠시 후 다시 시도해 주세요.");
       await loadSummary();
@@ -1037,6 +1907,16 @@ async function runPendingAction() {
     }
     if (!res.ok || !data || data.ok !== true) {
       const detail = (data && typeof data.error === "string" && data.error) ? data.error : "";
+      /* 구버전 백엔드가 approve_members를 모르면 approve_member 순차 호출로 폴백 */
+      if (pa.action === "approve_members" && res.status === 400 && detail === "invalid_action") {
+        closeModal(true);
+        await fallbackApproveMembersSequential(pa.payload.codes || []);
+        await loadSummary();
+        return;
+      }
+      if (detail === "invalid_action") {
+        throw new Error("백엔드가 아직 이 기능을 지원하지 않아요 (invalid_action)");
+      }
       throw new Error(detail ? `${detail} (${res.status})` : "HTTP " + res.status);
     }
 
@@ -1046,8 +1926,17 @@ async function runPendingAction() {
       toastMsg = "이미 처리된 요청입니다.";
     } else if (pa.action === "approve_member") {
       toastMsg = data.already_member === true ? "이미 정회원입니다." : "정회원 승인 완료";
+    } else if (pa.action === "approve_members") {
+      const ap = Array.isArray(data.approved) ? data.approved.length : 0;
+      const al = Array.isArray(data.already_member) ? data.already_member.length : 0;
+      const nf = Array.isArray(data.not_found) ? data.not_found.length : 0;
+      toastMsg = `전체 승인 완료 · 승인 ${ap}명` + (al ? ` · 이미 정회원 ${al}명` : "") + (nf ? ` · 없음 ${nf}명` : "");
     } else if (pa.action === "grant_share_king") {
-      toastMsg = "공유왕 보상 지급 완료";
+      toastMsg = (pa.payload && Number(pa.payload.bonus_days) === 90) ? "주간 공유왕 90일 지급 완료" : "공유왕 보상 지급 완료";
+    } else if (pa.action === "set_unlimited") {
+      toastMsg = "무제한 설정 변경 완료";
+    } else if (pa.action === "adjust_bonus") {
+      toastMsg = "이용권 일수 조정 완료";
     }
     showToast(toastMsg, "success");
     await loadSummary();
@@ -1128,10 +2017,12 @@ function renderUsageSummary(summary) {
   const memCard = document.getElementById("usageMembersCard");
   if (!body || !memBody || !memCard) return;
   if (summary === null || summary === undefined || typeof summary !== "object" || Array.isArray(summary)) {
+    usageSummaryData = null;
     renderUsageUnavailable();
     return;
   }
   const s = summary;
+  usageSummaryData = s;
   memCard.style.display = "";
   body.textContent = "";
   memBody.textContent = "";
@@ -1178,6 +2069,15 @@ function renderUsageSummary(summary) {
     " · 누적 " + fmtDuration(totalTotal) + " (1회 평균 " + fmtDuration(totalAvg) + ")"
   ));
   body.appendChild(timeNote);
+
+  /* v4.6.9 · 재방문·전환 1줄 (retention_summary가 있을 때만) */
+  if (retentionData && typeof retentionData === "object" && retentionData.overall && typeof retentionData.overall === "object") {
+    const o = retentionData.overall;
+    const fmtPct = v => (v === null || v === undefined || !Number.isFinite(Number(v))) ? "-" : Number(v).toFixed(1) + "%";
+    const retLine = makeEl("div", "usetime", "재방문·전환 (최근 " + (retentionData.window_days || 7) + "일 코호트) · D+1 " + fmtPct(o.d1_rate_pct) + " · D+7 " + fmtPct(o.d7_rate_pct) + " · 전환 " + fmtPct(o.conversion_rate_pct));
+    retLine.id = "retentionLine";
+    body.appendChild(retLine);
+  }
 
   /* 최근 14일 방문 추이 */
   const trend = Array.isArray(s.daily_trend) ? s.daily_trend.filter(function (x) { return x && typeof x === "object"; }) : [];
@@ -1236,52 +2136,12 @@ function renderUsageSummary(summary) {
     body.appendChild(list);
   }
 
-  /* 회원별 사용 현황 */
-  const members = Array.isArray(s.by_member) ? s.by_member.filter(function (x) { return x && typeof x === "object"; }) : [];
-  if (!members.length) {
-    memBody.appendChild(makeEl("div", "uempty", "아직 로그인 회원의 사용 기록이 없어요."));
-  } else {
-    const mlist = makeEl("div", "umem-list");
-    members.forEach(function (m) {
-      const el = makeEl("div", "umem");
-      const top = makeEl("div", "umem-top");
-      const nameWrap = makeEl("div", "umem-name");
-      const masked = (m.masked_name === null || m.masked_name === undefined || m.masked_name === "") ? "회원" : String(m.masked_name);
-      nameWrap.appendChild(document.createTextNode(masked));
-      const nick = (m.nickname === null || m.nickname === undefined) ? "" : String(m.nickname).trim();
-      if (nick) nameWrap.appendChild(makeEl("span", "umem-nick", nick));
-      top.appendChild(nameWrap);
-      top.appendChild(makeEl("div", "umem-time", "총 " + fmtDuration(toNum(m.total_duration_sec) || 0)));
-      el.appendChild(top);
-
-      const tags = makeEl("div", "umem-tags");
-      tags.appendChild(makeEl("span", "badge prov", usageProviderText(m.provider)));
-      tags.appendChild(makeEl("span", "umem-tag", "1회 평균 " + fmtDuration(toNum(m.avg_duration_sec) || 0)));
-      tags.appendChild(makeEl("span", "umem-tag", "많이 본 메뉴: " + usageTabLabel(m.top_tab)));
-      el.appendChild(tags);
-
-      const row = makeEl("div", "umem-row");
-      const addStat = function (lbl, n) {
-        const sp = makeEl("span", "");
-        sp.appendChild(document.createTextNode(lbl + " "));
-        sp.appendChild(makeEl("b", "", String(toNum(n) || 0)));
-        sp.appendChild(document.createTextNode("회"));
-        row.appendChild(sp);
-      };
-      addStat("오늘", m.today_visits);
-      addStat("최근 7일", m.last7d_visits);
-      addStat("누적", m.total_visits);
-      el.appendChild(row);
-
-      const seenText = fmtKstRel(m.last_seen_at);
-      el.appendChild(makeEl("div", "umem-seen", "최근 접속: " + (seenText || "-")));
-      mlist.appendChild(el);
-    });
-    memBody.appendChild(mlist);
-  }
+  /* 회원별 사용 현황 (v4.6.9 · 검색/상태/정렬 필터 적용) */
+  renderUsageMembersList();
 }
 
-async function loadSummary() {
+async function loadSummary(query) {
+  if (query && typeof query === "object") rankQuery = query;
   const statusEl = document.getElementById("statusLine");
   const errEl = document.getElementById("errBox");
   const tokenBox = document.getElementById("tokenBox");
@@ -1296,7 +2156,7 @@ async function loadSummary() {
 
   statusEl.textContent = "실시간 불러오는 중...";
   try {
-    const res = await fetch(API_URL, {
+    const res = await fetch(buildSummaryUrl(rankQuery), {
       headers: { "x-admin-token": token },
       cache: "no-store"
     });
@@ -1304,8 +2164,14 @@ async function loadSummary() {
       tokenBox.style.display = "block";
       throw new Error("토큰이 일치하지 않습니다.");
     }
-    if (!res.ok) throw new Error("HTTP " + res.status);
+    if (!res.ok) {
+      let errData = null;
+      try { errData = await res.json(); } catch (e) { errData = null; }
+      const detail = (errData && typeof errData.error === "string") ? errData.error : "";
+      throw new Error("HTTP " + res.status + (detail ? " · " + detail : ""));
+    }
     const d = await res.json();
+    summaryData = d;
     tokenBox.style.display = "none";
 
     document.getElementById("kTotal").textContent = d.total_users ?? "-";
@@ -1325,25 +2191,43 @@ async function loadSummary() {
       return `<div class="bar-col"><div class="bar-num">${c}명</div><div class="bar-fill" style="height:${h}px"></div><div class="bar-lbl">${escapeHtml(lbl)}</div></div>`;
     }).join("");
 
-    const rec = d.recent_signups || [];
-    document.getElementById("recentList").innerHTML = rec.length
-      ? rec.map(r => {
-          const ts = fmtDate(r.at);
-          const who = escapeHtml(r.label || "카카오 가입");
-          const ok = !!r.is_member;
-          return `<div class="rec-item"><span><strong>${ts}</strong> · ${who} 가입</span><span class="badge ${ok ? 'ok' : 'wait'}">${ok ? '정회원' : '미인증'}</span></div>`;
-        }).join("")
-      : `<div style="color:#64748b;font-size:12px;">가입 기록이 없어요.</div>`;
+    /* v4.6.9 · 기간(period) 반영: 응답의 ranking_period를 그대로 쓰고, 구버전이면 기간 미지원 안내 */
+    weeklyShareKing = (d.weekly_share_king && typeof d.weekly_share_king === "object") ? d.weekly_share_king : null;
+    const wantMode = (rankQuery && rankQuery.mode) ? rankQuery.mode : "all";
+    if (d.ranking_period && typeof d.ranking_period === "object") {
+      lastRankPeriod = {
+        period: d.ranking_period.period || wantMode,
+        from: d.ranking_period.from || null,
+        to: d.ranking_period.to || null,
+        unsupported: false
+      };
+    } else if (wantMode === "all") {
+      lastRankPeriod = { period: "all", from: null, to: null, unsupported: false };
+    } else {
+      const dw = defaultWeekRange();
+      lastRankPeriod = {
+        period: wantMode === "range" ? "range" : "week",
+        from: (rankQuery && rankQuery.from) || dw.start,
+        to: (rankQuery && rankQuery.to) || dw.end,
+        unsupported: true
+      };
+    }
+    retentionData = (d.retention_summary && typeof d.retention_summary === "object") ? d.retention_summary : null;
 
+    inviterRanking = Array.isArray(d.inviter_ranking) ? d.inviter_ranking : [];
+    recentSignupsData = Array.isArray(d.recent_signups) ? d.recent_signups : [];
+    renderPendingMembers(d.pending_members);
+    buildMemberStatusIndex();
+
+    renderRecentSignups();
     renderServiceHealth(d.service_health);
     renderDataFreshness(d.data_freshness);
     renderDelta(d.delta);
-    renderPendingMembers(d.pending_members);
-
-    inviterRanking = Array.isArray(d.inviter_ranking) ? d.inviter_ranking : [];
     renderInviterRanking();
     renderPwaInstalls(d.pwa_installs);
     try { renderUsageSummary(d.usage_summary); } catch (e) { renderUsageUnavailable(); }
+    renderAccordionPanels();
+    if (document.getElementById("accBoard") && document.getElementById("accBoard").open && boardAdminLoaded) loadBoardAdmin();
   } catch (e) {
     statusEl.textContent = "조회 실패";
     errEl.textContent = "불러오기 실패: " + e.message;
@@ -1354,7 +2238,7 @@ async function loadSummary() {
   }
 }
 
-document.getElementById("btnRefresh").addEventListener("click", loadSummary);
+document.getElementById("btnRefresh").addEventListener("click", () => loadSummary());
 document.getElementById("btnRankToggle").addEventListener("click", () => {
   rankShowAll = !rankShowAll;
   renderInviterRanking();
@@ -1397,6 +2281,7 @@ document.getElementById("modalBackdrop").addEventListener("click", function (e) 
 });
 document.addEventListener("keydown", function (e) {
   if (!isModalOpen()) return;
+  if ((e.key === "Enter" || e.keyCode === 13) && e.target && e.target.id === "modalReason") { e.preventDefault(); runPendingAction(); return; }
   if (e.key === "Enter" || e.keyCode === 13) {
     e.preventDefault();
     e.stopPropagation();
@@ -1408,7 +2293,121 @@ document.addEventListener("keydown", function (e) {
   }
 }, true);
 
-loadSummary();
+/* v4.6.9 · 주간 공유왕 토글 · 기간 입력 · 90일 지급 */
+document.getElementById("rankViewAll").addEventListener("click", () => { if (actionInFlight) return; rankShowAll = false; loadSummary({ mode: "all" }); });
+document.getElementById("rankViewWeek").addEventListener("click", () => { if (actionInFlight) return; rankShowAll = false; loadSummary({ mode: "week" }); });
+function onWeekDateChange() {
+  const ws = document.getElementById("weekStart").value;
+  const we = document.getElementById("weekEnd").value;
+  if (!ws || !we) return;
+  if (ws > we) { showActionError("시작일이 종료일보다 늦어요."); return; }
+  const diff = (Date.parse(we) - Date.parse(ws)) / 86400000;
+  if (diff > 366) { showActionError("최대 1년(366일)까지 볼 수 있어요."); return; }
+  rankShowAll = false;
+  loadSummary({ mode: "range", from: ws, to: we });
+}
+document.getElementById("weekStart").addEventListener("change", onWeekDateChange);
+document.getElementById("weekEnd").addEventListener("change", onWeekDateChange);
+document.getElementById("btnWeek90").addEventListener("click", () => { if (actionInFlight || isModalOpen()) return; openWeekKing90Modal(); });
+document.getElementById("btnApproveAll").addEventListener("click", function () { if (actionInFlight || isModalOpen()) return; openApproveAllModal(this); });
+
+/* v4.6.9 · 회원 검색·필터·정렬·CSV */
+document.getElementById("fbQuery").addEventListener("input", function () { filterState.q = this.value; rerenderFilteredViews(); });
+document.getElementById("fbStatus").addEventListener("change", function () { filterState.status = this.value; rerenderFilteredViews(); });
+document.getElementById("fbSort").addEventListener("change", function () { filterState.sort = this.value; rerenderFilteredViews(); });
+document.getElementById("btnCsv").addEventListener("click", downloadMembersCsv);
+
+/* v4.6.9 · 접힘 패널 — 게시판 관리 · 오류 로그 · 감사 로그 */
+document.getElementById("accBoard").addEventListener("toggle", function () { if (this.open && !boardAdminLoaded) loadBoardAdmin(); });
+document.getElementById("accErrors").addEventListener("toggle", function () { if (this.open) renderErrorsPanel(); });
+document.getElementById("accAudit").addEventListener("toggle", function () { if (this.open) renderAuditPanel(); });
+document.getElementById("btnBoardReload").addEventListener("click", loadBoardAdmin);
+document.getElementById("baQuery").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); loadBoardAdmin(); } });
+
+document.getElementById("btnBoardPost").addEventListener("click", function () {
+  if (actionInFlight || isModalOpen()) return;
+  const tag = document.getElementById("baTag").value;
+  const pin = !!document.getElementById("baPin").checked;
+  const title = String(document.getElementById("baTitle").value || "").trim();
+  const body = String(document.getElementById("baBody").value || "").trim();
+  if (!title) { showBaErr("제목을 입력해 주세요."); return; }
+  if (!body) { showBaErr("내용을 입력해 주세요."); return; }
+  if (title.length > 80 || body.length > 2000) { showBaErr("제목 80자 · 내용 2000자까지 쓸 수 있어요."); return; }
+  showBaErr("");
+  const isNotice = pin || tag === "notice";
+  const nodes = [
+    buildKv("태그", boardTagKo(tag)),
+    buildKv("공지·고정", isNotice ? "예" : "아니요"),
+    buildKv("제목", title),
+    makeEl("div", "modal-change", "소통 게시판에 이 글을 등록해요.")
+  ];
+  openModal({
+    action: "create_board_post",
+    title: "게시글 등록",
+    nodes: nodes,
+    payload: { type: "post", tag: tag, title: title, body: body, is_notice: isNotice, client_request_id: genRequestId() },
+    triggerBtn: this,
+    origText: "공지·글 등록"
+  });
+});
+document.getElementById("baList").addEventListener("click", function (e) {
+  const btn = (e.target && e.target.closest) ? e.target.closest("button[data-board-action]") : null;
+  if (!btn || btn.disabled || actionInFlight || isModalOpen()) return;
+  const act = btn.getAttribute("data-board-action");
+  const id = btn.getAttribute("data-id");
+  const title = btn.getAttribute("data-title") || "";
+  if (act === "del") {
+    openModal({
+      action: "delete_board_post",
+      title: "게시글 삭제",
+      nodes: [buildKv("제목", title), makeEl("div", "modal-change", "소통 게시판에서 이 글을 삭제해요. 목록에서 사라져요.")],
+      payload: { type: "delete_post", post_id: id, client_request_id: genRequestId() },
+      triggerBtn: btn, origText: "삭제"
+    });
+  } else if (act === "unpin") {
+    openModal({
+      action: "update_board_post",
+      title: "고정 해제",
+      nodes: [buildKv("제목", title), makeEl("div", "modal-change", "상단 고정을 해제해요.")],
+      payload: { type: "update_post", post_id: id, is_notice: false, client_request_id: genRequestId() },
+      triggerBtn: btn, origText: "고정 해제"
+    });
+  } else if (act === "pin") {
+    openModal({
+      action: "update_board_post",
+      title: "공지로 고정",
+      nodes: [buildKv("제목", title), makeEl("div", "modal-change", "공지 태그로 바꾸고 상단에 고정해요.")],
+      payload: { type: "update_post", post_id: id, is_notice: true, tag: "notice", client_request_id: genRequestId() },
+      triggerBtn: btn, origText: "공지 고정"
+    });
+  }
+});
+document.getElementById("baReports").addEventListener("click", function (e) {
+  const btn = (e.target && e.target.closest) ? e.target.closest("button[data-report-action]") : null;
+  if (!btn || btn.disabled || actionInFlight || isModalOpen()) return;
+  const st = btn.getAttribute("data-report-action") === "dismissed" ? "dismissed" : "resolved";
+  openModal({
+    action: "resolve_report",
+    title: st === "resolved" ? "신고 해결 처리" : "신고 무시",
+    nodes: [makeEl("div", "modal-change", st === "resolved" ? "이 신고를 해결 처리해요." : "이 신고를 무시 처리해요.")],
+    payload: { type: "resolve_report", report_id: btn.getAttribute("data-id"), status: st, client_request_id: genRequestId() },
+    triggerBtn: btn, origText: st === "resolved" ? "해결 처리" : "무시"
+  });
+});
+
+/* 초대 코드·무제한 관리 */
+document.getElementById("btnQuotaUnlimited").addEventListener("click", function () { if (actionInFlight || isModalOpen()) return; openQuotaUnlimitedModal(); });
+document.getElementById("btnQuotaBonus").addEventListener("click", function () { if (actionInFlight || isModalOpen()) return; openQuotaBonusModal(); });
+document.getElementById("quotaReason").addEventListener("input", function () { showQuotaErr(""); });
+
+/* 초기 기간 입력값(이번 주 KST 월~일) */
+(function initWeekInputs() {
+  const dw = defaultWeekRange();
+  document.getElementById("weekStart").value = dw.start;
+  document.getElementById("weekEnd").value = dw.end;
+})();
+
+loadSummary({ mode: "all" });
 </script>
 </body>
 </html>

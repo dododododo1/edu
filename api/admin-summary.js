@@ -34,6 +34,19 @@ const USAGE_MAX_DURATION_SEC = 14400;
 const USAGE_TREND_DAYS = 14;
 const USAGE_LAST7_DAYS = 7;
 const USAGE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const RANKING_RANGE_MAX_DAYS = 366;
+const RETENTION_WINDOW_DAYS = 7;
+const ERROR_LOGS_LIMIT = 30;
+const ERROR_COUNTS_DAYS = 7;
+const AUDIT_LOG_LIMIT = 50;
+const DEFAULT_RANKING_PERIOD = {
+  period: 'all',
+  from: null,
+  to: null,
+  from_at: null,
+  to_at: null
+};
+const NULL_LAST_MS = 8640000000000000;
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -298,9 +311,11 @@ function ownerInviteUsedCount(codes, uses) {
   return Math.max(fromCode, fromUses);
 }
 
-/* 회원별 누적 공유 순위: invite_uses 실제 건수 + invite_codes(+ auth.users 닉네임 조인).
- * 이메일·UID는 응답에 넣지 않는다. */
-function buildInviterRanking(users, codes, uses) {
+/* 회원별 공유 순위: invite_uses 실제 건수 + invite_codes(+ auth.users 닉네임 조인).
+ * 이메일·UID는 응답에 넣지 않는다.
+ * fromMs/toMsExcl 이 있으면 그 기간의 invite_uses 만 합산한다(기간 필터).
+ * 정렬(확정): used_count DESC → last_used_at ASC(null은 맨 뒤) → pro_total_days DESC → code ASC. */
+function buildNicknameByUserId(users) {
   const nicknameByUserId = new Map();
   for (const user of users) {
     if (!user || typeof user.id !== 'string') continue;
@@ -314,55 +329,495 @@ function buildInviterRanking(users, codes, uses) {
     }
     nicknameByUserId.set(user.id, nickname || '회원');
   }
+  return nicknameByUserId;
+}
 
-  const usedByCode = new Map();
+function aggregateUsesByCode(uses, fromMs, toMsExcl) {
+  const agg = new Map();
   for (const use of uses) {
     if (!use || typeof use.code !== 'string') continue;
-    usedByCode.set(use.code, (usedByCode.get(use.code) || 0) + 1);
+    const ms = Date.parse(use.created_at);
+    if (fromMs !== null && fromMs !== undefined) {
+      if (!Number.isFinite(ms) || ms < fromMs || ms >= toMsExcl) continue;
+    }
+    const entry = agg.get(use.code) || { count: 0, lastMs: -Infinity };
+    entry.count += 1;
+    if (Number.isFinite(ms) && ms > entry.lastMs) entry.lastMs = ms;
+    agg.set(use.code, entry);
   }
+  return agg;
+}
 
-  const ranking = codes
+function buildRankingRows(codes, nicknameByUserId, agg) {
+  return codes
     .filter((row) => row && typeof row.code === 'string' && row.code)
     .map((row) => {
       const coupons = Number(row.pro_coupons_3d);
       const bonus = Number(row.pro_bonus_days);
-      const proTotalDays =
-        (Number.isFinite(coupons) ? Math.trunc(coupons) : 0) * 3 +
-        (Number.isFinite(bonus) ? Math.trunc(bonus) : 0);
+      const couponsSafe = Number.isFinite(coupons) ? Math.trunc(coupons) : 0;
+      const bonusSafe = Number.isFinite(bonus) ? Math.trunc(bonus) : 0;
+      const proTotalDays = couponsSafe * 3 + bonusSafe;
       const remaining = Number(row.remaining_count);
-      const createdMs = Date.parse(row.created_at);
       const badge = typeof row.reward_badge === 'string' && row.reward_badge.trim()
         ? row.reward_badge.trim()
         : null;
+      const used = agg.get(row.code) || { count: 0, lastMs: -Infinity };
+      const hasLast = used.count > 0 && Number.isFinite(used.lastMs);
       return {
         code: row.code,
         name: nicknameByUserId.get(row.user_id) || '회원',
-        used_count: Math.trunc(usedByCode.get(row.code) || 0),
+        used_count: used.count,
         remaining_count: Number.isFinite(remaining) ? Math.trunc(remaining) : 0,
         is_unlimited: row.is_unlimited === true,
+        pro_coupons_3d: couponsSafe,
+        pro_bonus_days: bonusSafe,
         pro_total_days: proTotalDays,
         reward_badge: badge,
-        _createdMs: Number.isFinite(createdMs) ? createdMs : Infinity
+        last_used_at: hasLast ? kstIsoWithOffset(new Date(used.lastMs).toISOString()) : null,
+        _lastMs: hasLast ? used.lastMs : NULL_LAST_MS
       };
     })
     .sort(
       (a, b) =>
         b.used_count - a.used_count ||
+        a._lastMs - b._lastMs ||
         b.pro_total_days - a.pro_total_days ||
-        (a._createdMs - b._createdMs) ||
         (a.code < b.code ? -1 : a.code > b.code ? 1 : 0)
     )
-    .map((item) => ({
+    .map((item, index) => ({
+      rank: index + 1,
       code: item.code,
       name: item.name,
       used_count: item.used_count,
       remaining_count: item.remaining_count,
       is_unlimited: item.is_unlimited,
+      pro_coupons_3d: item.pro_coupons_3d,
+      pro_bonus_days: item.pro_bonus_days,
       pro_total_days: item.pro_total_days,
-      reward_badge: item.reward_badge
+      reward_badge: item.reward_badge,
+      last_used_at: item.last_used_at
     }));
+}
 
-  return ranking;
+function buildInviterRanking(users, codes, uses, fromMs, toMsExcl) {
+  const nicknameByUserId = buildNicknameByUserId(users);
+  const agg = aggregateUsesByCode(uses, fromMs === undefined ? null : fromMs, toMsExcl);
+  return buildRankingRows(codes, nicknameByUserId, agg);
+}
+
+/* ------------------------------------------------------------------ */
+/* 기간 필터 (period=all|week, from/to YYYY-MM-DD KST)                  */
+/* ------------------------------------------------------------------ */
+
+function parseKstDateStr(value) {
+  if (typeof value !== 'string') return null;
+  const s = value.trim();
+  if (!USAGE_DATE_PATTERN.test(s)) return null;
+  const y = Number(s.slice(0, 4));
+  const m = Number(s.slice(5, 7));
+  const d = Number(s.slice(8, 10));
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return null;
+  const ms = Date.UTC(y, m - 1, d);
+  const dt = new Date(ms);
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+  return s;
+}
+
+function addDaysStr(dateStr, deltaDays) {
+  const ms = Date.parse(dateStr + 'T00:00:00Z');
+  if (!Number.isFinite(ms)) return dateStr;
+  return new Date(ms + deltaDays * DAY_MS).toISOString().slice(0, 10);
+}
+
+function kstDateStartMs(dateStr) {
+  return Date.parse(dateStr + 'T00:00:00+09:00');
+}
+
+function kstMidnightIso(dateStr) {
+  return dateStr + 'T00:00:00+09:00';
+}
+
+function currentKstWeekBounds(nowMs) {
+  const todayKst = kstDateFromMs(nowMs);
+  const utcMs = Date.parse(todayKst + 'T00:00:00Z');
+  const dow = new Date(utcMs).getUTCDay();
+  const back = dow === 0 ? 6 : dow - 1;
+  const start = addDaysStr(todayKst, -back);
+  const end = addDaysStr(start, 6);
+  return { start, end };
+}
+
+function resolveRankingPeriod(query, nowMs) {
+  const q = query || {};
+  const rawFrom = q.from === undefined || q.from === null ? '' : String(q.from).trim();
+  const rawTo = q.to === undefined || q.to === null ? '' : String(q.to).trim();
+  const rawPeriod = q.period === undefined || q.period === null ? '' : String(q.period).trim().toLowerCase();
+
+  if (rawFrom || rawTo) {
+    if (!rawFrom || !rawTo) return { ok: false, error: 'invalid_period' };
+    const from = parseKstDateStr(rawFrom);
+    const to = parseKstDateStr(rawTo);
+    if (!from || !to) return { ok: false, error: 'invalid_period' };
+    const fromDayMs = Date.parse(from + 'T00:00:00Z');
+    const toDayMs = Date.parse(to + 'T00:00:00Z');
+    if (toDayMs < fromDayMs) return { ok: false, error: 'invalid_range' };
+    const spanDays = Math.round((toDayMs - fromDayMs) / DAY_MS) + 1;
+    if (spanDays > RANKING_RANGE_MAX_DAYS) return { ok: false, error: 'invalid_range' };
+    return {
+      ok: true,
+      fromMs: kstDateStartMs(from),
+      toMsExcl: kstDateStartMs(addDaysStr(to, 1)),
+      public: {
+        period: 'range',
+        from,
+        to,
+        from_at: kstMidnightIso(from),
+        to_at: kstMidnightIso(addDaysStr(to, 1))
+      }
+    };
+  }
+
+  if (rawPeriod === '' || rawPeriod === 'all') {
+    return { ok: true, fromMs: null, toMsExcl: null, public: Object.assign({}, DEFAULT_RANKING_PERIOD) };
+  }
+  if (rawPeriod === 'week') {
+    const week = currentKstWeekBounds(nowMs);
+    const nextStart = addDaysStr(week.start, 7);
+    return {
+      ok: true,
+      fromMs: kstDateStartMs(week.start),
+      toMsExcl: kstDateStartMs(nextStart),
+      public: {
+        period: 'week',
+        from: week.start,
+        to: week.end,
+        from_at: kstMidnightIso(week.start),
+        to_at: kstMidnightIso(nextStart)
+      }
+    };
+  }
+  return { ok: false, error: 'invalid_period' };
+}
+
+/* 이번 주(KST 월~일) 순위 요약 — 항상 현재 주 기준 */
+function buildWeeklyShareKing(users, codes, uses, nowMs) {
+  const week = currentKstWeekBounds(nowMs);
+  const nextStart = addDaysStr(week.start, 7);
+  const nicknameByUserId = buildNicknameByUserId(users);
+  const agg = aggregateUsesByCode(uses, kstDateStartMs(week.start), kstDateStartMs(nextStart));
+  const rows = buildRankingRows(codes, nicknameByUserId, agg);
+  const active = rows.filter((row) => row.used_count > 0);
+  return {
+    week_start: week.start,
+    week_end: week.end,
+    from_at: kstMidnightIso(week.start),
+    to_at: kstMidnightIso(nextStart),
+    participants: active.length,
+    leaders: active.slice(0, 3).map((row) => ({
+      rank: row.rank,
+      code: row.code,
+      name: row.name,
+      used_count: row.used_count,
+      last_used_at: row.last_used_at
+    }))
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* 재방문·전환 (usage_sessions 코호트, 최근 7일)                        */
+/* ------------------------------------------------------------------ */
+
+function ratePct(numerator, denominator) {
+  if (!(denominator > 0)) return null;
+  return Math.round((numerator / denominator) * 1000) / 10;
+}
+
+function buildRetentionSummary(rows, nowMs) {
+  if (!Array.isArray(rows)) return null;
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const todayKst = kstDateFromMs(now);
+  const visitors = new Map();
+
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') continue;
+    let date = typeof row.date_kst === 'string' && USAGE_DATE_PATTERN.test(row.date_kst) ? row.date_kst : '';
+    if (!date) {
+      const ms = Date.parse(row.started_at);
+      if (!Number.isFinite(ms)) continue;
+      date = kstDateFromMs(ms);
+    }
+    const userId = typeof row.user_id === 'string' && row.user_id ? row.user_id : null;
+    const deviceId = typeof row.device_id === 'string' && row.device_id.trim() ? row.device_id.trim() : '';
+    const sessionId = typeof row.session_id === 'string' ? row.session_id : '';
+    const visitorKey = deviceId ? 'd:' + deviceId : userId ? 'u:' + userId : 's:' + sessionId;
+    let v = visitors.get(visitorKey);
+    if (!v) {
+      v = { firstDate: date, dates: new Set(), converted: false };
+      visitors.set(visitorKey, v);
+    }
+    if (date < v.firstDate) v.firstDate = date;
+    v.dates.add(date);
+    if (userId) v.converted = true;
+  }
+
+  const cohorts = [];
+  let totalNew = 0;
+  let d1Eligible = 0;
+  let d1Returned = 0;
+  let d7Eligible = 0;
+  let d7Returned = 0;
+  let totalConverted = 0;
+
+  /* 코호트 날짜 범위: D+7 성숙 판정(date+7 <= today)이 가능하도록 오늘 포함 오늘-7 ~ 오늘 */
+  for (let i = RETENTION_WINDOW_DAYS; i >= 0; i -= 1) {
+    const date = addDaysStr(todayKst, -i);
+    const d1 = addDaysStr(date, 1);
+    const d7 = addDaysStr(date, 7);
+    const matured = d7 <= todayKst;
+    let newVisitors = 0;
+    let d1Count = 0;
+    let d7Count = 0;
+    let converted = 0;
+
+    for (const v of visitors.values()) {
+      if (v.firstDate !== date) continue;
+      newVisitors += 1;
+      if (v.dates.has(d1)) d1Count += 1;
+      if (matured) {
+        for (let k = 1; k <= 7; k += 1) {
+          if (v.dates.has(addDaysStr(date, k))) {
+            d7Count += 1;
+            break;
+          }
+        }
+      }
+      if (v.converted) converted += 1;
+    }
+
+    cohorts.push({
+      date,
+      new_visitors: newVisitors,
+      d1_returned: d1Count,
+      d1_rate_pct: ratePct(d1Count, newVisitors),
+      d7_returned: matured ? d7Count : null,
+      d7_rate_pct: matured ? ratePct(d7Count, newVisitors) : null,
+      converted,
+      conversion_rate_pct: ratePct(converted, newVisitors),
+      d7_matured: matured
+    });
+
+    totalNew += newVisitors;
+    d1Eligible += newVisitors;
+    d1Returned += d1Count;
+    totalConverted += converted;
+    if (matured) {
+      d7Eligible += newVisitors;
+      d7Returned += d7Count;
+    }
+  }
+
+  return {
+    today_kst: todayKst,
+    window_days: RETENTION_WINDOW_DAYS,
+    cohorts,
+    overall: {
+      cohort_new_visitors: totalNew,
+      d1_eligible: d1Eligible,
+      d1_returned: d1Returned,
+      d1_rate_pct: ratePct(d1Returned, d1Eligible),
+      d7_eligible: d7Eligible,
+      d7_returned: d7Returned,
+      d7_rate_pct: ratePct(d7Returned, d7Eligible),
+      converted: totalConverted,
+      conversion_rate_pct: ratePct(totalConverted, totalNew)
+    }
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* 수집 실행 현황 (data/meta.json recentRuns + sources)                */
+/* ------------------------------------------------------------------ */
+
+function buildCollectionRuns(meta) {
+  if (!meta || typeof meta !== 'object') return null;
+  const sources = Array.isArray(meta.sources) ? meta.sources : [];
+  const sourceByCode = new Map();
+  for (const source of sources) {
+    if (source && typeof source.code === 'string') sourceByCode.set(source.code, source);
+  }
+  let enabledSources = 0;
+  const disabledSources = [];
+  for (const source of sources) {
+    if (!source || typeof source.code !== 'string') continue;
+    const enabled = source.enabled === 1 || source.enabled === true || source.enabled === '1';
+    if (enabled) {
+      enabledSources += 1;
+    } else {
+      disabledSources.push({
+        code: source.code,
+        name: typeof source.name === 'string' ? source.name : null,
+        disabled_reason: typeof source.disabled_reason === 'string' ? source.disabled_reason : null
+      });
+    }
+  }
+
+  const runs = Array.isArray(meta.recentRuns) ? meta.recentRuns : [];
+  const recent = runs
+    .filter((run) => run && typeof run === 'object' && typeof run.source_code === 'string')
+    .map((run) => {
+      const source = sourceByCode.get(run.source_code);
+      const finishedMs = Date.parse(run.finished_at);
+      const errorMessage = typeof run.error_message === 'string' && run.error_message ? run.error_message : null;
+      return {
+        source_code: run.source_code,
+        source_name: source && typeof source.name === 'string' ? source.name : null,
+        status: typeof run.status === 'string' ? run.status : 'unknown',
+        items_seen: Number.isFinite(Number(run.items_seen)) ? Math.trunc(Number(run.items_seen)) : 0,
+        items_new: Number.isFinite(Number(run.items_new)) ? Math.trunc(Number(run.items_new)) : 0,
+        items_updated: Number.isFinite(Number(run.items_updated)) ? Math.trunc(Number(run.items_updated)) : 0,
+        items_failed: Number.isFinite(Number(run.items_failed)) ? Math.trunc(Number(run.items_failed)) : 0,
+        finished_at: typeof run.finished_at === 'string' ? run.finished_at : null,
+        error_message: errorMessage,
+        _finishedMs: Number.isFinite(finishedMs) ? finishedMs : -Infinity
+      };
+    })
+    .sort((a, b) => b._finishedMs - a._finishedMs)
+    .map((item) => {
+      const out = Object.assign({}, item);
+      delete out._finishedMs;
+      return out;
+    });
+
+  const failedCount = recent.filter(
+    (run) => run.status !== 'ok' || run.items_failed > 0 || run.error_message !== null
+  ).length;
+
+  return {
+    generated_at: typeof meta.generatedAt === 'string' ? meta.generatedAt : null,
+    total_sources: sources.length,
+    enabled_sources: enabledSources,
+    failed_count: failedCount,
+    recent,
+    disabled_sources: disabledSources
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* 프론트 오류 로그 (v43 SQL 적용 후 활성 · 없으면 null)                 */
+/* ------------------------------------------------------------------ */
+
+async function fetchErrorLogs(supabaseUrl, serviceRoleKey, nowMs) {
+  try {
+    const sinceIso = new Date(nowMs - ERROR_COUNTS_DAYS * DAY_MS).toISOString();
+    const [reportRows, errorRows, countRows] = await Promise.all([
+      fetchRestRows(
+        supabaseUrl,
+        serviceRoleKey,
+        'error_reports?select=id,created_at,app_version,tab_name,message,last_error,device_info&order=created_at.desc&limit=' + ERROR_LOGS_LIMIT
+      ),
+      fetchRestRows(
+        supabaseUrl,
+        serviceRoleKey,
+        'app_error_logs?select=id,created_at,app_version,error_code,tab_name&order=created_at.desc&limit=' + ERROR_LOGS_LIMIT
+      ),
+      fetchRestRows(
+        supabaseUrl,
+        serviceRoleKey,
+        'app_error_logs?select=error_code&created_at=gte.' + encodeURIComponent(sinceIso)
+      )
+    ]);
+
+    const countMap = new Map();
+    for (const row of countRows) {
+      if (!row || typeof row.error_code !== 'string' || !row.error_code) continue;
+      countMap.set(row.error_code, (countMap.get(row.error_code) || 0) + 1);
+    }
+    const errorCounts7d = Array.from(countMap.entries())
+      .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+      .map((entry) => ({ error_code: entry[0], count: entry[1] }));
+
+    return {
+      recent_reports: reportRows.map((row) => ({
+        id: row.id,
+        created_at: kstIsoWithOffset(row.created_at) || row.created_at,
+        app_version: row.app_version,
+        tab_name: row.tab_name,
+        message: row.message,
+        last_error: row.last_error,
+        device_info: row.device_info
+      })),
+      recent_errors: errorRows.map((row) => ({
+        id: row.id,
+        created_at: kstIsoWithOffset(row.created_at) || row.created_at,
+        app_version: row.app_version,
+        error_code: row.error_code,
+        tab_name: row.tab_name
+      })),
+      error_counts_7d: errorCounts7d
+    };
+  } catch (error) {
+    const code = error && typeof error.message === 'string' ? error.message : 'unknown';
+    console.error('admin-summary error_logs failure: ' + code.slice(0, 60));
+    return null;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 운영 변경 이력 (admin_audit_logs · 없으면 null)                      */
+/* ------------------------------------------------------------------ */
+
+function parseCountFromContentRange(value) {
+  if (typeof value !== 'string') return null;
+  const slash = value.lastIndexOf('/');
+  if (slash === -1) return null;
+  const part = value.slice(slash + 1).trim();
+  return /^\d+$/.test(part) ? Number(part) : null;
+}
+
+async function fetchAuditLog(supabaseUrl, serviceRoleKey) {
+  try {
+    const url =
+      supabaseUrl +
+      '/rest/v1/admin_audit_logs?select=id,created_at,actor,action,target_type,target_id,code,reason,before_state,after_state,request_id' +
+      '&order=created_at.desc&limit=' + AUDIT_LOG_LIMIT;
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: supabaseHeaders(serviceRoleKey, {
+        Prefer: 'count=exact',
+        Range: '0-' + (AUDIT_LOG_LIMIT - 1),
+        'Range-Unit': 'items'
+      })
+    });
+    if (!response.ok) throw new Error('audit_' + response.status);
+    const rows = await response.json();
+    if (!Array.isArray(rows)) throw new Error('audit_shape');
+    let total = null;
+    try {
+      total = parseCountFromContentRange(response.headers.get('content-range'));
+    } catch (error) {
+      total = null;
+    }
+    return {
+      total: total === null ? rows.length : total,
+      items: rows.map((row) => ({
+        id: row.id,
+        created_at: kstIsoWithOffset(row.created_at) || row.created_at,
+        actor: row.actor,
+        action: row.action,
+        target_type: row.target_type,
+        target_id: row.target_id,
+        code: row.code,
+        reason: row.reason,
+        before_state: row.before_state,
+        after_state: row.after_state,
+        request_id: row.request_id
+      }))
+    };
+  } catch (error) {
+    const code = error && typeof error.message === 'string' ? error.message : 'unknown';
+    console.error('admin-summary audit_log failure: ' + code.slice(0, 60));
+    return null;
+  }
 }
 
 /* 오늘/어제(KST) 가입 증감·최다 가입 시간대·홈 화면 설치율 */
@@ -849,6 +1304,13 @@ function buildSummary(users, codes, uses, pwaEvents, options) {
       ? null
       : buildUsageSummary(usageRows, users, opts.userProfiles || [], nowMs);
 
+  /* 기간 필터(period) 미지정이면 기존과 같은 누적(all) 순위. */
+  const periodInfo = opts.periodInfo && opts.periodInfo.ok ? opts.periodInfo : null;
+  const rankingPeriod = periodInfo ? periodInfo.public : Object.assign({}, DEFAULT_RANKING_PERIOD);
+  const inviterRanking = periodInfo
+    ? buildInviterRanking(users, codes, uses, periodInfo.fromMs, periodInfo.toMsExcl)
+    : buildInviterRanking(users, codes, uses);
+
   return {
     ok: true,
     generated_at: new Date(nowMs).toISOString(),
@@ -865,14 +1327,40 @@ function buildSummary(users, codes, uses, pwaEvents, options) {
     signups_by_date: signupsByDate,
     signups_by_hour_kst: signupsByHourKst,
     recent_signups: buildRecentSignups(users, codes),
-    inviter_ranking: buildInviterRanking(users, codes, uses),
+    inviter_ranking: inviterRanking,
     pwa_installs: pwaInstalls,
     delta: buildDelta(signupsByDate, signupsByHourKst, users.length, pwaInstalls.installed_users, nowMs),
     pending_members: buildPendingMembers(users, codes),
     data_freshness: buildDataFreshness(meta),
     service_health: buildServiceHealth(latestSignupAt, latestInviteUseAt, pwaEvents, nowMs, dbLatencyMs),
-    usage_summary: usageSummary
+    usage_summary: usageSummary,
+    ranking_period: rankingPeriod,
+    weekly_share_king: buildWeeklyShareKing(users, codes, uses, nowMs),
+    retention_summary: buildRetentionSummary(usageRows, nowMs),
+    collection_runs: buildCollectionRuns(meta),
+    error_logs: opts.errorLogs === undefined ? null : opts.errorLogs,
+    audit_log: opts.auditLog === undefined ? null : opts.auditLog
   };
+}
+
+function parseQueryParams(req) {
+  const out = {};
+  if (req && req.query && typeof req.query === 'object') {
+    for (const key of Object.keys(req.query)) {
+      const value = req.query[key];
+      out[key] = Array.isArray(value) ? value[0] : value;
+    }
+  }
+  if (req && typeof req.url === 'string') {
+    const qi = req.url.indexOf('?');
+    if (qi !== -1) {
+      const params = new URLSearchParams(req.url.slice(qi + 1));
+      for (const [key, value] of params) {
+        if (!(key in out)) out[key] = value;
+      }
+    }
+  }
+  return out;
 }
 
 module.exports = async function handler(req, res) {
@@ -908,9 +1396,17 @@ module.exports = async function handler(req, res) {
     return;
   }
 
+  /* 기간 필터 검증은 DB 조회 전에 끝낸다. */
+  const nowMsForPeriod = Date.now();
+  const periodInfo = resolveRankingPeriod(parseQueryParams(req), nowMsForPeriod);
+  if (!periodInfo.ok) {
+    res.status(400).json({ ok: false, error: periodInfo.error });
+    return;
+  }
+
   try {
     const dbStartedAt = Date.now();
-    const [users, codes, uses, pwaEvents, usageRows, userProfiles] = await Promise.all([
+    const [users, codes, uses, pwaEvents, usageRows, userProfiles, errorLogs, auditLog] = await Promise.all([
       fetchAdminUsers(supabaseUrl, serviceRoleKey),
       fetchRestRows(
         supabaseUrl,
@@ -920,7 +1416,9 @@ module.exports = async function handler(req, res) {
       fetchRestRows(supabaseUrl, serviceRoleKey, 'invite_uses?select=created_at,code'),
       fetchPwaInstallEvents(supabaseUrl, serviceRoleKey),
       fetchUsageSessions(supabaseUrl, serviceRoleKey),
-      fetchUserProfiles(supabaseUrl, serviceRoleKey)
+      fetchUserProfiles(supabaseUrl, serviceRoleKey),
+      fetchErrorLogs(supabaseUrl, serviceRoleKey, nowMsForPeriod),
+      fetchAuditLog(supabaseUrl, serviceRoleKey)
     ]);
     const dbLatencyMs = Date.now() - dbStartedAt;
 
@@ -934,11 +1432,14 @@ module.exports = async function handler(req, res) {
 
     res.status(200).json(
       buildSummary(users, codes, uses, pwaEvents, {
-        nowMs: Date.now(),
+        nowMs: nowMsForPeriod,
         dbLatencyMs,
         meta,
         usageRows,
-        userProfiles
+        userProfiles,
+        periodInfo,
+        errorLogs,
+        auditLog
       })
     );
   } catch (error) {
@@ -952,6 +1453,12 @@ module.exports = async function handler(req, res) {
 module.exports._internal = {
   buildSummary,
   buildUsageSummary,
+  buildInviterRanking,
+  buildWeeklyShareKing,
+  buildRetentionSummary,
+  buildCollectionRuns,
+  resolveRankingPeriod,
+  currentKstWeekBounds,
   maskName,
   kstIsoWithOffset
 };
