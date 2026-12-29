@@ -1,5 +1,5 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.6.9)
+   수업모아 — 일당백하자! · app.js (v4.6.10)
    초·중·고 외부강사 공고(홈 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 저장 · 소통 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.6.9';
+  var APP_VERSION = '4.6.10';
   /* v4.6.9 · 저장 공고 지원 상태 4단계 (저장 항목의 status 필드에 기기 저장) */
   var SCRAP_STATUS_ORDER = ['interest', 'planned', 'applied', 'result'];
   var SCRAP_STATUS_LABEL = { interest: '관심', planned: '지원 예정', applied: '지원 완료', result: '결과 대기' };
@@ -746,6 +746,7 @@
       inviteLock: null, /* v4.5.0 · 초대 잠금 모달 { code, error, busy } */
       rewardPopup: null, /* v4.6.2 · 오늘의 공유왕 축하 팝업 — 로그인 후 1회만 */
       inviteBenefit: false, /* v4.6.8 · 친구 초대 혜택 안내 팝업 — 정회원 최초 1회만 */
+      homeAddPrompt: null, /* v4.6.10 · 홈 화면 추가 안내 팝업 — 저장·내 캘린더 탭 진입 시 (standalone 제외) */
       detailId: null,
       detailAdd: false,
       detailDraft: null,
@@ -989,6 +990,144 @@
   function closeHomeInstallGuide() {
     installState.guideOpen = false;
     syncHomeInstallGuide();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* v4.6.10 · 홈 화면 추가 안내 팝업 (PWA 설치 유도)                      */
+  /*   - 독립 실행(standalone)이 아닐 때만, '저장'·'내 캘린더' 탭에 들어올 때 노출
+     - 다른 모달(친구 초대 팝업 등)이 열려 있으면 겹치지 않게 기다렸다가 노출
+     - × / 딤 / 나중에 할게요: sessionStorage로 이번 세션만 닫기
+     - 다시 보지 않기: localStorage에 영구 저장
+     - 📲 홈 화면에 추가하기: beforeinstallprompt 있으면 바로 설치창,
+       없으면 안내 박스 강조 + 현재 환경에 맞는 1줄 안내                     */
+  /* ------------------------------------------------------------------ */
+  var LS_HOME_ADD_PROMPT_NEVER = 'suupmoa_home_add_prompt_never_v1';
+  var LS_HOME_ADD_PROMPT_DONE = 'suupmoa_home_add_prompt_done_v1';
+  var SS_HOME_ADD_PROMPT_DISMISSED = 'suupmoa_home_add_prompt_dismissed_v1';
+  var homeAddPromptTimer = null;
+  var homeAddPromptTries = 0;
+
+  function isHomeAddPromptNever() {
+    try { return localStorage.getItem(LS_HOME_ADD_PROMPT_NEVER) === '1'; } catch (e) { return false; }
+  }
+  function isHomeAddPromptDone() {
+    try { return localStorage.getItem(LS_HOME_ADD_PROMPT_DONE) === '1'; } catch (e) { return false; }
+  }
+  function isHomeAddPromptSessionDismissed() {
+    try { return sessionStorage.getItem(SS_HOME_ADD_PROMPT_DISMISSED) === '1'; } catch (e) { return false; }
+  }
+  function markHomeAddPromptDone() {
+    try { localStorage.setItem(LS_HOME_ADD_PROMPT_DONE, '1'); } catch (e) {}
+  }
+  function markHomeAddPromptSessionDismissed() {
+    try { sessionStorage.setItem(SS_HOME_ADD_PROMPT_DISMISSED, '1'); } catch (e) {}
+  }
+  function homeAddPromptCanShow() {
+    if (isStandaloneMode()) return false;
+    if (isHomeAddPromptNever() || isHomeAddPromptDone()) return false;
+    if (isHomeAddPromptSessionDismissed()) return false;
+    if (state.tab !== 'scraps' && state.tab !== 'calendar') return false;
+    return true;
+  }
+  function clearHomeAddPromptTimer() {
+    if (homeAddPromptTimer) { clearTimeout(homeAddPromptTimer); homeAddPromptTimer = null; }
+  }
+  /* 다른 모달이 열려 있으면 겹치지 않게 잠시 기다렸다가 연다 */
+  function maybeShowHomeAddPrompt() {
+    if (state.ui.homeAddPrompt) return;
+    if (!homeAddPromptCanShow()) return;
+    if (isAnyModalOpen() || inviteState.redeemBusy) {
+      if (!homeAddPromptTimer && homeAddPromptTries < 75) {
+        homeAddPromptTries += 1;
+        homeAddPromptTimer = setTimeout(function () { homeAddPromptTimer = null; maybeShowHomeAddPrompt(); }, 400);
+      }
+      return;
+    }
+    homeAddPromptTries = 0;
+    state.ui.homeAddPrompt = { highlight: false, guide: '', tick: 0 };
+    renderModal();
+  }
+  function dismissHomeAddPrompt(permanent) {
+    if (permanent) {
+      try { localStorage.setItem(LS_HOME_ADD_PROMPT_NEVER, '1'); } catch (e) {}
+    } else {
+      markHomeAddPromptSessionDismissed();
+    }
+    clearHomeAddPromptTimer();
+    if (!state.ui.homeAddPrompt) return;
+    state.ui.homeAddPrompt = null;
+    renderModal();
+  }
+  function homeAddPromptGuideText() {
+    if (isInAppBrowserUA()) return '카톡·인앱 메뉴(⋮) → 다른 브라우저로 열기 후 홈 화면에 추가해 주세요.';
+    if (isIOSDeviceUA()) return '사파리 아래 공유(□↑) → 홈 화면에 추가를 눌러 주세요.';
+    return '크롬·삼성 오른쪽 위 ⋮ → 홈 화면에 추가를 눌러 주세요.';
+  }
+  function highlightHomeAddGuide(text) {
+    if (!state.ui.homeAddPrompt) return;
+    state.ui.homeAddPrompt.highlight = true;
+    state.ui.homeAddPrompt.guide = text || homeAddPromptGuideText();
+    state.ui.homeAddPrompt.tick = (Number(state.ui.homeAddPrompt.tick) || 0) + 1;
+    renderModal();
+  }
+  function onHomeAddPromptInstall() {
+    if (!state.ui.homeAddPrompt) return;
+    var dp = installState.deferredPrompt;
+    if (dp && typeof dp.prompt === 'function') {
+      installState.deferredPrompt = null;
+      var choicePromise = null;
+      try {
+        dp.prompt();
+        choicePromise = dp.userChoice;
+      } catch (e) { choicePromise = null; }
+      if (choicePromise && typeof choicePromise.then === 'function') {
+        choicePromise.then(function (choice) {
+          if (choice && choice.outcome === 'accepted') {
+            installState.accepted = true;
+            markHomeAddPromptDone();
+            clearHomeAddPromptTimer();
+            state.ui.homeAddPrompt = null;
+            renderModal();
+            toast('홈 화면에 수업모아를 추가했어요', 'ok');
+          } else if (state.ui.homeAddPrompt) {
+            highlightHomeAddGuide('설치 창을 닫았어요. 위 방법으로도 홈 화면에 추가할 수 있어요.');
+          }
+        }).catch(function () {});
+      } else {
+        highlightHomeAddGuide(homeAddPromptGuideText());
+      }
+      return;
+    }
+    /* beforeinstallprompt 없음(아이폰·사파리·카톡 인앱 등): 안내 박스 강조 + 1줄 안내 */
+    highlightHomeAddGuide(homeAddPromptGuideText());
+  }
+  function renderHomeAddPromptModal() {
+    var p = state.ui.homeAddPrompt || {};
+    var hl = !!p.highlight;
+    var tick = String(Number(p.tick) || 0);
+    var guide = p.guide ? String(p.guide) : '';
+    return '<div class="pwaadd-layer" id="homeAddPromptModal" role="dialog" aria-modal="true" aria-labelledby="homeAddPromptTitle">'
+      + '<div class="pwaadd-backdrop" data-action="pwaadd-close" aria-hidden="true"></div>'
+      + '<div class="pwaadd-modal" data-tick="' + esc(tick) + '">'
+      +   '<button type="button" class="pwaadd-close" data-action="pwaadd-close" aria-label="닫기">×</button>'
+      +   '<div class="pwaadd-icon"><img src="./icon-192.png" alt="수업모아 앱 아이콘" width="64" height="64"></div>'
+      +   '<div class="pwaadd-badge"><span aria-hidden="true">💡</span> 처음 오셨다면 꼭 확인해 주세요</div>'
+      +   '<h2 class="pwaadd-title" id="homeAddPromptTitle">저장한 공고가 사라지지 않게<br>홈 화면에 추가해 주세요</h2>'
+      +   '<p class="pwaadd-body">카톡·일반 브라우저로 열면 저장 공간이 나뉘어<br><b>저장한 공고와 설정이 안 보일 수 있어요.</b><br>홈 화면에 추가해 두고 쓰시면 그대로 유지돼요.</p>'
+      +   '<div class="pwaadd-guide' + (hl ? ' is-highlight' : '') + '" id="homeAddPromptGuideBox"' + (hl ? ' data-tick="' + esc(tick) + '"' : '') + '>'
+      +     '<div class="pwaadd-row"><span class="pwaadd-chip">갤럭시</span><span class="pwaadd-row-text">크롬·삼성 오른쪽 위 ⋮ → <b>홈 화면에 추가</b></span></div>'
+      +     '<div class="pwaadd-sep" aria-hidden="true"></div>'
+      +     '<div class="pwaadd-row"><span class="pwaadd-chip">아이폰</span><span class="pwaadd-row-text">사파리 아래 공유 □↑ → <b>홈 화면에 추가</b></span></div>'
+      +     '<p class="pwaadd-note">※ 카톡 안에서 열었다면 먼저 메뉴(⋮) → <b>다른 브라우저로 열기</b> 후 추가해 주세요.</p>'
+      +   '</div>'
+      +   (guide ? '<p class="pwaadd-guide-tip" id="homeAddPromptGuide" role="status" aria-live="polite">' + esc(guide) + '</p>' : '')
+      +   '<button type="button" class="pwaadd-primary" data-action="pwaadd-install"><span aria-hidden="true">📲</span> 홈 화면에 추가하기</button>'
+      +   '<div class="pwaadd-foot">'
+      +     '<button type="button" class="pwaadd-textbtn" data-action="pwaadd-close">나중에 할게요</button>'
+      +     '<span class="pwaadd-foot-sep" aria-hidden="true">|</span>'
+      +     '<button type="button" class="pwaadd-textbtn pwaadd-textbtn-muted" data-action="pwaadd-never">다시 보지 않기</button>'
+      +   '</div>'
+      + '</div></div>';
   }
 
   /* ------------------------------------------------------------------ */
@@ -1385,6 +1524,8 @@
       installState.guideOpen = false;
       syncHomeInstallGuide();
       toast('홈 화면에 수업모아를 추가했어요', 'ok');
+      markHomeAddPromptDone(); /* v4.6.10 · 홈 화면 추가 안내 팝업 완료 상태 */
+      if (state.ui.homeAddPrompt) { clearHomeAddPromptTimer(); state.ui.homeAddPrompt = null; renderModal(); }
       trackPwaAppInstalled(); /* v4.6.3 · 설치 완료 1회 전송 */
     });
   } catch (e) {}
@@ -5537,7 +5678,7 @@
   }
 
   function isAnyModalOpen() {
-    return !!(state.ui.onboarding || state.ui.confirm || state.ui.eventForm || state.ui.watchlinksOpen || state.ui.draftHelper || state.ui.icsPreview || state.ui.icsGuide || state.ui.detailId || state.ui.errorReport || state.ui.postingReport || state.ui.resultDates || state.ui.loginPrompt || state.ui.inviteHelp || state.ui.timetableWide || state.ui.inviteLock || state.ui.rewardPopup || state.ui.inviteBenefit || (state.board && (state.board.compose || state.board.detailId)));
+    return !!(state.ui.onboarding || state.ui.confirm || state.ui.eventForm || state.ui.watchlinksOpen || state.ui.draftHelper || state.ui.icsPreview || state.ui.icsGuide || state.ui.detailId || state.ui.errorReport || state.ui.postingReport || state.ui.resultDates || state.ui.loginPrompt || state.ui.inviteHelp || state.ui.timetableWide || state.ui.inviteLock || state.ui.rewardPopup || state.ui.inviteBenefit || state.ui.homeAddPrompt || (state.board && (state.board.compose || state.board.detailId)));
   }
 
   var modalHistoryActive = false;
@@ -5563,6 +5704,7 @@
     var wasOnboarding = state.ui.onboarding;
     var wasRewardPopup = state.ui.rewardPopup;
     var wasInviteBenefit = state.ui.inviteBenefit;
+    var wasHomeAddPrompt = state.ui.homeAddPrompt;
     state.ui.onboarding = false;
     state.ui.confirm = null;
     state.ui.eventForm = null;
@@ -5583,6 +5725,7 @@
     state.ui.appCheck = null;
     state.ui.rewardPopup = null;
     state.ui.inviteBenefit = false;
+    state.ui.homeAddPrompt = null;
     /* v4.6.5 · 소통 게시판 시트 */
     if (state.board) {
       state.board.compose = null;
@@ -5600,6 +5743,7 @@
     }
     if (wasRewardPopup) markRewardPopupSeen();
     if (wasInviteBenefit) markInviteBenefitSeen();
+    if (wasHomeAddPrompt) markHomeAddPromptSessionDismissed();
     if (wasOnboarding) saveOnboarded();
     renderModal();
     if (state.ui.scrapsDirty) {
@@ -5608,6 +5752,8 @@
     }
     /* v4.6.8 · 뒤로 가기로 공유왕 팝업을 닫았으면 친구 초대 혜택 안내 팝업이 이어서 (겹치지 않음) */
     if (wasRewardPopup) setTimeout(function () { maybeShowInviteBenefit(); }, 350);
+    /* v4.6.10 · 뒤로 가기로 안내 팝업을 닫았을 때 이어서 열지 않고, 다른 팝업이 닫혔으면 홈 화면 추가 안내를 확인 */
+    if (wasRewardPopup || wasInviteBenefit) setTimeout(function () { maybeShowHomeAddPrompt(); }, 420);
   });
 
   /* v4.6.4 · QA P2 — 같은 내용이면 모달 DOM을 다시 만들지 않는다.
@@ -5634,6 +5780,7 @@
     else if (state.ui.detailId) html = renderDetailModal();
     else if (state.ui.rewardPopup) html = renderRewardPopupModal();
     else if (state.ui.inviteBenefit) html = renderInviteBenefitModal(); /* v4.6.8 · 친구 초대 혜택 안내 팝업 */
+    else if (state.ui.homeAddPrompt) html = renderHomeAddPromptModal(); /* v4.6.10 · 홈 화면 추가 안내 팝업 */
     /* v4.6.5 · 소통 게시판 시트(글쓰기 · 상세/댓글) */
     else if (state.board.compose) html = renderBoardComposeModal();
     else if (state.board.detailId) html = renderBoardDetailModal();
@@ -5750,6 +5897,7 @@
     state.ui.inviteLock = null;
     state.ui.rewardPopup = null;
     state.ui.inviteBenefit = false;
+    state.ui.homeAddPrompt = null;
     state.ui.calMenuOpen = false;
     state.ui.timetableWide = false;
     state.ui.recShowAll = false;
@@ -5772,6 +5920,13 @@
     installState.guideOpen = false;
     render();
     try { window.scrollTo(0, 0); } catch (e) {}
+    /* v4.6.10 · '저장'·'내 캘린더' 탭 진입 시 홈 화면 추가 안내 팝업 (다른 모달과 겹치지 않게) */
+    if (tab === 'scraps' || tab === 'calendar') {
+      homeAddPromptTries = 0;
+      maybeShowHomeAddPrompt();
+    } else {
+      clearHomeAddPromptTimer();
+    }
     if (tab === 'board') onBoardEnter();
   }
 
@@ -10608,6 +10763,10 @@
     /* v4.6.8 · 친구 초대 혜택 안내 팝업 — 닫기/다시 보지 않기 · 내 초대 코드 복사 */
     'invite-benefit-close': function () { closeInviteBenefit(); },
     'invite-benefit-copy': function () { onInviteBenefitCopy(); },
+    /* v4.6.10 · 홈 화면 추가 안내 팝업 — 닫기/나중에 할게요(세션) · 다시 보지 않기(영구) · 홈 화면에 추가하기 */
+    'pwaadd-close': function () { dismissHomeAddPrompt(false); },
+    'pwaadd-never': function () { dismissHomeAddPrompt(true); },
+    'pwaadd-install': function () { onHomeAddPromptInstall(); },
     'invite-redeem': function () { onInviteRedeemClick(); },
     'invite-kakao-login': function () { onInviteKakaoLoginClick(); },
     'invite-copy-link': function () { onInviteCopyLink(); },
@@ -11010,6 +11169,7 @@
       if (state.ui.inviteLock) { state.ui.inviteLock = null; renderModal(); return; }
       if (state.ui.rewardPopup) { closeRewardPopup(false); return; }
       if (state.ui.inviteBenefit) { closeInviteBenefit(); return; }
+      if (state.ui.homeAddPrompt) { dismissHomeAddPrompt(false); return; }
       if (state.ui.watchlinksOpen) { state.ui.watchlinksOpen = false; renderModal(); return; }
       if (state.ui.draftHelper) { state.ui.draftHelper = null; renderModal(); return; }
       if (state.ui.timetableWide) { state.ui.timetableWide = false; renderModal(); return; }
@@ -11973,6 +12133,8 @@
     if (goInvites) {
       goMyInvites();
       setTimeout(function () { maybeShowInviteBenefit(); }, 450);
+    } else {
+      maybeShowHomeAddPrompt(); /* v4.6.10 · 공유왕 팝업이 닫힌 뒤 홈 화면 추가 안내 확인 */
     }
   }
 
@@ -12027,6 +12189,7 @@
     if (!state.ui.inviteBenefit) return;
     state.ui.inviteBenefit = false;
     renderModal();
+    maybeShowHomeAddPrompt(); /* v4.6.10 · 친구 초대 팝업이 닫힌 뒤 홈 화면 추가 안내 확인 */
   }
   /* 내 초대 코드(8자리) 복사 — 기존 copyPlainText(클립보드 + 폴백) 사용 */
   function copyMyInviteCode(cb) {
