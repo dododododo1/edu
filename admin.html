@@ -409,6 +409,33 @@
   .acc-chip { font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: #f4f7fc; border: 1px solid var(--line); color: #334155; overflow-wrap: anywhere; }
   .acc-chip.bad { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
   .acc-chip.ok { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
+
+  /* v4.6.11 · 단독 의뢰 지원자 */
+  .xadm-post { border: 1px solid var(--line); border-radius: 12px; padding: 9px 11px; margin-bottom: 8px; background: #f8fbff; }
+  .xadm-post > summary { cursor: pointer; list-style: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; font-weight: 800; line-height: 1.35; }
+  .xadm-post > summary::-webkit-details-marker { display: none; }
+  .xadm-title { overflow-wrap: anywhere; }
+  .xadm-school { font-size: 11px; font-weight: 800; color: #b45309; background: #fffbeb; border: 1px solid #fde68a; border-radius: 999px; padding: 2px 7px; }
+  .xadm-acct { font-size: 10.5px; font-weight: 800; color: #1d4ed8; background: #dbeafe; border: 1px solid #bfdbfe; border-radius: 999px; padding: 1px 6px; }
+  .xadm-inote { font-size: 11.5px; font-weight: 600; color: #475569; background: #f1f5f9; border-radius: 8px; padding: 5px 8px; }
+  .xadm-apps { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+  .xadm-app { border: 1px solid var(--line); border-radius: 11px; background: #fff; padding: 9px 10px; font-size: 12.5px; line-height: 1.5; }
+  .xadm-app-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+  .xadm-name { font-size: 14px; font-weight: 800; overflow-wrap: anywhere; }
+  .xadm-time { font-size: 10.5px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+  .xadm-row { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 3px; overflow-wrap: anywhere; }
+  .xadm-lbl { flex: 0 0 54px; font-size: 11px; font-weight: 700; color: var(--muted); padding-top: 1px; }
+  .xadm-val { flex: 1 1 auto; min-width: 0; font-weight: 600; color: var(--text); word-break: break-word; }
+  .xadm-career { white-space: pre-line; }
+  .xadm-copy { margin-bottom: 0; flex: none; }
+  .xadm-ctl { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+  .xadm-ctl .ba-input { margin-bottom: 0; min-height: 38px; font-size: 12.5px; }
+  .xadm-status { flex: 0 0 100%; }
+  .xadm-memo { flex: 1 1 120px; min-width: 0; }
+  .xadm-save { flex: 0 0 auto; min-height: 38px; }
+  .xadm-msg { margin-top: 5px; font-size: 11.5px; font-weight: 700; color: var(--muted); }
+  .xadm-msg.ok { color: #047857; }
+  .xadm-msg.err { color: #b91c1c; }
 </style>
 </head>
 <body>
@@ -561,6 +588,16 @@
   <div class="card">
     <h2>최근 가입 기록 (최신순)</h2>
     <div id="recentList" style="display:flex;flex-direction:column;gap:8px;"></div>
+  </div>
+
+  <!-- v4.6.11 · 단독 의뢰 지원자 섹션 -->
+  <div class="card" id="exclusiveCard">
+    <div class="card-head">
+      <h2>📨 단독 의뢰 지원자</h2>
+      <div class="pending-head-right"><span class="count-pill" id="exclCount">-</span><button type="button" class="btn-mini" id="btnExclReload" style="margin-bottom:0;">새로고침</button></div>
+    </div>
+    <div class="acc-note">공고별 지원자를 확인하고 상태·메모를 저장해요. 내부 학교명은 관리자 화면에만 보여요.</div>
+    <div id="exclAdminBody"><div class="acc-empty">관리자 토큰을 입력하면 지원자를 불러와요.</div></div>
   </div>
 
   <div class="card acc-card" id="accCard">
@@ -1667,6 +1704,232 @@ async function loadBoardAdmin() {
   }
 }
 
+/* v4.6.11 · 단독 의뢰 지원자 — GET·PATCH /api/admin-exclusive */
+const EXCLUSIVE_ADMIN_URL = API_URL.replace(/\/admin-summary(\?.*)?$/, "/admin-exclusive");
+const EXCL_STATUS = [
+  { v: "new", k: "접수" },
+  { v: "reviewing", k: "검토중" },
+  { v: "contacted", k: "연락완료" },
+  { v: "confirmed", k: "확정" },
+  { v: "rejected", k: "보류·마감" }
+];
+const EXCL_STATUS_KO = EXCL_STATUS.reduce((m, x) => { m[x.v] = x.k; return m; }, {});
+let exclusiveAdminData = [];
+let exclusiveAdminBusy = "";
+
+async function exclusiveAdminRequest(method, body) {
+  const token = getToken();
+  if (!token) throw new Error("관리자 토큰이 없어요");
+  const res = await fetch(EXCLUSIVE_ADMIN_URL, {
+    method: method,
+    headers: method === "GET"
+      ? { "x-admin-token": token, "Accept": "application/json" }
+      : { "Content-Type": "application/json", "x-admin-token": token, "Accept": "application/json" },
+    cache: "no-store",
+    body: body ? JSON.stringify(body) : undefined
+  });
+  let data = null;
+  try { data = await res.json(); } catch (e) { data = null; }
+  if (res.status === 401) {
+    const tb = document.getElementById("tokenBox");
+    if (tb) tb.style.display = "block";
+    const err401 = new Error("토큰이 일치하지 않습니다. (401)");
+    err401.status = 401;
+    throw err401;
+  }
+  if (!res.ok || (data && data.ok === false)) {
+    const detail = (data && typeof data.error === "string" && data.error) ? data.error : "";
+    const err = new Error(detail ? `${detail} (${res.status})` : "HTTP " + res.status);
+    err.status = res.status;
+    err.code = detail;
+    throw err;
+  }
+  return data || {};
+}
+
+function exclDayLabel(v) {
+  if (Array.isArray(v)) return v.map(x => String(x)).filter(Boolean).join(", ");
+  return String(v === null || v === undefined ? "" : v).trim();
+}
+
+function normalizeExclusiveApplicant(a) {
+  a = a || {};
+  return {
+    id: String(a.id || a.applicationId || a.application_id || a.applicant_id || a.applicantId || ""),
+    postingId: String(a.postingId || a.posting_id || ""),
+    name: String(a.name || a.applicant_name || ""),
+    phone: String(a.phone || a.phone_number || ""),
+    area: String(a.area || a.residence_area || ""),
+    availableDays: exclDayLabel(a.availableDays !== undefined ? a.availableDays : a.available_days),
+    careerSummary: String(a.careerSummary !== undefined && a.careerSummary !== null ? a.careerSummary : (a.career_summary || "")),
+    hasAccount: a.hasAccount === true || a.has_account === true,
+    createdAt: String(a.createdAt || a.created_at || ""),
+    updatedAt: String(a.updatedAt || a.updated_at || ""),
+    status: String(a.status || "new"),
+    adminMemo: String(a.adminMemo !== undefined && a.adminMemo !== null ? a.adminMemo : (a.admin_memo || ""))
+  };
+}
+
+/* 확정 계약(2026-12-29): { ok, totalApplications, applications, postings:[{ id, sido, sigungu, neighborhood, subject, dayOfWeek, timeLabel, classInfoLabel, status, postedAt, deadline, sortOrder, internalSchoolName, internalNote, applicationCount, applications }] } */
+function normalizeExclusiveAdmin(data) {
+  let rawPosts = [];
+  if (Array.isArray(data)) rawPosts = data;
+  else if (data && Array.isArray(data.postings)) rawPosts = data.postings;
+  else if (data && Array.isArray(data.items)) rawPosts = data.items;
+  else if (data && data.data && Array.isArray(data.data.postings)) rawPosts = data.data.postings;
+  /* 평면 지원 목록({ applications: [...] })똑 공고별로 묶는다 */
+  if (!rawPosts.length && data && Array.isArray(data.applications)) {
+    const map = {};
+    data.applications.forEach(a => {
+      const pid = String(a.postingId || a.posting_id || "unknown");
+      if (!map[pid]) map[pid] = { id: pid, sido: a.sido || "", sigungu: a.sigungu || "", neighborhood: a.neighborhood || "", areaLabel: a.areaLabel || a.area_label || a.public_area || "", subject: a.subject || "", dayOfWeek: a.dayOfWeek || a.day_label || "", internalSchoolName: a.internalSchoolName || a.internal_school_name || "", applicants: [] };
+      map[pid].applicants.push(a);
+    });
+    rawPosts = Object.keys(map).map(k => map[k]);
+  }
+  return rawPosts.map(p => {
+    p = p || {};
+    const apps = Array.isArray(p.applicants) ? p.applicants : (Array.isArray(p.applications) ? p.applications : (Array.isArray(p.applicant_list) ? p.applicant_list : []));
+    const areaLabel = String(p.areaLabel || p.area_label || p.public_area || p.publicArea || p.area || [p.sido || "", p.sigungu || p.sgg || "", p.neighborhood || ""].filter(Boolean).join(" ")).trim();
+    return {
+      postingId: String(p.id || p.posting_id || p.postingId || ""),
+      areaLabel: areaLabel,
+      internalSchoolName: String(p.internalSchoolName || p.internal_school_name || p.school_name || p.schoolName || ""),
+      internalNote: String(p.internalNote || p.internal_note || ""),
+      subject: String(p.subject || ""),
+      dayLabel: String(p.dayOfWeek || p.day_of_week || p.dayLabel || p.day_label || ""),
+      timeLabel: String(p.timeLabel || p.time_label || ""),
+      classInfoLabel: String(p.classInfoLabel || p.class_info_label || ""),
+      status: String(p.status || "open"),
+      applicants: apps.map(normalizeExclusiveApplicant).filter(a => !!a.id || !!a.name)
+    };
+  });
+}
+
+function renderExclusiveApplicant(a) {
+  const st = EXCL_STATUS_KO[a.status] ? a.status : "new";
+  const opts = EXCL_STATUS.map(o => `<option value="${o.v}"${o.v === st ? " selected" : ""}>${escapeHtml(o.k)}</option>`).join("");
+  const phoneVal = String(a.phone || "");
+  return `<div class="xadm-app" data-app-id="${escapeHtml(a.id)}">
+    <div class="xadm-app-top"><b class="xadm-name">${escapeHtml(a.name || "(이름 없음)")}</b>${a.hasAccount ? '<span class="xadm-acct">앱 계정</span>' : ''}<span class="xadm-time">${escapeHtml(fmtKst(a.createdAt, true) || "-")}</span></div>
+    <div class="xadm-row"><span class="xadm-lbl">연락처</span><span class="xadm-val">${escapeHtml(phoneVal || "-")}</span>${phoneVal ? `<button type="button" class="btn-mini xadm-copy" data-copy-phone="${escapeHtml(phoneVal)}">복사</button>` : ""}</div>
+    <div class="xadm-row"><span class="xadm-lbl">거주 동네</span><span class="xadm-val">${escapeHtml(a.area || "-")}</span></div>
+    <div class="xadm-row"><span class="xadm-lbl">가능 요일</span><span class="xadm-val">${escapeHtml(a.availableDays || "-")}</span></div>
+    <div class="xadm-row"><span class="xadm-lbl">경력 요약</span><span class="xadm-val xadm-career">${escapeHtml(a.careerSummary || "-")}</span></div>
+    <div class="xadm-ctl">
+      <select class="ba-input xadm-status" aria-label="지원 상태">${opts}</select>
+      <input class="ba-input xadm-memo" maxlength="1000" placeholder="한 줄 메모" value="${escapeHtml(a.adminMemo)}" aria-label="관리자 메모">
+      <button type="button" class="approve-btn xadm-save" data-save-applicant="${escapeHtml(a.id)}">저장</button>
+    </div>
+    <div class="xadm-msg" role="status"></div>
+  </div>`;
+}
+
+function renderExclusiveAdmin() {
+  const body = document.getElementById("exclAdminBody");
+  const cnt = document.getElementById("exclCount");
+  if (!body) return;
+  const totalApps = exclusiveAdminData.reduce((n, p) => n + p.applicants.length, 0);
+  if (cnt) cnt.textContent = totalApps + "명";
+  if (!exclusiveAdminData.length) {
+    body.innerHTML = `<div class="acc-empty">아직 단독 의뢰 지원자가 없어요.</div>`;
+    return;
+  }
+  body.innerHTML = exclusiveAdminData.map((post, pi) => {
+    const headline = [post.areaLabel, post.dayLabel, post.subject].filter(Boolean).join(" · ") || ("공고 " + (post.postingId || "-"));
+    const schoolHtml = post.internalSchoolName ? `<span class="xadm-school">내부 학교명: ${escapeHtml(post.internalSchoolName)}</span>` : "";
+    const noteHtml = post.internalNote ? `<div class="xadm-inote">내부 메모: ${escapeHtml(post.internalNote)}</div>` : "";
+    const appsHtml = post.applicants.length
+      ? post.applicants.map(renderExclusiveApplicant).join("")
+      : `<div class="acc-empty">아직 지원자가 없어요.</div>`;
+    return `<details class="xadm-post" data-posting-id="${escapeHtml(post.postingId)}"${pi === 0 ? " open" : ""}>
+      <summary class="xadm-sum"><span class="xadm-title">${escapeHtml(headline)}</span>${schoolHtml}<span class="count-pill">${post.applicants.length}명</span></summary>
+      <div class="xadm-apps">${noteHtml}${appsHtml}</div>
+    </details>`;
+  }).join("");
+}
+
+async function loadExclusiveAdmin() {
+  const body = document.getElementById("exclAdminBody");
+  const cnt = document.getElementById("exclCount");
+  if (!body) return;
+  if (!getToken()) {
+    body.innerHTML = `<div class="acc-empty">관리자 토큰을 입력하면 지원자를 불러와요.</div>`;
+    return;
+  }
+  body.innerHTML = `<div class="acc-empty">지원자를 불러오는 중...</div>`;
+  try {
+    const data = await exclusiveAdminRequest("GET");
+    exclusiveAdminData = normalizeExclusiveAdmin(data);
+    renderExclusiveAdmin();
+  } catch (e) {
+    exclusiveAdminData = [];
+    if (cnt) cnt.textContent = "-";
+    if (e && e.status === 401) {
+      body.innerHTML = `<div class="acc-empty">토큰이 일치하지 않습니다. (401)</div>`;
+      return;
+    }
+    const detail = (e && e.status) ? " (HTTP " + e.status + ")" : "";
+    body.innerHTML = `<div class="acc-empty">백엔드 SQL·API 배포 대기 중${escapeHtml(detail)}</div>`;
+  }
+}
+
+async function saveExclusiveApplicant(appEl, btn) {
+  if (!appEl || !btn || exclusiveAdminBusy) return;
+  const appId = appEl.getAttribute("data-app-id") || "";
+  const statusEl = appEl.querySelector(".xadm-status");
+  const memoEl = appEl.querySelector(".xadm-memo");
+  const msgEl = appEl.querySelector(".xadm-msg");
+  const status = statusEl ? statusEl.value : "new";
+  const adminMemo = memoEl ? String(memoEl.value || "").trim() : "";
+  const memoRaw = memoEl ? String(memoEl.value || "") : "";
+  exclusiveAdminBusy = appId;
+  btn.disabled = true;
+  if (msgEl) { msgEl.className = "xadm-msg"; msgEl.textContent = "저장 중…"; }
+  try {
+    /* 확정 계약 PATCH: { applicationId, status?, adminMemo? } */
+    const resData = await exclusiveAdminRequest("PATCH", { applicationId: appId, status: status, adminMemo: memoRaw.slice(0, 1000) });
+    const updated = (resData && resData.application) ? normalizeExclusiveApplicant(resData.application) : null;
+    exclusiveAdminData.forEach(p => {
+      p.applicants.forEach(a => {
+        if (a.id !== appId) return;
+        a.status = updated ? updated.status : status;
+        a.adminMemo = updated ? updated.adminMemo : adminMemo;
+      });
+    });
+    if (statusEl) statusEl.value = updated ? (EXCL_STATUS_KO[updated.status] ? updated.status : status) : status;
+    if (memoEl) memoEl.value = updated ? updated.adminMemo : adminMemo;
+    if (msgEl) { msgEl.className = "xadm-msg ok"; msgEl.textContent = "저장했어요 · " + (EXCL_STATUS_KO[status] || status); }
+    showToast("지원자 정보를 저장했어요", "success");
+  } catch (e) {
+    const waiting = e && (e.status === 404 || e.status === 500 || e.status === 501 || e.status === 400);
+    if (msgEl) {
+      msgEl.className = "xadm-msg err";
+      msgEl.textContent = waiting ? "백엔드 SQL·API 배포 대기 중" : ("저장 실패: " + (e && e.message ? e.message : "오류"));
+    }
+  } finally {
+    exclusiveAdminBusy = "";
+    btn.disabled = false;
+  }
+}
+
+async function copyTextLoose(text) {
+  const t = String(text || "");
+  if (!t) return false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(t); return true; }
+  } catch (e) {}
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = t; ta.setAttribute("readonly", "");
+    ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  } catch (e2) { return false; }
+}
+
 /* v4.6.9 · 접힘 패널 — 수집 실패·오류 로그 / 운영 변경 이력(감사 로그) */
 function renderErrorsPanel() {
   const body = document.getElementById("accErrorsBody");
@@ -2228,6 +2491,7 @@ async function loadSummary(query) {
     try { renderUsageSummary(d.usage_summary); } catch (e) { renderUsageUnavailable(); }
     renderAccordionPanels();
     if (document.getElementById("accBoard") && document.getElementById("accBoard").open && boardAdminLoaded) loadBoardAdmin();
+    loadExclusiveAdmin(); /* v4.6.11 · 단독 의뢰 지원자 섹션 */
   } catch (e) {
     statusEl.textContent = "조회 실패";
     errEl.textContent = "불러오기 실패: " + e.message;
@@ -2316,6 +2580,31 @@ document.getElementById("fbQuery").addEventListener("input", function () { filte
 document.getElementById("fbStatus").addEventListener("change", function () { filterState.status = this.value; rerenderFilteredViews(); });
 document.getElementById("fbSort").addEventListener("change", function () { filterState.sort = this.value; rerenderFilteredViews(); });
 document.getElementById("btnCsv").addEventListener("click", downloadMembersCsv);
+
+/* v4.6.11 · 단독 의뢰 지원자 섹션 — 새로고침 · 연락처 복사 · 상태·메모 저장(PATCH) */
+document.getElementById("btnExclReload").addEventListener("click", function () { if (actionInFlight) return; loadExclusiveAdmin(); });
+document.getElementById("exclAdminBody").addEventListener("click", function (e) {
+  const copyBtn = (e.target && e.target.closest) ? e.target.closest("button[data-copy-phone]") : null;
+  if (copyBtn) {
+    const phone = copyBtn.getAttribute("data-copy-phone") || "";
+    copyTextLoose(phone).then(ok => {
+      if (ok) {
+        const old = copyBtn.textContent;
+        copyBtn.textContent = "복사됨";
+        showToast("연락처를 복사했어요", "success");
+        setTimeout(function () { copyBtn.textContent = old || "복사"; }, 1400);
+      } else {
+        showToast("복사하지 못했어요", "error");
+      }
+    });
+    return;
+  }
+  const saveBtn = (e.target && e.target.closest) ? e.target.closest("button[data-save-applicant]") : null;
+  if (saveBtn) {
+    const appEl = saveBtn.closest(".xadm-app");
+    saveExclusiveApplicant(appEl, saveBtn);
+  }
+});
 
 /* v4.6.9 · 접힘 패널 — 게시판 관리 · 오류 로그 · 감사 로그 */
 document.getElementById("accBoard").addEventListener("toggle", function () { if (this.open && !boardAdminLoaded) loadBoardAdmin(); });

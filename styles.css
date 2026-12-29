@@ -3695,3 +3695,113 @@ body.has-inapp-bar .appbar { top: var(--inapp-h, 37px); }
   .pwaadd-row-text { font-size: 12px; }
   .pwaadd-note { font-size: 11px; }
 }
+
+/* ==========================================================================
+   v4.6.11 · 수업모아 단독 의뢰(직결 구인) — 공개 카드 · 토글 · 상세/지원 모달
+   ========================================================================== */
+/* v4.6.11.1 · 단독 카드 컴팩트 3줄 — ① 배지+제목+바로 지원 ② 지역·요일·시간 ③ 과목·인원/반 구성
+   390×660 한 화면에 2장 이상 보이도록 상하 패딩·줄 간격을 압축 (배지·연파랑 테두리/배경·버튼 상태 유지) */
+.excl-card {
+  padding: 9px 12px 10px;
+  border: 1.5px solid #bfdbfe;
+  background: linear-gradient(180deg, #f3f8ff 0%, #ffffff 62%);
+  box-shadow: 0 2px 10px rgba(37, 99, 235, .07);
+}
+.excl-card:hover { border-color: #93c5fd; }
+.excl-card.is-applied { background: #f8fafc; }
+.excl-card.is-applied .card-title { color: var(--muted); }
+.excl-head { display: flex; align-items: center; gap: 6px; min-width: 0; margin-bottom: 5px; }
+.excl-head .excl-badge { flex: none; }
+.excl-card .card-title.excl-title {
+  flex: 1 1 auto; min-width: 0; margin: 0;
+  font-size: 14.5px; font-weight: 800; line-height: 1.35; letter-spacing: -.03em;
+  display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  -webkit-line-clamp: unset; line-clamp: unset;
+}
+.excl-cta { flex: none; display: flex; align-items: center; }
+.excl-cta .excl-apply-btn { min-height: 28px; padding: 0 9px; font-size: 12px; border-radius: 9px; }
+.excl-meta { display: flex; align-items: center; gap: 5px; }
+.excl-badge {
+  display: inline-flex; align-items: center;
+  padding: 1px 7px; border-radius: 999px;
+  background: #dbeafe; border: 1px solid #bfdbfe; color: #1d4ed8;
+  font-size: 10.5px; font-weight: 800; letter-spacing: -.02em; line-height: 1.45;
+  white-space: nowrap;
+}
+.excl-row2 {
+  display: flex; align-items: center; gap: 3px; min-width: 0;
+  margin-bottom: 4px; white-space: nowrap; overflow: hidden;
+  font-size: 11.5px; line-height: 1.4; letter-spacing: -.03em;
+}
+.excl-loc {
+  display: inline-flex; align-items: center; gap: 2px;
+  flex: 0 1 auto; min-width: 0;
+  font-size: 11.5px; font-weight: 700; color: #1e293b;
+}
+.excl-loc svg { width: 12px; height: 12px; color: #2563eb; flex: none; }
+.excl-loc span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.excl-dot { flex: none; color: #94a3b8; font-weight: 700; }
+.excl-row2 .excl-sched {
+  flex: 0 0 auto; min-width: 0;
+  font-size: 11.5px; font-weight: 700; color: #334155;
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.excl-facts { margin-bottom: 0; }
+.excl-row3 { display: flex; align-items: center; flex-wrap: nowrap; gap: 5px; min-width: 0; overflow: hidden; }
+.excl-subject { flex: none; background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; font-weight: 700; font-size: 11px; padding: 1px 7px; line-height: 1.5; }
+.excl-class-line { min-width: 0; font-size: 11.5px; line-height: 1.4; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.excl-class-label { color: var(--muted-2); font-weight: 600; margin-right: 2px; }
+.excl-apply-btn {
+  flex: none; min-height: 34px; padding: 0 12px; font-size: 12.5px;
+  border-radius: 10px; font-weight: 800; white-space: nowrap;
+}
+.excl-apply-btn.is-done { background: #ecfdf5; border-color: #a7f3d0; color: #047857; opacity: 1; }
+.excl-filter-chip { flex: none; }
+.excl-filter-chip.on { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 700; }
+.excl-filter-chip.on:hover { background: #1d4ed8; }
+.core-row-excl .core-label { color: #1d4ed8; }
+.rec-result-bar { align-items: center; }
+.rec-result-bar .result-main { min-width: 0; flex: 1 1 auto; }
+.rec-result-bar .excl-filter-chip { flex: none; }
+
+/* 상세 모달 */
+.excl-detail-note {
+  display: flex; gap: 7px; align-items: flex-start;
+  margin-bottom: 12px; padding: 10px 12px; border-radius: 12px;
+  background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af;
+  font-size: 12px; font-weight: 600; line-height: 1.5; word-break: keep-all;
+}
+.excl-detail-note svg { width: 15px; height: 15px; flex: none; margin-top: 1px; }
+.excl-done-pill {
+  font-size: 11px; font-weight: 800; color: #047857; background: #ecfdf5;
+  border: 1px solid #a7f3d0; border-radius: 999px; padding: 2px 8px;
+}
+
+/* 바로 지원 모달 */
+.excl-sheet .sheet-head { padding-top: 12px; }
+.excl-sheet .sheet-body { padding-top: 2px; padding-bottom: 12px; }
+.excl-sheet .sheet-title { font-size: 18px; margin-bottom: 2px; }
+.excl-apply-sub { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); line-height: 1.4; word-break: keep-all; }
+.excl-apply-guide { margin: 0 0 6px; font-size: 12px; color: var(--ink-2); }
+.excl-apply-guide b { color: #1d4ed8; font-weight: 800; }
+.excl-field { margin-bottom: 6px; display: flex; flex-direction: column; gap: 3px; }
+.excl-field .field-label { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+.excl-field .req { color: #dc2626; font-weight: 800; }
+.excl-field .input { min-height: 42px; font-size: 14px; }
+.excl-textarea {
+  min-height: 62px; resize: vertical; line-height: 1.45;
+  padding-top: 9px; padding-bottom: 9px; font-family: inherit;
+}
+.excl-day-row { gap: 5px; flex-wrap: nowrap; }
+.excl-day-chip { flex: 1 1 0; min-width: 0; min-height: 38px; padding: 0 2px; gap: 2px; font-size: 11.5px; font-weight: 700; white-space: nowrap; letter-spacing: -0.02em; }
+.excl-day-chip::before { font-size: 11px; margin-right: 0; }
+.excl-submit-btn { flex: 1 1 auto; }
+.excl-done-body { text-align: center; padding: 18px 20px 24px; }
+.excl-done-icon {
+  width: 56px; height: 56px; margin: 0 auto 12px; border-radius: 999px;
+  background: #ecfdf5; color: #059669; display: flex; align-items: center; justify-content: center;
+}
+.excl-done-icon svg { width: 32px; height: 32px; }
+.excl-done-title { font-size: 19px; line-height: 1.45; word-break: keep-all; }
+.excl-done-sub { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); font-weight: 600; word-break: keep-all; }
+.excl-dup-note { margin: 8px 0 0; font-size: 12.5px; font-weight: 700; color: #b45309; word-break: keep-all; }

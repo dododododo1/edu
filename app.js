@@ -1,5 +1,5 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.6.10)
+   수업모아 — 일당백하자! · app.js (v4.6.11)
    초·중·고 외부강사 공고(홈 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 저장 · 소통 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.6.10';
+  var APP_VERSION = '4.6.11';
   /* v4.6.9 · 저장 공고 지원 상태 4단계 (저장 항목의 status 필드에 기기 저장) */
   var SCRAP_STATUS_ORDER = ['interest', 'planned', 'applied', 'result'];
   var SCRAP_STATUS_LABEL = { interest: '관심', planned: '지원 예정', applied: '지원 완료', result: '결과 대기' };
@@ -50,6 +50,9 @@
   var LS_ONBOARD = 'suupmoa.onboarded.v1';
   var LS_SETUP_DONE = 'suupmoa.setupDone.v1';
   var LS_PENDING_INVITE = 'suupmoa.pendingInviteCode.v1';
+  /* v4.6.11 · 수업모아 단독 의뢰 — 내 지원 프로필(자동 입력) · 지원한 공고 기록 */
+  var LS_EXCLUSIVE_PROFILE = 'afterschool.exclusiveProfile.v1';
+  var LS_EXCLUSIVE_APPLIED = 'afterschool.exclusiveApplied.v1';
   var INVITE_FREE_LIMIT = 10; /* v4.5.0 · 미리보기 제한: 정상 카드 10건 */
   var INVITE_BLUR_COUNT = 3;  /* v4.5.0 · 흐림 미리보기 카드 최대 3건 */
   /* v4.6.7 · 비로그인 안내 공통 문구 — 상단 로그인 알약 · 저장 · 일정 추가 · 소통 글쓰기/댓글 · 초대 잠금에서 같은 말로 안내 */
@@ -719,6 +722,8 @@
     subjectGroupsSource: 'builtin',
     /* v4.6.5 · 소통 게시판 상태 (게시글 목록·필터·상세/댓글·글쓰기) */
     board: createBoardState(),
+    /* v4.6.11 · 수업모아 단독 의뢰 상태 */
+    exclusive: { loading: false, loaded: false, source: '', items: [] },
     ui: {
       filters: { q: '', regions: [], sggs: [], level: '', type: '', subjects: [], days: [], sort: 'deadline', includeHidden: false, includeClosed: false },
       scrapFilter: 'all',
@@ -747,6 +752,10 @@
       rewardPopup: null, /* v4.6.2 · 오늘의 공유왕 축하 팝업 — 로그인 후 1회만 */
       inviteBenefit: false, /* v4.6.8 · 친구 초대 혜택 안내 팝업 — 정회원 최초 1회만 */
       homeAddPrompt: null, /* v4.6.10 · 홈 화면 추가 안내 팝업 — 저장·내 캘린더 탭 진입 시 (standalone 제외) */
+      exclusiveOnly: false, /* v4.6.11 · 전체 공고·맞춤 추천 ‘단독 의뢰만’ 토글 */
+      exclusiveDetailId: null, /* v4.6.11 · 단독 의뢰 상세 모달 */
+      exclusiveApply: null, /* v4.6.11 · 단독 의뢰 간단 지원 모달 */
+      exclusiveAppliedDirty: false, /* v4.6.11 · 지원 완료 후 목록 갱신용 */
       detailId: null,
       detailAdd: false,
       detailDraft: null,
@@ -1574,7 +1583,9 @@
       state.metaError = (err && err.message) ? err.message : '불러오기 실패';
     });
 
-    Promise.all([pPromise, sPromise, mPromise]).then(function () {
+    var ePromise = loadExclusivePostings(); /* v4.6.11 · 수업모아 단독 의뢰(API 우선 · 실패 시 공개용 6건 폴백) */
+
+    Promise.all([pPromise, sPromise, mPromise, ePromise]).then(function () {
       state.loading = false;
       state.loaded = !state.postingsError;
       syncRegionsFromData();
@@ -3227,6 +3238,10 @@
     var now = new Date();
     var recs = buildRecommendations(now);
     var d3 = recs.filter(function (r) { return r.deadline && (r.deadline.status === 'today' || r.deadline.status === 'soon'); }).length;
+    /* v4.6.11 · 수업모아 단독 의뢰 — 일반 추천과 함께 상단 정렬 */
+    var exAll = exclusiveItems();
+    var exOnly = isExclusiveOnly() && exAll.length > 0;
+    var exCardsHTML = exAll.map(renderExclusiveCard).join('');
     var s = state.settings;
     var prefParts = [];
     if (s.regions.length || s.subRegions.length) {
@@ -3264,15 +3279,39 @@
         + '</button>';
     }
 
-    html += summaryCardHTML('맞춤 추천', '추천 <b class="snum">' + recs.length + '</b>건 · 3일 안에 마감 <b class="snum mint">' + d3 + '</b>건');
+    var summaryLine = '추천 <b class="snum">' + recs.length + '</b>건 · 3일 안에 마감 <b class="snum mint">' + d3 + '</b>건';
+    if (exAll.length) summaryLine = '단독 의뢰 <b class="snum">' + exAll.length + '</b>건 · ' + summaryLine;
+    html += summaryCardHTML('맞춤 추천', summaryLine);
+
+    /* v4.6.11 · ‘단독 의뢰만’ 토글 켜짐 — 단독 의뢰만 보여 준다 */
+    if (exOnly) {
+      html += '<div class="result-bar rec-result-bar">'
+        + '<span class="result-count">단독 의뢰 <b>' + exAll.length + '</b>건</span>'
+        + exclusiveToggleChipHTML() + '</div>'
+        + '<div class="card-list" id="recommendList">' + (exCardsHTML || exclusiveEmptyHTML()) + '</div>';
+      return html;
+    }
 
     if (!state.postings.length) {
-      html += emptyStateHTML(ICON.list, '아직 공고가 없어요', '공고가 모이면 여기에 맞춤 추천이 보여요.',
-        '<button type="button" class="btn btn-primary" data-action="reload-data">' + ICON.refresh + '새로고침</button>');
+      if (exAll.length) {
+        html += '<div class="result-bar rec-result-bar">'
+          + '<span class="result-count">추천 공고 <b>' + exAll.length + '</b>건</span>'
+          + exclusiveToggleChipHTML() + '</div>'
+          + '<div class="card-list" id="recommendList">' + exCardsHTML + '</div>';
+      } else {
+        html += emptyStateHTML(ICON.list, '아직 공고가 없어요', '공고가 모이면 여기에 맞춤 추천이 보여요.',
+          '<button type="button" class="btn btn-primary" data-action="reload-data">' + ICON.refresh + '새로고침</button>');
+      }
       return html;
     }
 
     if (!recs.length) {
+      if (exAll.length) {
+        html += '<div class="result-bar rec-result-bar">'
+          + '<span class="result-count">추천 공고 <b>' + exAll.length + '</b>건</span>'
+          + exclusiveToggleChipHTML() + '</div>'
+          + '<div class="card-list" id="recommendList">' + exCardsHTML + '</div>';
+      }
       html += emptyStateHTML(ICON.star, '조건에 맞는 진행 중 공고가 없어요',
         '선호 조건을 조금 넓히거나 전체 공고에서 직접 찾아보세요.',
         '<button type="button" class="btn btn-primary" data-action="nav-tab" data-tab="postings">전체 공고 보기</button>'
@@ -3289,9 +3328,14 @@
     var recShowAll = restricted ? !recLimited : !!state.ui.recShowAll;
     var shownRecs = recShowAll ? recs : recs.slice(0, REC_LIMIT);
     var recTail = recLimited ? invitePreviewTailHTML(recs.slice(REC_LIMIT, REC_LIMIT + INVITE_BLUR_COUNT).map(function (r) { return r.p; })) : '';
-    html += '<div class="result-bar"><span class="result-count">추천 공고 <b>' + recs.length + '</b>건</span>'
-      + '<span class="result-hint">추천순 · 진행 중 공고만</span></div>'
-      + '<div class="card-list" id="recommendList">' + shownRecs.map(function (r) {
+    html += '<div class="result-bar rec-result-bar">'
+      + '<div class="result-main">'
+      +   '<span class="result-count">추천 공고 <b>' + (recs.length + exAll.length) + '</b>건</span>'
+      +   '<span class="result-hint">추천순 · 진행 중 공고만</span>'
+      + '</div>'
+      + exclusiveToggleChipHTML()
+      + '</div>'
+      + '<div class="card-list" id="recommendList">' + exCardsHTML + shownRecs.map(function (r) {
         return renderRecommendCard(r, now);
       }).join('') + recTail + '</div>';
     if (!restricted && recs.length > shownRecs.length) {
@@ -3400,6 +3444,7 @@
     (f.days || []).forEach(function (d) { chips.push(filterChipRemoveBtn('day', String(d), DAY_NAMES[d] + '요일')); });
     if (f.includeClosed) chips.push(filterChipRemoveBtn('closed', '', '마감 공고 포함'));
     if (f.includeHidden) chips.push(filterChipRemoveBtn('hidden', '', '기간제·시간강사 포함'));
+    if (isExclusiveOnly() && hasExclusiveItems()) chips.push(filterChipRemoveBtn('exclusive', '', '단독 의뢰만')); /* v4.6.11 */
     return chips.join('');
   }
 
@@ -3504,6 +3549,12 @@
       +       '<span class="core-label">과목</span>'
       +       '<div class="core-scroll subject-chips" role="group" aria-label="과목 선택">' + subjectChips + '</div>'
       +     '</div>'
+      +     (hasExclusiveItems()
+          ? '<div class="core-row core-row-excl">'
+            + '<span class="core-label">단독</span>'
+            + '<div class="core-scroll" role="group" aria-label="단독 의뢰만 보기">' + exclusiveToggleChipHTML() + '</div>'
+            + '</div>'
+          : '')
       +   '</div>'
       +   '<div id="filterSummaryWrap">' + filterSummaryHTML(f) + '</div>'
       +   '<div class="filter-more" id="filterMore"' + (moreOpen ? '' : ' hidden') + '>'
@@ -3537,7 +3588,8 @@
       + '<div id="postingsList" class="card-list"></div>';
   }
 
-  function postingsEmptyHTML() {
+  function postingsEmptyHTML(exclusiveOnly) {
+    if (exclusiveOnly) return exclusiveEmptyHTML(); /* v4.6.11 · 단독 의뢰만 볼 때 조건에 맞는 단독 의뢰가 없음 */
     return emptyStateHTML(ICON.search, '조건에 맞는 공고가 없어요',
       '검색어를 줄이거나 조건을 ‘전체’로 바꿔 보세요.',
       '<button type="button" class="btn btn-ghost" data-action="reset-filters">조건 초기화</button>');
@@ -3548,29 +3600,38 @@
     if (!list) return 0;
     var f = state.ui.filters;
     var now = new Date();
-    var items = filteredPostings();
+    /* v4.6.11 · 수업모아 단독 의뢰 — 일반 공고와 함께 최상단 정렬 */
+    var exOnly = isExclusiveOnly() && hasExclusiveItems();
+    var exMatched = exclusiveMatchedForPostings();
+    var exHTML = exMatched.map(renderExclusiveCard).join('');
+    var items = exOnly ? [] : filteredPostings();
     /* v4.5.0 · 비로그인·미초대(미리보기 제한)는 10건만 정상 카드 + 흐림 카드·잠금 안내 */
     /* v4.5.3 · 결과가 10건 이하면 흐림·잠금 카드를 붙이지 않고 모든 카드를 그대로 보여 준다 */
     var restricted = isPreviewRestricted();
-    var limited = restricted && items.length > INVITE_FREE_LIMIT;
+    var limited = !exOnly && restricted && items.length > INVITE_FREE_LIMIT;
     var shownItems = limited ? items.slice(0, INVITE_FREE_LIMIT) : items;
-    list.innerHTML = items.length
+    var regularHTML = items.length
       ? shownItems.map(function (p) { return renderPostingCard(p, { now: now }); }).join('')
         + (limited ? invitePreviewTailHTML(items.slice(INVITE_FREE_LIMIT, INVITE_FREE_LIMIT + INVITE_BLUR_COUNT)) : '')
-      : postingsEmptyHTML();
+      : '';
+    list.innerHTML = (exHTML + regularHTML) || postingsEmptyHTML(exOnly);
 
     var totalHidden = state.postings.filter(function (p) { return p.hiddenByDefault; }).length;
     var closedHidden = 0;
-    if (!f.includeClosed) closedHidden = Math.max(0, filteredPostings(true).length - items.length);
+    if (!f.includeClosed && !exOnly) closedHidden = Math.max(0, filteredPostings(true).length - items.length);
     var count = $('#postingsCount');
-    if (count) count.innerHTML = '공고 <b>' + fmtNum(items.length) + '</b>건 <span style="font-weight:600;color:var(--muted)">/ 전체 ' + fmtNum(state.postings.length) + '건</span>';
+    var grandTotal = state.postings.length + exclusiveItems().length;
+    if (count) count.innerHTML = '공고 <b>' + fmtNum(exMatched.length + items.length) + '</b>건 <span style="font-weight:600;color:var(--muted)">/ 전체 ' + fmtNum(grandTotal) + '건</span>';
     var hint = $('#postingsHint');
     if (hint) {
       var hintParts = [];
-      if (f.includeClosed) hintParts.push('마감 공고 포함');
-      else if (closedHidden) hintParts.push('마감 ' + fmtNum(closedHidden) + '건 제외');
-      if (f.includeHidden) hintParts.push('기간제·시간강사 등 숨김 ' + fmtNum(totalHidden) + '건 포함');
-      else if (totalHidden) hintParts.push('기간제·시간강사 등 숨김 ' + fmtNum(totalHidden) + '건 제외');
+      if (exOnly) hintParts.push('단독 의뢰만 보는 중');
+      else {
+        if (f.includeClosed) hintParts.push('마감 공고 포함');
+        else if (closedHidden) hintParts.push('마감 ' + fmtNum(closedHidden) + '건 제외');
+        if (f.includeHidden) hintParts.push('기간제·시간강사 등 숨김 ' + fmtNum(totalHidden) + '건 포함');
+        else if (totalHidden) hintParts.push('기간제·시간강사 등 숨김 ' + fmtNum(totalHidden) + '건 제외');
+      }
       hint.textContent = hintParts.join(' · ');
     }
     var clearBtn = $('#searchClear');
@@ -5048,6 +5109,614 @@
     return (p.subjectGroupName ? esc(p.subjectGroupName) : '미기재');
   }
 
+  /* ================================================================== */
+  /* v4.6.11 · 수업모아 단독 의뢰(직결 구인)                              */
+  /*   · 공개 전용 필드만 다룬다 — 실제 학교명은 코드·화면·라벨 어디에도 없다.   */
+  /*   · 도도 님 측 최종 API 스펙이 오면 EXCLUSIVE_CONFIG 한 곳만 고친다.      */
+  /* ================================================================== */
+
+  var EXCLUSIVE_DAYS = [1, 2, 3, 4, 5];
+
+  var EXCLUSIVE_CONFIG = {
+    listUrl: '/api/exclusive-postings',
+    applyUrl: '/api/exclusive-apply',
+    profileUrl: '/api/exclusive-profile',
+    badgeLabel: '수업모아 단독',
+    timeLabelDefault: '시간 협의',
+    classInfoLabelDefault: '수강 인원 기준 · 신규 강사 가능',
+    applyDoneText: '접수되었습니다. 담당자 확인 후 개별 연락드리겠습니다.',
+    /* GET 응답 형태 → 공개 항목 배열 */
+    pickList: function (data) {
+      if (Array.isArray(data)) return data;
+      if (data && Array.isArray(data.postings)) return data.postings;
+      if (data && Array.isArray(data.items)) return data.items;
+      if (data && Array.isArray(data.exclusive_postings)) return data.exclusive_postings;
+      if (data && Array.isArray(data.data)) return data.data;
+      return [];
+    },
+    /* 공개 항목 1건 → 공개 표시 모델 (공개 전용 필드만 꺼내 쓴다 · 내부 학교명 필드는 읽지 않는다) */
+    pickItem: function (raw, idx) {
+      raw = raw || {};
+      var sido = String(raw.sido || '').trim();
+      var sigungu = String(raw.sigungu || raw.sgg || raw.district || '').trim();
+      var neighborhood = String(raw.neighborhood || raw.dong || raw.town || '').trim();
+      var areaLabel = String(raw.areaLabel || raw.area_label || raw.area || raw.regionLabel || raw.region_label || raw.locationLabel || raw.location || '').trim();
+      if (!areaLabel) areaLabel = [sido, sigungu, neighborhood].filter(Boolean).join(' ').trim();
+      if (!sido && areaLabel) {
+        var first = areaLabel.split(/\s+/)[0];
+        if (REGIONS.indexOf(first) !== -1 || STANDARD_SIDO.indexOf(first) !== -1) sido = first;
+      }
+      if (!sigungu && areaLabel && sido) {
+        var rest = areaLabel.slice(sido.length).trim().split(/\s+/);
+        if (rest[0]) sigungu = rest[0];
+      }
+      var dayLabel = String(raw.dayOfWeek || raw.day_of_week || raw.dayLabel || raw.day_label || raw.weekdayLabel || '').trim();
+      var day = Number(raw.day || raw.weekday || 0);
+      if (!(day >= 1 && day <= 7)) {
+        day = 0;
+        for (var d = 1; d <= 7; d++) { if (dayLabel && dayLabel.indexOf(DAY_NAMES[d]) !== -1) { day = d; break; } }
+      }
+      if (!(day >= 1 && day <= 7)) day = 1;
+      if (!dayLabel) dayLabel = DAY_FULL[day] || '요일 협의';
+      var subject = String(raw.subject || raw.subjectLabel || raw.subject_label || '').trim() || '방과후';
+      var title = String(raw.publicTitle || raw.public_title || raw.title || '').trim();
+      if (!title) title = subject + ' 강사 모십니다';
+      var timeLabel = String(raw.timeLabel || raw.time_label || raw.time || '').trim() || EXCLUSIVE_CONFIG.timeLabelDefault;
+      var classInfoLabel = String(raw.classInfoLabel || raw.class_info_label || raw.classInfo || raw.class_info || '').trim() || EXCLUSIVE_CONFIG.classInfoLabelDefault;
+      var id = String(raw.id || raw.posting_id || raw.postingId || ('ex-' + (idx + 1))).trim();
+      /* 경기 구·시·군 필터는 기존 공고와 같이 첫 단어(예: 용인시)로 맞춘다 */
+      var sggNorm = sido === '경기' ? String(sigungu || '').split(/\s+/)[0] : sigungu;
+      return {
+        id: id,
+        exclusive: true,
+        title: title,
+        areaLabel: areaLabel || [sido, sigungu, neighborhood].filter(Boolean).join(' ') || '지역 협의',
+        sido: sido,
+        sigungu: sigungu,
+        sgg: sggNorm,
+        neighborhood: neighborhood,
+        day: day,
+        dayLabel: dayLabel,
+        subject: subject,
+        timeLabel: timeLabel,
+        classInfoLabel: classInfoLabel,
+        status: String(raw.status || 'open').trim(),
+        postedAt: String(raw.postedAt || raw.posted_at || ''),
+        deadline: raw.deadline || null,
+        applied: raw.applied === true || raw.already_applied === true || raw.alreadyApplied === true
+      };
+    },
+    /* 지원 제출 본문 — 확정 계약(2026-12-29): postingId · availableDays(문자열) · saveProfile:true */
+    buildApplyBody: function (item, form) {
+      return {
+        postingId: item.id,
+        name: form.name,
+        phone: form.phone,
+        area: form.area,
+        availableDays: formatAvailableDays(form.availableDays),
+        careerSummary: form.careerSummary,
+        saveProfile: true
+      };
+    },
+    buildProfileBody: function (form) {
+      return {
+        name: form.name,
+        phone: form.phone,
+        area: form.area,
+        availableDays: formatAvailableDays(form.availableDays),
+        careerSummary: form.careerSummary
+      };
+    }
+  };
+
+  /* API 미연결·실패 시 폴백 — 확정 시범 6건(고정 UUID · 공개 필드만 · 실제 학교명 없음)
+     v4.6.11.2 · postedAt 은 2026-12-30 ~ 2027-01-04 매일 09:00 KST 순차 오픈(백엔드 03_exclusive_postings.sql 과 동일)
+     · 폴백 사용 시 postedAt <= 지금 시각 인 항목만 노출한다 */
+  var EXCLUSIVE_FALLBACK = [
+    { id: 'e0000000-0000-4000-8000-000000000001', sido: '서울', sigungu: '강북구', neighborhood: '인수동 인근', dayOfWeek: '월요일', subject: '요리', timeLabel: '1시~5시 사이 3시간', classInfoLabel: '수강 인원 기준 · 신규 강사 가능', postedAt: '2026-12-30T09:00:00+09:00' },
+    { id: 'e0000000-0000-4000-8000-000000000002', sido: '서울', sigungu: '중랑구', neighborhood: '묵동 인근', dayOfWeek: '수요일', subject: '요리', timeLabel: '1시~5시 사이 3시간', classInfoLabel: '수강 인원 기준 · 신규 강사 가능', postedAt: '2026-12-31T09:00:00+09:00' },
+    { id: 'e0000000-0000-4000-8000-000000000003', sido: '서울', sigungu: '영등포구', neighborhood: '신길동 인근', dayOfWeek: '수요일', subject: '요리', timeLabel: '1시~5시 사이 3시간', classInfoLabel: '수강 인원 기준 · 신규 강사 가능', postedAt: '2027-01-01T09:00:00+09:00' },
+    { id: 'e0000000-0000-4000-8000-000000000004', sido: '서울', sigungu: '동작구', neighborhood: '노량진동 인근', dayOfWeek: '월요일', subject: '요리', timeLabel: '1시~5시 사이 3시간', classInfoLabel: '수강 인원 기준 · 신규 강사 가능', postedAt: '2027-01-02T09:00:00+09:00' },
+    { id: 'e0000000-0000-4000-8000-000000000005', sido: '경기', sigungu: '용인시 처인구', neighborhood: '유방동 인근', dayOfWeek: '월요일', subject: '베이킹', timeLabel: '1시~5시 사이 3시간', classInfoLabel: '수강 인원 기준 · 신규 강사 가능', postedAt: '2027-01-03T09:00:00+09:00' },
+    { id: 'e0000000-0000-4000-8000-000000000006', sido: '경기', sigungu: '용인시 처인구', neighborhood: '유방동 인근', dayOfWeek: '목요일', subject: '요리(통합)', timeLabel: '1시~5시 사이 3시간', classInfoLabel: '수강 인원 기준 · 신규 강사 가능', postedAt: '2027-01-04T09:00:00+09:00' }
+  ];
+
+  function parseAvailableDays(v) {
+    if (Array.isArray(v)) {
+      var outArr = [];
+      v.forEach(function (x) { var n = Number(x); if (n >= 1 && n <= 5 && outArr.indexOf(n) === -1) outArr.push(n); });
+      return outArr.sort(function (a, b) { return a - b; });
+    }
+    var s = String(v || '');
+    var out = [];
+    for (var d = 1; d <= 5; d++) { if (s.indexOf(DAY_NAMES[d]) !== -1) out.push(d); }
+    return out;
+  }
+  function formatAvailableDays(days) {
+    return parseAvailableDays(days).map(function (d) { return DAY_NAMES[d]; }).join('·');
+  }
+
+  function exclusiveItems() {
+    return (state.exclusive && Array.isArray(state.exclusive.items)) ? state.exclusive.items : [];
+  }
+  function getExclusiveById(id) {
+    var list = exclusiveItems();
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i].id) === String(id)) return list[i];
+    }
+    return null;
+  }
+  function getExclusiveAppliedMap() {
+    try {
+      var raw = localStorage.getItem(LS_EXCLUSIVE_APPLIED);
+      var obj = raw ? JSON.parse(raw) : {};
+      return (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj : {};
+    } catch (e) { return {}; }
+  }
+  function saveExclusiveAppliedMap(map) {
+    try { localStorage.setItem(LS_EXCLUSIVE_APPLIED, JSON.stringify(map || {})); return true; } catch (e) { return false; }
+  }
+  function markExclusiveApplied(id) {
+    var map = getExclusiveAppliedMap();
+    map[String(id)] = { at: new Date().toISOString() };
+    saveExclusiveAppliedMap(map);
+  }
+  function isExclusiveApplied(it) {
+    if (!it) return false;
+    if (it.applied) return true;
+    return !!getExclusiveAppliedMap()[String(it.id)];
+  }
+  function getExclusiveProfile() {
+    try {
+      var raw = localStorage.getItem(LS_EXCLUSIVE_PROFILE);
+      var p = raw ? JSON.parse(raw) : null;
+      if (!p || typeof p !== 'object') return null;
+      return {
+        name: String(p.name || ''),
+        phone: String(p.phone || ''),
+        area: String(p.area || ''),
+        availableDays: parseAvailableDays(p.availableDays),
+        careerSummary: String(p.careerSummary || '')
+      };
+    } catch (e) { return null; }
+  }
+  function saveExclusiveProfile(form) {
+    try {
+      localStorage.setItem(LS_EXCLUSIVE_PROFILE, JSON.stringify({
+        name: form.name, phone: form.phone, area: form.area,
+        availableDays: parseAvailableDays(form.availableDays),
+        availableDaysText: formatAvailableDays(form.availableDays),
+        careerSummary: form.careerSummary,
+        savedAt: new Date().toISOString()
+      }));
+    } catch (e) {}
+  }
+  /* 로그인 상태에서만 GET /api/exclusive-profile · 401·404는 조용히 무시 */
+  function loadExclusiveProfileFromServer() {
+    if (!isLoggedIn()) return;
+    var token = exclusiveAccessToken();
+    if (!token) return;
+    try {
+      fetch(EXCLUSIVE_CONFIG.profileUrl, {
+        method: 'GET',
+        headers: { 'Accept': 'application/json', 'Authorization': 'Bearer ' + token },
+        credentials: 'same-origin', cache: 'no-store'
+      }).then(function (res) {
+        if (!res || !res.ok) return null;
+        return res.json();
+      }).then(function (data) {
+        if (!data || data.ok === false || !data.profile) return;
+        var p = data.profile;
+        var prof = {
+          name: String(p.name || ''),
+          phone: String(p.phone || ''),
+          area: String(p.area || ''),
+          availableDays: parseAvailableDays(p.availableDays),
+          careerSummary: String(p.careerSummary || '')
+        };
+        if (!prof.name && !prof.phone && !prof.area && !prof.careerSummary && !prof.availableDays.length) return;
+        saveExclusiveProfile(prof);
+        /* 지원 모달이 열려 있으면 그대로 두고, 다음에 열 때 자동 입력된다 */
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  /* v4.6.11.2 · 폴백 postedAt 필터 — postedAt 이 지금(KST 포함 ISO)보다 늦으면 아직 안 연 공고로 보고 숨긴다.
+     API 응답은 서버가 posted_at <= now() 로 걸러 내려주므로 프론트에서 다시 거르지 않고 그대로 신뢰한다. */
+  function exclusivePostedAtMs(it) {
+    var raw = it && it.postedAt ? String(it.postedAt).trim() : '';
+    if (!raw) return NaN;
+    var t = Date.parse(raw);
+    return isNaN(t) ? NaN : t;
+  }
+  function exclusiveIsOpenNow(it, nowMs) {
+    var t = exclusivePostedAtMs(it);
+    if (isNaN(t)) return true; /* postedAt 이 없거나 해석 불가한 폴백은 그대로 노출 */
+    return t <= (typeof nowMs === 'number' ? nowMs : Date.now());
+  }
+  function hasExclusiveItems() { return exclusiveItems().length > 0; }
+
+  /* GET /api/exclusive-postings 우선 · 실패(404·오류·형식 불일치) 시 공개용 6건 폴백
+     · API 가 ok:true 로 빈 목록을 내려주면 그 응답을 그대로 신뢰한다(폴백으로 덮지 않음)
+     · 폴백은 postedAt <= Date.now() 인 항목만 노출(0건이어도 그대로 빈 목록으로 완료) */
+  function loadExclusivePostings() {
+    if (!state.exclusive) state.exclusive = { loading: false, loaded: false, source: '', items: [] };
+    state.exclusive.loading = true;
+    var req;
+    try {
+      req = fetch(EXCLUSIVE_CONFIG.listUrl, { method: 'GET', headers: { 'Accept': 'application/json' }, credentials: 'same-origin', cache: 'no-store' });
+    } catch (e) {
+      req = Promise.reject(e);
+    }
+    return req.then(function (res) {
+      if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : 0));
+      return res.json();
+    }).then(function (data) {
+      if (data && data.ok === false) throw new Error('not_ok');
+      var hasList = Array.isArray(data) || !!(data && (Array.isArray(data.postings) || Array.isArray(data.items) || Array.isArray(data.exclusive_postings) || Array.isArray(data.data)));
+      if (!hasList) throw new Error('empty');
+      var rawList = EXCLUSIVE_CONFIG.pickList(data);
+      var list = rawList.map(function (raw, i) { return EXCLUSIVE_CONFIG.pickItem(raw, i); }).filter(function (x) { return !!x && !!x.id; });
+      state.exclusive.items = list;
+      state.exclusive.source = 'api';
+    }).catch(function () {
+      var nowMs = Date.now();
+      state.exclusive.items = EXCLUSIVE_FALLBACK.map(function (raw, i) { return EXCLUSIVE_CONFIG.pickItem(raw, i); })
+        .filter(function (it) { return exclusiveIsOpenNow(it, nowMs); });
+      state.exclusive.source = 'fallback';
+    }).then(function () {
+      state.exclusive.loading = false;
+      state.exclusive.loaded = true;
+      return state.exclusive.items;
+    });
+  }
+
+  function isExclusiveOnly() { return !!(state.ui && state.ui.exclusiveOnly); }
+
+  function exclusiveMatchesSearch(it, q) {
+    if (!q) return true;
+    var hay = [it.title, it.areaLabel, it.subject, it.dayLabel, it.timeLabel, it.classInfoLabel, it.sido, it.sgg].join(' ').toLowerCase();
+    return hay.indexOf(String(q).toLowerCase()) !== -1;
+  }
+
+  function exclusiveMatchesFilters(it, f) {
+    f = f || {};
+    if (!exclusiveMatchesSearch(it, String(f.q || '').trim())) return false;
+    if (f.regions && f.regions.length) {
+      if (f.regions.indexOf(it.sido) === -1) return false;
+    }
+    if (f.sggs && f.sggs.length) {
+      var subs = selectedSubsForSido(f.sggs, it.sido);
+      if (subs.length) {
+        if (subs.indexOf(it.sgg || '') === -1) return false;
+      }
+    }
+    if (f.level) return false;
+    if (f.type) return false;
+    if (f.days && f.days.length) {
+      if (f.days.map(Number).indexOf(Number(it.day)) === -1) return false;
+    }
+    if (f.subjects && f.subjects.length) {
+      var pseudo = { id: it.id, title: it.title, subject: it.subject, sgg: it.areaLabel };
+      var hit = f.subjects.some(function (sub) {
+        return postingMatchesSubject(pseudo, sub) || String(it.subject).toLowerCase().indexOf(String(sub).toLowerCase()) !== -1;
+      });
+      if (!hit) return false;
+    }
+    return true;
+  }
+
+  function exclusiveMatchedForPostings() {
+    var f = state.ui.filters || {};
+    return exclusiveItems().filter(function (it) { return exclusiveMatchesFilters(it, f); });
+  }
+
+  function exclusiveToggleChipHTML() {
+    /* v4.6.11.2 · 단독 의뢰가 하나도 없으면 토글을 숨긴다(0건 상태에서 빈 필터가 어색하지 않게) */
+    if (!hasExclusiveItems()) return '';
+    var on = isExclusiveOnly();
+    return '<button type="button" class="chip small excl-filter-chip' + (on ? ' on' : '') + '" data-action="toggle-exclusive-only" aria-pressed="' + (on ? 'true' : 'false') + '">단독 의뢰만</button>';
+  }
+
+  function exclusiveEmptyHTML() {
+    return emptyStateHTML(ICON.search, '조건에 맞는 단독 의뢰가 없어요',
+      '조건을 줄이거나 ‘단독 의뢰만’을 꺼 보세요.',
+      '<button type="button" class="btn btn-ghost" data-action="reset-filters">조건 초기화</button>');
+  }
+
+  function exclusiveApplyBtnHTML(it, extraClass) {
+    var applied = isExclusiveApplied(it);
+    var cls = 'btn ' + (applied ? 'btn-ghost' : 'btn-primary') + ' btn-sm excl-apply-btn' + (applied ? ' is-done' : '') + (extraClass ? ' ' + extraClass : '');
+    if (applied) {
+      return '<button type="button" class="' + cls + '" disabled aria-disabled="true" data-applied-id="' + esc(it.id) + '">지원 완료</button>';
+    }
+    return '<button type="button" class="' + cls + '" data-action="exclusive-apply-open" data-id="' + esc(it.id) + '">바로 지원</button>';
+  }
+
+  /* 공개 카드 — 3줄 컴팩트: ① [수업모아 단독] 배지 + 제목 + 바로 지원 ② 지역 · 요일 · 시간 ③ 과목 칩 · 인원/반 구성 (학교명 없음) */
+  function renderExclusiveCard(it) {
+    var applied = isExclusiveApplied(it);
+    var aria = [EXCLUSIVE_CONFIG.badgeLabel, it.areaLabel, it.dayLabel, it.subject, it.timeLabel, it.classInfoLabel].join(' · ') + ' 상세 보기';
+    return '<article class="card posting-card rec-card excl-card' + (applied ? ' is-applied' : '') + '" role="button" tabindex="0" data-action="open-exclusive-detail" data-id="' + esc(it.id) + '" aria-label="' + esc(aria) + '">'
+      + '<div class="excl-head"><span class="excl-badge">[' + esc(EXCLUSIVE_CONFIG.badgeLabel) + ']</span>'
+      +   '<h3 class="card-title excl-title">' + esc(it.title) + '</h3>'
+      +   '<div class="excl-cta">' + exclusiveApplyBtnHTML(it, 'excl-card-btn') + '</div></div>'
+      + '<div class="excl-row2"><span class="excl-loc">' + ICON.pin + '<span>' + esc(it.areaLabel) + '</span></span>'
+      +   '<span class="excl-dot">·</span>'
+      +   '<span class="rec-sched excl-sched">' + esc(it.dayLabel) + ' · ' + esc(it.timeLabel) + '</span></div>'
+      + '<div class="rec-facts excl-facts excl-row3">'
+      +   '<span class="subject-chip excl-subject">' + esc(it.subject) + '</span>'
+      +   '<span class="excl-class-line"><span class="excl-class-label">인원/반 구성</span> ' + esc(it.classInfoLabel) + '</span>'
+      + '</div>'
+      + '</article>';
+  }
+
+  function renderExclusiveDetailModal() {
+    var it = getExclusiveById(state.ui.exclusiveDetailId);
+    if (!it) return '';
+    var applied = isExclusiveApplied(it);
+    return '<div class="modal-backdrop" data-action="close-modal"></div>'
+      + '<div class="sheet excl-sheet" id="exclusiveDetailModal" role="dialog" aria-modal="true" aria-labelledby="exclusiveDetailTitle">'
+      + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">' + esc(EXCLUSIVE_CONFIG.badgeLabel) + ' 의뢰</span>'
+      +   '<button type="button" class="icon-btn" data-action="close-modal" aria-label="닫기">' + ICON.x + '</button></div>'
+      + '<div class="sheet-body">'
+      +   '<div class="detail-kicker"><span class="excl-badge">[' + esc(EXCLUSIVE_CONFIG.badgeLabel) + ']</span>'
+      +     (applied ? '<span class="excl-done-pill">지원 완료</span>' : '') + '</div>'
+      +   '<h2 class="detail-title" id="exclusiveDetailTitle">' + esc(it.title) + '</h2>'
+      +   '<div class="excl-detail-note">' + ICON.info + '<span>학교명은 비공개로 운영돼요. 지원하시면 담당자 확인 후 개별 연락드립니다.</span></div>'
+      +   '<div class="info-grid">'
+      +     '<div class="info-row"><span class="info-label">지역</span><span class="info-value strong">' + esc(it.areaLabel) + '</span></div>'
+      +     '<div class="info-row"><span class="info-label">요일</span><span class="info-value strong">' + esc(it.dayLabel) + '</span></div>'
+      +     '<div class="info-row"><span class="info-label">과목</span><span class="info-value">' + esc(it.subject) + '</span></div>'
+      +     '<div class="info-row"><span class="info-label">수업 시간</span><span class="info-value">' + esc(it.timeLabel) + '</span></div>'
+      +     '<div class="info-row"><span class="info-label">인원/반 구성</span><span class="info-value">' + esc(it.classInfoLabel) + '</span></div>'
+      +   '</div>'
+      + '</div>'
+      + '<div class="sheet-foot detail-foot">'
+      +   exclusiveApplyBtnHTML(it, 'excl-detail-apply')
+      + '</div>'
+      + '</div>';
+  }
+
+  function newExclusiveApplyState(id) {
+    var prof = getExclusiveProfile();
+    return {
+      postingId: String(id),
+      name: prof ? prof.name : '',
+      phone: prof ? prof.phone : '',
+      area: prof ? prof.area : '',
+      availableDays: prof ? prof.availableDays.slice() : [],
+      careerSummary: prof ? prof.careerSummary : '',
+      sending: false,
+      error: '',
+      done: false,
+      duplicate: false,
+      applicationId: ''
+    };
+  }
+
+  function renderExclusiveApplyModal() {
+    var st = state.ui.exclusiveApply;
+    if (!st) return '';
+    var it = getExclusiveById(st.postingId) || { id: st.postingId, title: '', areaLabel: '', dayLabel: '', timeLabel: '', classInfoLabel: '' };
+    if (st.done) {
+      return '<div class="modal-backdrop" data-action="close-modal"></div>'
+        + '<div class="sheet excl-sheet" id="exclusiveApplyModal" role="dialog" aria-modal="true" aria-labelledby="exclApplyTitle">'
+        + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">' + esc(EXCLUSIVE_CONFIG.badgeLabel) + ' · 지원 완료</span>'
+        +   '<button type="button" class="icon-btn" data-action="close-modal" aria-label="닫기">' + ICON.x + '</button></div>'
+        + '<div class="sheet-body excl-done-body">'
+        +   '<div class="excl-done-icon" aria-hidden="true">' + ICON.checkCircle + '</div>'
+        +   '<h2 class="sheet-title excl-done-title" id="exclApplyTitle">' + esc(EXCLUSIVE_CONFIG.applyDoneText) + '</h2>'
+        +   '<p class="excl-done-sub">' + esc(it.title) + ' · ' + esc(it.areaLabel) + '</p>'
+        +   (st.duplicate ? '<p class="excl-dup-note">이미 접수된 공고예요.</p>' : '')
+        + '</div>'
+        + '<div class="sheet-foot"><button type="button" class="btn btn-primary" data-action="close-modal">확인</button></div>'
+        + '</div>';
+    }
+    var dayChips = EXCLUSIVE_DAYS.map(function (d) {
+      var on = st.availableDays.indexOf(d) !== -1;
+      return '<button type="button" class="chip small excl-day-chip' + (on ? ' on' : '') + '" data-action="exclusive-day-toggle" data-day="' + d + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + DAY_NAMES[d] + '요일</button>';
+    }).join('');
+    return '<div class="modal-backdrop" data-action="close-modal"></div>'
+      + '<div class="sheet excl-sheet" id="exclusiveApplyModal" role="dialog" aria-modal="true" aria-labelledby="exclApplyTitle">'
+      + '<div class="sheet-head"><span class="grabber"></span><span class="sheet-kicker">' + esc(EXCLUSIVE_CONFIG.badgeLabel) + ' · 바로 지원</span>'
+      +   '<button type="button" class="icon-btn" data-action="close-modal" aria-label="닫기">' + ICON.x + '</button></div>'
+      + '<div class="sheet-body">'
+      +   '<h2 class="sheet-title" id="exclApplyTitle">' + esc(it.title) + '</h2>'
+      +   '<p class="excl-apply-sub">' + esc([it.areaLabel, it.dayLabel, it.timeLabel].filter(Boolean).join(' · ')) + (it.classInfoLabel ? '<br>' + esc(it.classInfoLabel) : '') + '</p>'
+      +   '<p class="excl-apply-guide">파일 첨부 없이 간단히 지원해요. <b>5칸만</b> 적어 주세요.</p>'
+      +   '<div class="excl-field"><label class="field-label" for="exclName">이름 <span class="req">*</span></label>'
+      +     '<input type="text" class="input" id="exclName" name="name" maxlength="40" autocomplete="name" placeholder="예: 홍길동" value="' + esc(st.name) + '"></div>'
+      +   '<div class="excl-field"><label class="field-label" for="exclPhone">연락처 <span class="req">*</span></label>'
+      +     '<input type="tel" class="input" id="exclPhone" name="phone" maxlength="20" inputmode="tel" autocomplete="tel" placeholder="예: 010-1234-5678" value="' + esc(st.phone) + '"></div>'
+      +   '<div class="excl-field"><label class="field-label" for="exclArea">거주 동네 <span class="req">*</span></label>'
+      +     '<input type="text" class="input" id="exclArea" name="area" maxlength="60" autocomplete="address-level3" placeholder="예: 서울 강북구 수유동" value="' + esc(st.area) + '"></div>'
+      +   '<div class="excl-field"><span class="field-label">출강 가능 요일 <span class="req">*</span></span>'
+      +     '<div class="chip-row excl-day-row" role="group" aria-label="출강 가능 요일">' + dayChips + '</div></div>'
+      +   '<div class="excl-field"><label class="field-label" for="exclCareer">경력 요약 <span class="req">*</span></label>'
+      +     '<textarea class="input excl-textarea" id="exclCareer" name="careerSummary" rows="3" maxlength="500" placeholder="2~3줄로 적어 주세요. 예: 초등 방과후 요리 강사 3년 · 2025년 늘봄 교실 운영">' + esc(st.careerSummary) + '</textarea></div>'
+      +   '<div class="form-error" id="exclApplyError" role="alert"' + (st.error ? '' : ' hidden') + '>' + esc(st.error) + '</div>'
+      + '</div>'
+      + '<div class="sheet-foot">'
+      +   '<button type="button" class="btn btn-ghost" data-action="close-modal">취소</button>'
+      +   '<button type="button" class="btn btn-primary excl-submit-btn" id="exclApplySubmit" data-action="exclusive-apply-submit"' + (st.sending ? ' disabled' : '') + '>' + (st.sending ? '지원 중…' : '지원하기') + '</button>'
+      + '</div>'
+      + '</div>';
+  }
+
+  function openExclusiveDetail(id) {
+    if (!getExclusiveById(id)) return;
+    state.ui.exclusiveApply = null;
+    state.ui.exclusiveDetailId = String(id);
+    renderModal();
+  }
+  function openExclusiveApply(id) {
+    if (!getExclusiveById(id)) return;
+    state.ui.exclusiveDetailId = null;
+    state.ui.exclusiveApply = newExclusiveApplyState(id);
+    renderModal();
+  }
+  function readExclusiveApplyDom() {
+    var st = state.ui.exclusiveApply;
+    if (!st) return null;
+    var n = document.getElementById('exclName');
+    var p = document.getElementById('exclPhone');
+    var a = document.getElementById('exclArea');
+    var c = document.getElementById('exclCareer');
+    if (n) st.name = n.value.trim();
+    if (p) st.phone = p.value.trim();
+    if (a) st.area = a.value.trim();
+    if (c) st.careerSummary = c.value.trim();
+    return st;
+  }
+  function toggleExclusiveDay(el) {
+    var st = state.ui.exclusiveApply;
+    if (!st || st.sending) return;
+    readExclusiveApplyDom();
+    var d = Number(el.getAttribute('data-day'));
+    if (!(d >= 1 && d <= 5)) return;
+    var i = st.availableDays.indexOf(d);
+    if (i === -1) st.availableDays.push(d); else st.availableDays.splice(i, 1);
+    st.availableDays.sort(function (a, b) { return a - b; });
+    var on = st.availableDays.indexOf(d) !== -1;
+    el.classList.toggle('on', on);
+    el.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (st.error) {
+      st.error = '';
+      var errEl = document.getElementById('exclApplyError');
+      if (errEl) { errEl.hidden = true; errEl.textContent = ''; }
+    }
+  }
+  function isValidPhoneLoose(v) {
+    var digits = String(v || '').replace(/[^0-9]/g, '');
+    return digits.length >= 9 && digits.length <= 15;
+  }
+  /* 확정 계약 글자 수 검증: name 1~40 · phone 숫자 9~15 · area 1~60 · availableDays 1~200 · careerSummary 1~500 */
+  function exclusiveApplyValidation(st) {
+    if (!st.name) return '이름을 입력해 주세요.';
+    if (st.name.length > 40) return '이름은 40자까지 입력할 수 있어요.';
+    if (!st.phone) return '연락처를 입력해 주세요.';
+    if (!isValidPhoneLoose(st.phone)) return '연락처 형식을 확인해 주세요. (숫자 9~15자리)';
+    if (!st.area) return '거주 동네를 입력해 주세요.';
+    if (st.area.length > 60) return '거주 동네는 60자까지 입력할 수 있어요.';
+    if (!st.availableDays || !st.availableDays.length) return '출강 가능 요일을 하나 이상 선택해 주세요.';
+    if (formatAvailableDays(st.availableDays).length > 200) return '출강 가능 요일을 다시 선택해 주세요.';
+    if (!st.careerSummary) return '경력 요약을 입력해 주세요.';
+    if (st.careerSummary.length > 500) return '경력 요약은 500자까지 입력할 수 있어요.';
+    return '';
+  }
+
+  /* 확정 계약 에러 코드 → 쉬운 한국어 안내 */
+  var EXCLUSIVE_APPLY_ERROR_TEXT = {
+    posting_closed: '마감된 공고예요.',
+    posting_not_found: '삭제되었거나 없는 공고예요.',
+    rate_limited: '잠시 후 다시 시도해 주세요.',
+    invalid_name: '이름을 1~40자로 입력해 주세요.',
+    invalid_phone: '연락처를 숫자 9~15자리로 입력해 주세요.',
+    invalid_area: '거주 동네를 1~60자로 입력해 주세요.',
+    invalid_available_days: '출강 가능 요일을 다시 선택해 주세요.',
+    invalid_career_summary: '경력 요약을 1~500자로 입력해 주세요.',
+    invalid_posting_id: '공고 정보를 찾을 수 없어요.',
+    invalid_body: '입력 내용을 확인해 주세요.',
+    invalid_json: '입력 내용을 확인해 주세요.',
+    body_too_large: '입력 내용이 너무 길어요.'
+  };
+  function exclusiveApplyErrorText(e) {
+    var code = (e && e.code) ? String(e.code) : '';
+    if (code && EXCLUSIVE_APPLY_ERROR_TEXT[code]) return EXCLUSIVE_APPLY_ERROR_TEXT[code];
+    if (e && e.status === 404) return '지원 접수가 아직 준비 중이에요. 잠시 후 다시 시도해 주세요.';
+    if (e && e.status === 429) return '잠시 후 다시 시도해 주세요.';
+    if (e && e.status === 409) return '마감된 공고예요.';
+    return '접수하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.';
+  }
+  function exclusiveAccessToken() {
+    try {
+      if (authState && authState.session && authState.session.access_token) return String(authState.session.access_token);
+    } catch (e) {}
+    try { if (typeof pwaStoredAccessToken === 'function') return pwaStoredAccessToken() || ''; } catch (e2) {}
+    return '';
+  }
+  /* 로그인 상태일 때만 프로필 연동 훅(POST /api/exclusive-profile) — 404·미구현은 조용히 무시 */
+  function syncExclusiveProfile(form) {
+    if (!isLoggedIn()) return;
+    var headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
+    var token = exclusiveAccessToken();
+    if (!token) return;
+    headers['Authorization'] = 'Bearer ' + token;
+    try {
+      fetch(EXCLUSIVE_CONFIG.profileUrl, {
+        method: 'POST', headers: headers, credentials: 'same-origin', cache: 'no-store',
+        body: JSON.stringify(EXCLUSIVE_CONFIG.buildProfileBody(form))
+      }).then(function () {}, function () {});
+    } catch (e) {}
+  }
+  function submitExclusiveApply() {
+    var st = readExclusiveApplyDom();
+    if (!st || st.sending) return;
+    var it = getExclusiveById(st.postingId);
+    if (!it) return;
+    if (isExclusiveApplied(it)) { st.done = true; st.error = ''; renderModal(); return; }
+    var err = exclusiveApplyValidation(st);
+    if (err) {
+      st.error = err;
+      renderModal();
+      return;
+    }
+    st.error = '';
+    st.sending = true;
+    /* 내 기기 프로필 저장 — 다른 단독 의뢰 지원 때 자동 입력 */
+    saveExclusiveProfile(st);
+    renderModal();
+    var headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
+    var token = exclusiveAccessToken();
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+    var payload = EXCLUSIVE_CONFIG.buildApplyBody(it, st);
+    fetch(EXCLUSIVE_CONFIG.applyUrl, {
+      method: 'POST', headers: headers, credentials: 'same-origin', cache: 'no-store', body: JSON.stringify(payload)
+    }).then(function (res) {
+      return res.text().then(function (txt) {
+        var data = null;
+        if (txt) { try { data = JSON.parse(txt); } catch (e) { data = null; } }
+        if (!res.ok || (data && data.ok === false)) {
+          var e2 = new Error('HTTP ' + res.status);
+          e2.status = res.status;
+          e2.code = (data && typeof data.error === 'string') ? data.error : '';
+          throw e2;
+        }
+        return data || {};
+      });
+    }).then(function (data) {
+      var live = state.ui.exclusiveApply === st;
+      st.sending = false;
+      st.done = true;
+      st.error = '';
+      st.duplicate = !!(data && data.duplicate); /* 200 + duplicate:true → 이미 접수된 공고 */
+      st.applicationId = (data && data.applicationId) ? String(data.applicationId) : '';
+      markExclusiveApplied(it.id);
+      it.applied = true;
+      state.ui.exclusiveAppliedDirty = true;
+      if (live) { renderModal(); state.ui.exclusiveAppliedDirty = false; }
+      else refreshViewPreservingPosition();
+      /* 로그인 상태면 프로필 연동 훅(POST /api/exclusive-profile) — 적용 응답 뒤 조용히 */
+      if (isLoggedIn()) syncExclusiveProfile(st);
+    }).catch(function (e) {
+      var live = state.ui.exclusiveApply === st;
+      st.sending = false;
+      st.error = exclusiveApplyErrorText(e);
+      if (live) renderModal();
+    });
+  }
+  function closeExclusiveApply() {
+    var st = state.ui.exclusiveApply;
+    state.ui.exclusiveApply = null;
+    state.ui.exclusiveDetailId = null;
+    renderModal();
+    if ((st && st.done) || state.ui.exclusiveAppliedDirty) {
+      state.ui.exclusiveAppliedDirty = false;
+      refreshViewPreservingPosition();
+    }
+  }
+
   function renderDetailInfo(p) {
     var now = new Date();
     var dl = deadlineInfo(p, now);
@@ -5678,7 +6347,7 @@
   }
 
   function isAnyModalOpen() {
-    return !!(state.ui.onboarding || state.ui.confirm || state.ui.eventForm || state.ui.watchlinksOpen || state.ui.draftHelper || state.ui.icsPreview || state.ui.icsGuide || state.ui.detailId || state.ui.errorReport || state.ui.postingReport || state.ui.resultDates || state.ui.loginPrompt || state.ui.inviteHelp || state.ui.timetableWide || state.ui.inviteLock || state.ui.rewardPopup || state.ui.inviteBenefit || state.ui.homeAddPrompt || (state.board && (state.board.compose || state.board.detailId)));
+    return !!(state.ui.onboarding || state.ui.confirm || state.ui.eventForm || state.ui.watchlinksOpen || state.ui.draftHelper || state.ui.icsPreview || state.ui.icsGuide || state.ui.detailId || state.ui.exclusiveDetailId || state.ui.exclusiveApply || state.ui.errorReport || state.ui.postingReport || state.ui.resultDates || state.ui.loginPrompt || state.ui.inviteHelp || state.ui.timetableWide || state.ui.inviteLock || state.ui.rewardPopup || state.ui.inviteBenefit || state.ui.homeAddPrompt || (state.board && (state.board.compose || state.board.detailId)));
   }
 
   var modalHistoryActive = false;
@@ -5705,6 +6374,8 @@
     var wasRewardPopup = state.ui.rewardPopup;
     var wasInviteBenefit = state.ui.inviteBenefit;
     var wasHomeAddPrompt = state.ui.homeAddPrompt;
+    var wasExclusiveApply = state.ui.exclusiveApply; /* v4.6.11 */
+    var wasExclusiveDirty = !!state.ui.exclusiveAppliedDirty;
     state.ui.onboarding = false;
     state.ui.confirm = null;
     state.ui.eventForm = null;
@@ -5719,6 +6390,8 @@
     state.ui.inviteHelp = false;
     state.ui.inviteLock = null;
     state.ui.timetableWide = false;
+    state.ui.exclusiveDetailId = null; /* v4.6.11 */
+    state.ui.exclusiveApply = null;
     state.ui.detailId = null;
     state.ui.detailAdd = false;
     state.ui.detailDraft = null;
@@ -5746,6 +6419,10 @@
     if (wasHomeAddPrompt) markHomeAddPromptSessionDismissed();
     if (wasOnboarding) saveOnboarded();
     renderModal();
+    if ((wasExclusiveApply && wasExclusiveApply.done) || wasExclusiveDirty) {
+      state.ui.exclusiveAppliedDirty = false;
+      refreshViewPreservingPosition();
+    }
     if (state.ui.scrapsDirty) {
       state.ui.scrapsDirty = false;
       if (state.tab === 'scraps') refreshViewPreservingPosition();
@@ -5777,6 +6454,9 @@
     else if (state.ui.icsPreview) html = renderIcsPreviewModal();
     else if (state.ui.icsGuide) html = renderIcsGuideModal();
     else if (state.ui.timetableWide) html = renderWideTimetableModal();
+    /* v4.6.11 · 수업모아 단독 의뢰 — 바로 지원 · 상세 모달 */
+    else if (state.ui.exclusiveApply) html = renderExclusiveApplyModal();
+    else if (state.ui.exclusiveDetailId) html = renderExclusiveDetailModal();
     else if (state.ui.detailId) html = renderDetailModal();
     else if (state.ui.rewardPopup) html = renderRewardPopupModal();
     else if (state.ui.inviteBenefit) html = renderInviteBenefitModal(); /* v4.6.8 · 친구 초대 혜택 안내 팝업 */
@@ -5902,6 +6582,8 @@
     state.ui.timetableWide = false;
     state.ui.recShowAll = false;
     state.ui.postingsHint = null;
+    state.ui.exclusiveDetailId = null; /* v4.6.11 */
+    state.ui.exclusiveApply = null;
     /* v4.6.5 · 소통 탭을 벗어나면 게시판 시트를 닫는다(필터는 유지) */
     if (state.board) {
       state.board.compose = null;
@@ -6468,6 +7150,9 @@
   function closeModal() {
     state.ui.confirm = null;
     state.ui.eventForm = null;
+    /* v4.6.11 · 수업모아 단독 의뢰 모달 먼저 닫기 */
+    if (state.ui.exclusiveApply) { closeExclusiveApply(); return; }
+    if (state.ui.exclusiveDetailId) { state.ui.exclusiveDetailId = null; renderModal(); return; }
     if (state.ui.icsPreview) { state.ui.icsPreview = null; renderModal(); return; }
     if (state.ui.icsGuide) { state.ui.icsGuide = false; renderModal(); return; }
     if (state.ui.detailAdd) { state.ui.detailAdd = false; state.ui.detailDraft = null; renderModal(); return; }
@@ -10806,6 +11491,16 @@
       if (isPreviewRestricted()) { openInviteLock(); return; }
       openDetail(el.getAttribute('data-id'));
     },
+    /* v4.6.11 · 수업모아 단독 의뢰 — 상세 · 바로 지원 · ‘단독 의뢰만’ 토글 */
+    'toggle-exclusive-only': function () {
+      if (!hasExclusiveItems()) return;
+      state.ui.exclusiveOnly = !state.ui.exclusiveOnly;
+      refreshViewPreservingPosition('[data-action="toggle-exclusive-only"]');
+    },
+    'open-exclusive-detail': function (el) { openExclusiveDetail(el.getAttribute('data-id')); },
+    'exclusive-apply-open': function (el) { openExclusiveApply(el.getAttribute('data-id')); },
+    'exclusive-day-toggle': function (el) { toggleExclusiveDay(el); },
+    'exclusive-apply-submit': function () { submitExclusiveApply(); },
     'close-modal': function () { closeModal(); },
     'toggle-scrap': function (el) { if (!requireLogin()) return; toggleScrapAction(el.getAttribute('data-id')); },
     /* v4.6.9 · 저장 지원 상태 알약 순환 · 마감 정리 · 공고 오류 제보 · 인앱 탈출 */
@@ -10956,6 +11651,7 @@
     },
     'reset-filters': function () {
       state.ui.filters = { q: '', regions: [], sggs: [], level: '', type: '', subjects: [], days: [], sort: 'deadline', includeHidden: false, includeClosed: false };
+      state.ui.exclusiveOnly = false; /* v4.6.11 · ‘단독 의뢰만’ 토글도 함께 초기화 */
       renderView();
     },
     'run-search': function () { runPostingsSearch(); },
@@ -10977,6 +11673,7 @@
       else if (kind === 'day') f.days = f.days.filter(function (x) { return String(x) !== String(val); });
       else if (kind === 'closed') f.includeClosed = false;
       else if (kind === 'hidden') f.includeHidden = false;
+      else if (kind === 'exclusive') state.ui.exclusiveOnly = false; /* v4.6.11 */
       else return;
       if (kind === 'q') {
         var qi = $('#qInput');
@@ -11173,6 +11870,8 @@
       if (state.ui.watchlinksOpen) { state.ui.watchlinksOpen = false; renderModal(); return; }
       if (state.ui.draftHelper) { state.ui.draftHelper = null; renderModal(); return; }
       if (state.ui.timetableWide) { state.ui.timetableWide = false; renderModal(); return; }
+      /* v4.6.11 · 수업모아 단독 의뢰 바로 지원 · 상세 모달 */
+      if (state.ui.exclusiveApply || state.ui.exclusiveDetailId) { closeModal(); return; }
       if (state.board.compose) { closeBoardCompose(); return; }
       if (state.board.detailId) { closeBoardDetail(); return; }
       if (state.ui.detailId) { closeModal(); return; }
@@ -13054,6 +13753,7 @@
       cleanupAuthRedirectUrl();
       fetchAuthProfile(user.id);
       loadInviteState(true); /* v4.5.0 · 로그인되면 내 초대 상태를 확인하고, 저장된 초대코드가 있으면 자동 확인 */
+      if (prevAuthUid !== nextAuthUid) loadExclusiveProfileFromServer(); /* v4.6.11 · 로그인 회원의 단독 의뢰 프로필(GET /api/exclusive-profile) 불러오기 */
       scheduleUsageSync(600); /* v4.3 · 로그인 상태에서만 익명 통계 upsert */
       if (state.ui.loginPrompt) { state.ui.loginPrompt = null; closedPrompt = true; } /* 로그인되면 안내 팝업 닫기 */
     } else {
