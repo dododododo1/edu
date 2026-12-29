@@ -1,5 +1,5 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.6.11)
+   수업모아 — 일당백하자! · app.js (v4.6.12)
    초·중·고 외부강사 공고(홈 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 저장 · 소통 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.6.11';
+  var APP_VERSION = '4.6.12';
   /* v4.6.9 · 저장 공고 지원 상태 4단계 (저장 항목의 status 필드에 기기 저장) */
   var SCRAP_STATUS_ORDER = ['interest', 'planned', 'applied', 'result'];
   var SCRAP_STATUS_LABEL = { interest: '관심', planned: '지원 예정', applied: '지원 완료', result: '결과 대기' };
@@ -5717,12 +5717,13 @@
     }
   }
 
+  /* v4.6.12 · 공고 상세 심플 정리
+     배지·제목·학교명 → 기본정보 카드 → 원문 공고 보기 → 문의 → 학교 정보 → 잘못된 공고·오류 제보
+     (자동 추출 수업 시간표·공고 요약 원문·상단 겹침 안내 줄은 상세에서 표시하지 않는다) */
   function renderDetailInfo(p) {
     var now = new Date();
     var dl = deadlineInfo(p, now);
-    var cs = postingConflictState(p);
     var analysis = analyzePosting(p);
-    var scheds = displaySchedulesFor(p);
     var urlOk = safeHttpUrl(p.url);
     var phoneRaw = (p.phone === null || p.phone === undefined) ? '' : String(p.phone).trim();
     var phoneDigits = phoneRaw.replace(/[^\d+]/g, '');
@@ -5740,9 +5741,8 @@
 
     html += detailAppliedRowHTML(p);
     html += detailResultDatesRowHTML(p); /* v4.3 · 공고에서 찾은 면접·발표일 + 캘린더에 추가 버튼 */
-    html += detailNoticesHTML(p, cs); /* v4.4 · 상단 경고 2단 → 1줄 요약 접힘 */
 
-    /* 핵심 정보 */
+    /* 기본정보 카드 */
     var workPeriod = (p.workStart || p.workEnd)
       ? (esc(p.workStart || '?') + ' ~ ' + esc(p.workEnd || '?'))
       : '미기재';
@@ -5765,67 +5765,28 @@
       + '<div class="info-row"><span class="info-label">접수 시작</span><span class="info-value">' + esc(fmtDateTime(p.receiptStart) || '미기재') + '</span></div>'
       + '</div>';
 
-    /* 시간표 */
-    var schedHTML = '';
-    if (scheds.length) {
-      schedHTML = (analysis.ambiguousSchedule
-        ? '<div class="schedule-guard">' + ICON.alert + '<div><b>복합 공고 · 원문 요일 확인 필요</b><span>한 공고에 여러 과목이 묶여 있어 자동으로 읽은 요일·시간이 지원 과목과 다를 수 있어요. 중복된 시간만 묶어 표시했으니 원문에서 과목별 요일·시간을 확인하세요.</span></div></div>'
-        : '')
-        + '<div class="sched-list">' + scheds.map(function (s) {
-        if (!s) return '';
-        var dayKnown = schedHasDay(s);
-        var timeKnown = schedHasTime(s);
-        var ampm = timeKnown ? ampmOf(s.start) : null;
-        var cls = timeKnown ? ampm : 'unknown';
-        var dayTxt = dayKnown ? DAY_NAMES[Number(s.day)] + '요일' : '요일 확인 필요';
-        var timeTxt = timeKnown ? (s.start + ' ~ ' + s.end) : '시간 확인 필요';
-        var vacTxt = schedVacationText(s);
-        return '<div class="sched-item ' + cls + '">'
-          + '<span class="s-day">' + esc(dayTxt) + '</span>'
-          + '<span class="s-time' + (timeKnown ? '' : ' is-unknown') + '">' + esc(timeTxt) + '</span>'
-          + (timeKnown ? '<span class="ampm-badge ' + ampm + '">' + (ampm === 'am' ? '오전' : '오후') + '</span>' : '')
-          + (vacTxt ? '<span class="s-vac">' + esc(vacTxt) + '</span>' : '')
-          + (s.note ? '<span class="s-note">' + esc(s.note) + '</span>' : '')
-          + '</div>';
-      }).join('') + '</div>';
-    } else {
-      schedHTML = (analysis.ambiguousSchedule ? '<div class="schedule-guard">' + ICON.alert + '<div><b>복합 공고 · 원문 요일 확인 필요</b><span>한 공고에 여러 과목이 묶여 자동 시간표를 쓸 수 없어요. 원문에서 과목별 요일·시간을 확인해 주세요.</span></div></div>' : '')
-        + '<div class="sched-empty">공고에 시간표 정보가 없어요. 원문 공고에서 수업 시간을 확인해 주세요.</div>';
-    }
+    /* v4.6.12 · 원문 공고 보기 — 기본정보 카드 바로 아래 큰 파란색 버튼 */
+    html += '<div class="block" id="detailSourceBlock">'
+      + (urlOk
+        ? '<a class="detail-source-btn" href="' + esc(urlOk) + '" target="_blank" rel="noopener noreferrer">' + ICON.external + '원문 공고 보기</a>'
+        : '<div class="fallback-box">원문 공고 주소가 없어요.</div>')
+      + '</div>';
 
-    var confKey = p.scheduleConfidence || 'none';
-    var confText = (confKey === 'none' || !CONF_LABEL[confKey]) ? '원문에서 확인' : ('신뢰도 ' + CONF_LABEL[confKey]);
-    html += '<div class="block"><h3 class="block-title"><span class="grow">수업 시간표</span>'
-      + '<span class="conf-badge conf-' + esc(confKey) + '">' + esc(confText) + '</span></h3>'
-      + schedHTML + '</div>';
-
-    /* 제출서류 요약 + v4.4 지원서 점검(자동 점검 + 빈칸 점검 통합 1개 카드) */
-    html += postingDocFitHTML(p);
-    html += renderAppCheckCardHTML(p);
-    /* v4.4.1 · 초안 도우미 진입은 공고 상세에서 제거(저장 탭 ‘초안 도우미’에서만 노출) */
-
-    /* 공고 요약 */
-    if (p.descExcerpt) {
-      html += '<div class="block"><h3 class="block-title">공고 요약</h3><div class="desc-box">' + esc(p.descExcerpt) + '</div></div>';
-    }
-
-    /* 연락처 */
+    /* 문의 (전화·이메일) */
     if (phoneHref || emailOk) {
       html += '<div class="block"><h3 class="block-title">문의</h3><div class="contact-row">'
         + (phoneHref ? '<a class="contact-link" href="' + esc(phoneHref) + '">' + ICON.phone + esc(p.phone) + '</a>' : '')
         + (emailOk ? '<a class="contact-link" href="mailto:' + esc(emailAddr) + '">' + ICON.mail + esc(emailAddr) + '</a>' : '')
         + '</div></div>';
     } else {
-      html += '<div class="block" id="contactEmpty"><h3 class="block-title">문의·지원 방법</h3><div class="fallback-box">공고에 전화번호나 이메일이 없어요. 아래 ‘원문 공고에서 확인하기’에서 지원 방법을 확인해 주세요.</div></div>';
+      html += '<div class="block" id="contactEmpty"><h3 class="block-title">문의·지원 방법</h3><div class="fallback-box">공고에 전화번호나 이메일이 없어요. 위 ‘원문 공고 보기’에서 지원 방법을 확인해 주세요.</div></div>';
     }
     html += mailApplyBlockHTML(p, emailAddr);
 
-    /* 원문 링크 */
-    html += '<div class="block">'
-      + (urlOk
-        ? '<a class="link-btn btn-block" href="' + esc(urlOk) + '" target="_blank" rel="noopener noreferrer">' + ICON.external + '원문 공고에서 확인하기</a>'
-        : '<div class="fallback-box">원문 공고 주소가 없어요.</div>')
-      + '</div>';
+    /* 제출서류 요약 + v4.4 지원서 점검(자동 점검 + 빈칸 점검 통합 1개 카드) */
+    html += postingDocFitHTML(p);
+    html += renderAppCheckCardHTML(p);
+    /* v4.4.1 · 초안 도우미 진입은 공고 상세에서 제거(저장 탭 ‘초안 도우미’에서만 노출) */
 
     /* 학교알리미 지표 (schools.json 9개 필드) */
     html += renderSchoolMetricsCard(p);
@@ -5964,7 +5925,6 @@
       + '</div>'
       + '<div class="sheet-body">' + renderDetailInfo(p) + '</div>'
       + '<div class="sheet-foot detail-foot">'
-      +   '<button type="button" class="btn btn-ghost detail-preview-btn" data-action="preview-posting" data-id="' + esc(p.id) + '">' + ICON.calendar + '겹치는지 미리 보기</button>'
       +   '<button type="button" class="btn btn-primary detail-add-btn" data-action="detail-add-open">' + ICON.plus + '내 캘린더에 추가</button>'
       + '</div>'
       + '</div>';

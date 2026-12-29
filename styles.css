@@ -3805,3 +3805,22 @@ body.has-inapp-bar .appbar { top: var(--inapp-h, 37px); }
 .excl-done-title { font-size: 19px; line-height: 1.45; word-break: keep-all; }
 .excl-done-sub { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); font-weight: 600; word-break: keep-all; }
 .excl-dup-note { margin: 8px 0 0; font-size: 12.5px; font-weight: 700; color: #b45309; word-break: keep-all; }
+
+/* ==========================================================================
+   v4.6.12 · 공고 상세 심플 정리
+   - 하단 겹침 미리보기 버튼 제거 → 내 캘린더에 추가 단독
+   - 기본정보 카드 바로 아래 원문 공고 보기 큰 파란색 버튼
+   ========================================================================== */
+.detail-source-btn {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  width: 100%; min-height: 54px; padding: 0 16px;
+  border-radius: 999px; border: 1px solid #1A5FC4;
+  background: var(--brand-dark); color: #fff;
+  font-size: 16px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2;
+  text-decoration: none; white-space: nowrap;
+  box-shadow: 0 2px 0 rgba(23, 79, 168, .28);
+}
+.detail-source-btn svg { width: 19px; height: 19px; flex: none; }
+.detail-source-btn:hover { background: #1A5FC4; }
+.detail-source-btn:active { transform: scale(.985); }
+.detail-source-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
