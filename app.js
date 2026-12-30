@@ -1,5 +1,5 @@
 /* ==========================================================================
-   수업모아 — 일당백하자! · app.js (v4.6.12)
+   수업모아 — 일당백하자! · app.js (v4.6.13)
    초·중·고 외부강사 공고(홈 · 맞춤 추천 · 전체 공고 · 내 캘린더 · 저장 · 소통 · 설정) PWA
    - 프레임워크/CDN 없음 (vanilla ES6+)
    - 데이터: ./data/postings.json, ./data/schools.json, ./data/meta.json
@@ -23,7 +23,7 @@
     meta: './data/meta.json'
   };
 
-  var APP_VERSION = '4.6.12';
+  var APP_VERSION = '4.6.13';
   /* v4.6.9 · 저장 공고 지원 상태 4단계 (저장 항목의 status 필드에 기기 저장) */
   var SCRAP_STATUS_ORDER = ['interest', 'planned', 'applied', 'result'];
   var SCRAP_STATUS_LABEL = { interest: '관심', planned: '지원 예정', applied: '지원 완료', result: '결과 대기' };
@@ -2176,8 +2176,11 @@
   }
 
   function postingConflictState(p) {
+    /* v4.6.13 · 시간 보류 공고(원문 확인 필요)는 겹침 판단을 보류한다 */
+    if (p && p.scheduleHold) return { state: 'unknown', conflicts: [] };
     if (analyzePosting(p).ambiguousSchedule) return { state: 'unknown', conflicts: [] };
-    var scheds = Array.isArray(p.schedules) ? p.schedules : [];
+    /* v4.6.13 · 방학 시간표는 학기 주간 겹침 계산에서 뺀다 */
+    var scheds = (Array.isArray(p.schedules) ? p.schedules : []).filter(function (s) { return s && s.period !== 'vacation'; });
     var known = scheds.filter(function (s) {
       return s && s.day !== null && s.day !== undefined && Number(s.day) >= 1 && Number(s.day) <= 7 &&
         parseTimeToMin(s.start) !== null && parseTimeToMin(s.end) !== null;
@@ -2200,7 +2203,7 @@
     var out = [];
     if (analyzePosting(p).ambiguousSchedule) return out;
     (Array.isArray(p.schedules) ? p.schedules : []).forEach(function (s) {
-      if (!s) return;
+      if (!s || s.period === 'vacation') return; /* v4.6.13 · 방학 시간표는 학기 주간 미리보기에서 뺀다 */
       var day = Number(s.day);
       var st = parseTimeToMin(s.start), en = parseTimeToMin(s.end);
       if (!(day >= 1 && day <= 7) || st === null || en === null || en <= st) return;
@@ -2879,9 +2882,18 @@
      v4.6.7 · 같은 일정은 한 번만, 4개가 넘으면 '+N개'로 요약
      v4.6.9 · 일정·시간이 없는 공고는 '시간 직접 확인 필요'로 한 번만 명확히 표시 */
   function cardSchedText(p) {
+    /* v4.6.13 · 원문으로 판별할 수 없는 공고는 카드 시간을 보류한다 */
+    if (p && p.scheduleHold) return '원문 확인 필요';
     if (analyzePosting(p).ambiguousSchedule) return '복합 공고 · 시간표 원문 확인';
     var scheds = displaySchedulesFor(p);
-    if (!scheds.length) return '시간 직접 확인 필요';
+    if (!scheds.length) {
+      /* v4.6.13 · 학기·방학 시간 분리 — 방학 슬롯은 displaySchedulesFor에서 이미 제외된다.
+         방학 슬롯만 있어 학기(평소) 시간이 없는 공고는 '원문 확인 필요'로 안내한다. */
+      var rawScheds = (p && Array.isArray(p.schedules)) ? p.schedules : [];
+      var hadVac = rawScheds.some(function (s) { return s && s.period === 'vacation'; });
+      if (hadVac) return '원문 확인 필요';
+      return '시간 직접 확인 필요';
+    }
     var parts = [];
     scheds.forEach(function (s) {
       if (!s) return;
@@ -2998,7 +3010,7 @@
     var ss = Array.isArray(p.schedules) ? p.schedules : [];
     var out = [], seen = {};
     ss.forEach(function (s) {
-      if (!s) return;
+      if (!s || s.period === 'vacation') return; /* v4.6.13 · 방학 슬롯은 카드·프리셋·미리보기 어디에도 노출하지 않는다 */
       var key = a.ambiguousSchedule
         ? ((s.start || '') + '~' + (s.end || ''))
         : [s.day, s.start, s.end, s.note].join('|');
@@ -3006,10 +3018,20 @@
       seen[key] = true;
       if (a.ambiguousSchedule) {
         var note = String(s.note || '');
-        out.push({ day: null, start: s.start, end: s.end, confidence: 'low', note: (note.length <= 60 && note.charAt(0) !== '<') ? note : '' });
+        out.push({ day: null, start: s.start, end: s.end, confidence: 'low', note: (note.length <= 60 && note.charAt(0) !== '<') ? note : '', period: s.period || null });
       } else {
         out.push(s);
       }
+    });
+    /* v4.6.13 · 학기(0) → 미표기(1) → 방학(2), 요일(숫자) → 시작 시간 순 */
+    out.sort(function (a, b) {
+      var ra = a.period === 'vacation' ? 2 : (a.period === 'semester' ? 0 : 1);
+      var rb = b.period === 'vacation' ? 2 : (b.period === 'semester' ? 0 : 1);
+      if (ra !== rb) return ra - rb;
+      var da = (a.day === null || a.day === undefined) ? 0 : Number(a.day);
+      var db = (b.day === null || b.day === undefined) ? 0 : Number(b.day);
+      if (da !== db) return da - db;
+      return String(a.start || '').localeCompare(String(b.start || ''));
     });
     return out;
   }
